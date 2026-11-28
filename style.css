@@ -47,7 +47,7 @@ iframe {
     margin: 0 auto;
     padding: 28px clamp(24px, 5vw, 76px) 34px;
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: 1fr auto;
     position: relative;
     isolation: isolate;
 }
@@ -63,33 +63,6 @@ iframe {
     background-size: 72px 72px;
     mask-image: linear-gradient(to right, transparent, black 42%, black 100%);
     pointer-events: none;
-}
-
-.home-topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--paper-rule);
-    color: var(--ink-muted);
-    font-size: 0.7rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-}
-
-.home-mark {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--ink);
-}
-
-.home-mark > span {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--accent-strong);
-    box-shadow: 0 0 0 5px rgba(221, 221, 221, 0.12);
 }
 
 .home-hero {
