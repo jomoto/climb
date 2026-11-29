@@ -133,7 +133,7 @@ iframe {
 
 .home-nav {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     border-top: 1px solid var(--paper-rule);
     border-bottom: 1px solid var(--paper-rule);
 }
@@ -142,6 +142,7 @@ iframe {
     min-height: 62px;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 14px;
     padding: 0 20px;
     position: relative;
@@ -149,10 +150,6 @@ iframe {
     font-family: "Franklin Gothic Medium", "Franklin Gothic", "ITC Franklin Gothic", "Arial Narrow", Arial, sans-serif;
     font-size: clamp(1rem, 1.7vw, 1.28rem);
     transition: background 200ms ease, color 200ms ease;
-}
-
-.nav-item:first-child {
-    padding-left: 0;
 }
 
 .nav-item:last-child {
@@ -671,26 +668,10 @@ body.about {
         justify-self: stretch;
     }
 
-    .home-nav {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
     .nav-item {
         min-height: 56px;
         padding: 0 14px;
         font-size: 1rem;
-    }
-
-    .nav-item:first-child {
-        padding-left: 14px;
-    }
-
-    .nav-item:nth-child(2) {
-        border-right: 0;
-    }
-
-    .nav-item:nth-child(-n + 2) {
-        border-bottom: 1px solid var(--paper-rule);
     }
 
     .climbing-reports {
