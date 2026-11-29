@@ -114,6 +114,10 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
             <button id="write" type="button">Leave a postcard</button>
         </div>
         <p id="writeResult" role="status" hidden></p>
+        <p id="postcardControls" hidden>
+            <button id="deletePostcard" class="action" type="button">Delete my postcard</button>
+            <button id="copyDeleteLink" class="action" type="button">Copy private delete link</button>
+        </p>
         <p id="loadError" role="status" hidden>Stranger postcards couldn’t load. <button id="retryCards" type="button">Try again</button></p>
     </main>
 </div>
@@ -568,6 +572,59 @@ $('write').addEventListener('click', () => {
 });
 $('closeEditor').addEventListener('click', () => $('editor').close());
 $('draft').addEventListener('input', () => $('draft').setCustomValidity(''));
+const deleteLinkKey = 'ltpo:latest-private-delete-link';
+const deleteLinkPattern = /^#delete=(public-[a-f0-9-]{36})\.([a-f0-9]{64})$/;
+let privateDeleteLink = window.location?.hash?.match(deleteLinkPattern)?.[0] || '';
+try { privateDeleteLink ||= localStorage.getItem(deleteLinkKey) || ''; } catch {}
+$('postcardControls').hidden = !deleteLinkPattern.test(privateDeleteLink);
+
+function postcardStatus(message) {
+    $('writeResult').hidden = false;
+    $('writeResult').textContent = message;
+}
+
+$('copyDeleteLink').addEventListener('click', async () => {
+    const url = new URL(location.pathname, location.origin);
+    url.hash = privateDeleteLink;
+    try {
+        await navigator.clipboard.writeText(url.href);
+        postcardStatus('Private link copied. Keep it somewhere only you can access.');
+    } catch {
+        window.prompt('Copy your private delete link.', url.href);
+    }
+});
+
+$('deletePostcard').addEventListener('click', async () => {
+    const match = privateDeleteLink.match(deleteLinkPattern);
+    if (!match || !window.confirm('Delete this postcard from the steps?')) return;
+    const [link, id, deleteToken] = match;
+    $('deletePostcard').disabled = true;
+    try {
+        const { deleted, error } = await postcardRequest({ action: 'delete', id, deleteToken });
+        if (!deleted) {
+            postcardStatus(error || 'Couldn’t confirm deletion. Try again.');
+            return;
+        }
+        publicRevision++;
+        publicGuests.delete(id);
+        arrangeCards();
+        try {
+            if (localStorage.getItem(deleteLinkKey) === link) localStorage.removeItem(deleteLinkKey);
+        } catch {}
+        if (location.hash === link) history.replaceState(null, '', location.pathname + location.search);
+        if (privateDeleteLink === link) {
+            privateDeleteLink = '';
+            $('postcardControls').hidden = true;
+        }
+        postcardStatus('Your postcard was removed.');
+        loadPostcards();
+    } catch {
+        postcardStatus('Couldn’t confirm deletion. Try again.');
+    } finally {
+        $('deletePostcard').disabled = false;
+    }
+});
+
 let sending = false;
 let pendingCard = null;
 $('editor').addEventListener('cancel', event => { if (sending) event.preventDefault(); });
@@ -580,22 +637,30 @@ $('compose').addEventListener('submit', async event => {
         return;
     }
     if (sending || !$('editor').open) return;
-    if (!pendingCard || pendingCard.message !== message) pendingCard = { id: 'public-' + crypto.randomUUID(), message };
+    if (!pendingCard || pendingCard.message !== message) {
+        const bytes = crypto.getRandomValues(new Uint8Array(32));
+        const deleteToken = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+        pendingCard = { id: 'public-' + crypto.randomUUID(), message, deleteToken };
+    }
     sending = true;
     $('draft').readOnly = true;
     $('submitCard').disabled = $('closeEditor').disabled = true;
     $('submitCard').textContent = 'Tucking it in…';
     $('sendError').hidden = true;
     try {
-        const { card } = await postcardRequest(pendingCard);
+        const { card, canDelete } = await postcardRequest(pendingCard);
         if (!validPublicCard(card) || card.id !== pendingCard.id || card.message !== message) throw Error('Unconfirmed submission');
         publicRevision++;
         publicGuests.set(card.id, card);
+        if (canDelete) {
+            privateDeleteLink = '#delete=' + card.id + '.' + pendingCard.deleteToken;
+            try { localStorage.setItem(deleteLinkKey, privateDeleteLink); } catch {}
+            $('postcardControls').hidden = false;
+        }
         pendingCard = null;
         arrangeCards(card.id);
         $('editor').close();
-        $('writeResult').hidden = false;
-        $('writeResult').textContent = 'Your postcard is on the steps for everyone to find.';
+        postcardStatus('Your postcard is on the steps for everyone to find.');
         loadPostcards();
     } catch {
         $('sendError').textContent = 'Couldn’t confirm delivery. Your message is still here. Try again.';
