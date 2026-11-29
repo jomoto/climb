@@ -40,8 +40,10 @@ h1{font:500 clamp(2.5rem,4vw,4.5rem)/.9 var(--serif);letter-spacing:-.066em;marg
 #status{font:.88rem/1.55 var(--mono);color:var(--dim);min-height:3.1em;max-width:38ch;margin:14px 0 0;white-space:pre-line}
 figure{margin:0;min-width:0}.print{padding:clamp(7px,1.1vw,16px);background:#fff9e8;border:1px solid #a8aaa0;box-shadow:3px 5px 0 #d4d3c5;transform:rotate(-.6deg)}
 .art{position:relative;overflow:hidden;background:#e9dfc6;isolation:isolate}.art canvas{display:block;width:100%;height:auto}
-#letterTarget{position:absolute;transform:translate(-50%,-50%);width:10%;min-width:44px;height:12%;min-height:44px;background:transparent;border:0;border-radius:50%;padding:0}
+.letter-target{position:absolute;transform:translate(-50%,-50%);width:9%;min-width:32px;height:10%;min-height:32px;background:transparent;border:0;border-radius:50%;padding:0}
+#moreCards{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px;font:.82rem var(--mono)}#moreCards button{background:none;border:0;padding:8px;text-decoration:underline;text-underline-offset:3px}#moreCards button:disabled{cursor:default}
 figcaption{display:flex;justify-content:flex-end;padding-top:clamp(7px,1vw,14px);color:#395651;font:.75rem/1.3 var(--mono)}
+#guestCount{margin-right:auto;padding-right:8px}
 dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #819389;color:var(--ink);background:var(--paper);padding:26px;box-shadow:8px 10px 0 #173d3f3d}dialog::backdrop{background:#183d40a3}
 .dialogtop{display:flex;justify-content:space-between;align-items:center;gap:12px}.close{border:1px solid #879b8c;border-radius:50%;background:transparent;height:36px;width:36px;font:1.25rem/1 var(--mono)}#cardDialog{background:repeating-linear-gradient(130deg,#a7523e 0 10px,#f4ead1 10px 20px,#355f61 20px 30px,#f4ead1 30px 42px);padding:7px;width:min(92vw,540px)}.cardpaper{background:#faf1d9;padding:clamp(18px,4vw,36px);min-height:255px}.postmark{font:.75rem var(--mono);letter-spacing:.12em;text-transform:uppercase}.hand{white-space:pre-wrap;overflow-wrap:anywhere;font:italic clamp(1.65rem,4vw,2.35rem)/1.22 var(--serif);letter-spacing:-.025em;margin:28px 0 19px}.signature{margin:0 0 16px;font:italic 1.4rem var(--serif)}.reply{font:.92rem var(--mono);color:var(--accent)}
 @media(max-width:800px){header{height:64px}.spread{grid-template-columns:1fr;gap:24px}main{padding-top:25px}h1{font-size:clamp(2rem,5.8vw,3rem)}h1 br{display:none}.place{margin-bottom:7px}.greeting{margin:8px 0 0}#status{min-height:0;margin-top:8px;max-width:none}.intro .action{margin-top:14px}.print{max-width:640px;margin:auto}}
@@ -56,7 +58,7 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
 .manual-range{display:flex;align-items:center;gap:10px;color:var(--dim)}
 .manual-range input{width:clamp(110px,15vw,230px);min-height:36px;accent-color:var(--sea)}
 #write{margin-left:auto;min-height:42px;padding:4px;border:0;background:none;text-decoration:underline;text-underline-offset:4px}
-#writeResult{margin:0 0 18px;font:.85rem/1.45 var(--mono);color:var(--dim)}
+#writeResult,#loadError{margin:0 0 18px;font:.85rem/1.45 var(--mono);color:var(--dim)}
 #editor h2{margin:0;font:500 2rem/1.15 var(--serif);letter-spacing:-.04em}
 #editor label,#editor p{display:block;font:.88rem/1.5 var(--mono)}
 #editor label{margin:18px 0 5px}#editor p{color:var(--dim);margin:6px 0 18px}
@@ -90,11 +92,18 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
                     <div class="art">
                         <canvas id="view" width="800" height="460" role="img"
                             aria-label="A wooden staircase descends into San Francisco Bay."></canvas>
-                        <button id="letterTarget" type="button" aria-label="Check the envelope beneath the step" hidden></button>
+                        <button id="letterTarget" class="letter-target" type="button" aria-label="Check the envelope beneath the step" hidden></button>
+                        <div id="guestTargets"></div>
                     </div>
                     <figcaption>
+                        <span id="guestCount" hidden></span>
                         <a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9414290" id="reading">San Francisco tide gauge</a>
                     </figcaption>
+                </div>
+                <div id="moreCards" role="group" aria-label="Stranger postcards" hidden>
+                    <button id="previousCards" type="button">Previous</button>
+                    <span id="cardRange" aria-live="polite"></span>
+                    <button id="nextCards" type="button">Next</button>
                 </div>
             </figure>
         </div>
@@ -109,6 +118,7 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
             <button id="write" type="button">Leave a postcard</button>
         </div>
         <p id="writeResult" role="status" hidden></p>
+        <p id="loadError" role="status" hidden>Stranger postcards couldn’t load. <button id="retryCards" type="button">Try again</button></p>
     </main>
 </div>
 <dialog id="cardDialog" aria-label="Your postcard from Shino">
@@ -119,6 +129,7 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
         </div>
         <p class="hand" id="message"></p>
         <p id="signature" class="signature">shino</p>
+        <p id="byline" hidden>left by a stranger<span id="datePrefix"> on </span><time id="postDate"></time></p>
         <a id="reply" class="reply" href="mailto:shino.jomoto@gmail.com?subject=low%20tide%20post%20office">write back</a>
     </div>
 </dialog>
@@ -130,15 +141,16 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
         </div>
         <label for="draft">Your message</label>
         <textarea id="draft" maxlength="500" required aria-describedby="draftHelp"></textarea>
-        <p id="draftHelp">Your postcard stays in this browser.</p>
-        <button class="action" type="submit">Tuck it in</button>
+        <p id="draftHelp">Anyone who visits these steps can read your postcard. Your name stays off it.</p>
+        <button id="submitCard" class="action" type="submit">Tuck it in</button>
+        <p id="sendError" role="alert" hidden></p>
     </form>
 </dialog>
 <script>
 'use strict';
 
 const $=id=>document.getElementById(id);
-const W=800,H=460,stepX=i=>208+75*i,stepY=i=>150+38*i;
+const W=800,H=460,stepSpacing=75,stepX=i=>208+stepSpacing*i,stepY=i=>150+38*i;
 function bankLine(x){return 133+Math.max(0,x-110)*.61;}
 function waterLine(ft){return stepY(0)+28+(4.2-ft)*38/1.15;}
 const paper='#f1e6cd', ink='#21494b', dark='#244749';
@@ -196,9 +208,12 @@ function envelope(g,x,y,wet,tick){
 }
 function sceneWater(g,line,tick,anchorX){
  const r=rng(19), ripple=x=>1.8*Math.sin(x/37+tick)+1.25*Math.sin(x/16-tick*.5);
- // In manual mode the slider sets the water height at the envelope, even as waves move.
- const base=anchorX===undefined?line:line-ripple(anchorX);
- const surface=[];for(let x=-4;x<=W+4;x+=4)surface.push([x,base+ripple(x)]);
+ // Keep the animated surface at the slider height where it crosses each envelope.
+ const surface=[];
+ for(let x=-4;x<=W+4;x+=4){
+   const amplitude=anchorX===undefined?1:Math.sin(Math.PI*(x-anchorX)/stepSpacing)**2;
+   surface.push([x,line+amplitude*ripple(x)]);
+ }
  g.save();g.globalAlpha=.86;polygon(g,[...surface,[W+4,H+4],[-4,H+4]],'#377573');g.restore();
  path(g,surface,'#b2d1bb',2.5);
  for(let i=0;i<340;i++){const x=r()*810-6,offset=r()*337,y=line+3+offset;if(y>H)continue;const d=3+r()*25;path(g,[[x,y],[x+d*.38,y+.6],[x+d,y-.5]],i%5?'#46807b':'#96b4a0',i%5?1:1.25);}
@@ -210,14 +225,120 @@ const envelopeY = stepY(fourthStep) + 21;
 
 // Shino's current postcard. Change the id when replacing the note.
 const publicPostcard = { id: '2026-11-story', message: 'when someone repeats a story, listen for the part they love' };
-const noteKey = 'low-tide-post-office:personal-note';
-let postcard = publicPostcard;
-try {
-    const saved = JSON.parse(localStorage.getItem(noteKey));
-    if (saved && typeof saved.id === 'string' && saved.id.startsWith('local-') &&
-        typeof saved.message === 'string' && saved.message.trim() && saved.message.length <= 500) postcard = saved;
-} catch {}
-function keptKey() { return 'low-tide-post-office:collected:' + postcard.id; }
+const legacyNoteKey = 'low-tide-post-office:personal-note';
+const postOfficeURL = 'https://script.google.com/macros/s/AKfycbyEdHDMFpcmoNGtgHSpIaYJEIgkYKmOV5sCzAzBQvxo79eO3JAASkQJ89bvzmOK0zpf1A/exec';
+const keptPrefix = 'low-tide-post-office:collected:';
+const keptIds = new Set();
+const guestSteps = [4, 2, 1, 0];
+const postDateFormat = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', month: 'long', day: 'numeric', year: 'numeric'
+});
+let guests = [];
+let guestPage = 0;
+let visibleGuests = [];
+
+// Older submissions were promised to stay in this browser.
+function readLegacyCard() {
+    try {
+        const card = JSON.parse(localStorage.getItem(legacyNoteKey));
+        if (card && typeof card.id === 'string' && card.id.startsWith('local-') &&
+            typeof card.message === 'string' && card.message.trim() && card.message.length <= 500) {
+            return { id: card.id, message: card.message, createdAt: null };
+        }
+    } catch {}
+    return null;
+}
+
+function validPublicCard(card) {
+    return card && typeof card.id === 'string' && card.id.startsWith('public-') &&
+        typeof card.message === 'string' && card.message.trim() && card.message.length <= 500 &&
+        Number.isSafeInteger(card.createdAt) && Number.isFinite(new Date(card.createdAt).getTime());
+}
+
+const publicGuests = new Map();
+function arrangeCards(focusId) {
+    const legacy = readLegacyCard();
+    guests = [...publicGuests.values()].sort((a,b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    if (legacy) guests.unshift(legacy);
+    const page = focusId ? Math.floor(guests.findIndex(card => card.id === focusId) / guestSteps.length) : guestPage;
+    showGuestPage(page);
+    update();
+}
+
+async function postcardRequest(postcard) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+        // A plain text body avoids a CORS preflight on the Apps Script redirect.
+        const options = { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer' };
+        if (postcard) {
+            options.method = 'POST';
+            options.headers = { 'Content-Type': 'text/plain;charset=UTF-8' };
+            options.body = JSON.stringify(postcard);
+        }
+        const url = new URL(postOfficeURL);
+        if (!postcard) url.searchParams.set('t', String(Date.now()));
+        const response = await fetch(url, options);
+        if (!response.ok) throw Error('Post office unavailable');
+        return await response.json();
+    } finally { clearTimeout(timer); }
+}
+
+let loadingCards = false;
+let publicRevision = 0;
+async function loadPostcards() {
+    if (loadingCards || document.hidden) return;
+    loadingCards = true;
+    const revision = publicRevision;
+    try {
+        const { cards } = await postcardRequest();
+        if (!Array.isArray(cards) || !cards.every(validPublicCard)) throw Error('Invalid postcards');
+        // A list started before a successful send may not contain the new card yet.
+        if (revision !== publicRevision) return;
+        const changed = cards.length !== publicGuests.size || cards.some(card => {
+            const saved = publicGuests.get(card.id);
+            return !saved || saved.message !== card.message || saved.createdAt !== card.createdAt;
+        });
+        if (changed) {
+            publicGuests.clear();
+            for (const card of cards) publicGuests.set(card.id, card);
+            arrangeCards();
+        }
+        $('loadError').hidden = true;
+    } catch { $('loadError').hidden = false; }
+    finally { loadingCards = false; }
+}
+
+function hasCollected(id) {
+    if (keptIds.has(id)) return true;
+    try {
+        if (localStorage.getItem(keptPrefix + id) === 'yes') keptIds.add(id);
+    } catch {}
+    return keptIds.has(id);
+}
+
+function showGuestPage(page) {
+    guestPage = Math.max(0, Math.min(page, Math.ceil(guests.length / guestSteps.length) - 1));
+    const start = guestPage * guestSteps.length;
+    visibleGuests = guests.slice(start, start + guestSteps.length).map((card, i) => {
+        const step = guestSteps[i];
+        const slot = { card, x: stepX(step) + 48, y: stepY(step) + 21, target: document.createElement('button') };
+        slot.target.type = 'button';
+        slot.target.className = 'letter-target';
+        slot.target.style.left = slot.x / W * 100 + '%';
+        slot.target.style.top = slot.y / H * 100 + '%';
+        slot.target.addEventListener('click', () => reachForCard(card, slot.y));
+        return slot;
+    });
+    $('guestTargets').replaceChildren(...visibleGuests.map(slot => slot.target));
+    $('guestCount').hidden = !guests.length;
+    $('guestCount').textContent = guests.length === 1 ? 'One more postcard on the steps' : guests.length + ' more postcards on the steps';
+    $('moreCards').hidden = guests.length <= guestSteps.length;
+    $('previousCards').disabled = guestPage === 0;
+    $('nextCards').disabled = start + visibleGuests.length >= guests.length;
+    $('cardRange').textContent = guests.length ? (start + 1) + '–' + (start + visibleGuests.length) + ' of ' + guests.length : '';
+}
+
 const minute = 60000;
 const hour = 60 * minute;
 const windowRadius = hour;
@@ -234,8 +355,6 @@ background.width = W;
 background.height = H;
 if (context) sceneBase(background.getContext('2d'));
 
-let kept = false;
-try { kept = localStorage.getItem(keptKey()) === 'yes'; } catch {}
 let observed = null;
 let lowTides = [];
 let checkingGauge = false;
@@ -271,14 +390,15 @@ function paint(available) {
         sceneWater(context, waterLine(observed.height), wavePhase);
     }
     envelope(context, envelopeX, envelopeY, !available, wavePhase);
+    for (const slot of visibleGuests) envelope(context, slot.x, slot.y, !slot.available, wavePhase);
 }
 
 let boundaryTimer;
 let envelopeAvailable = false;
-function canReach(period, now) {
+function canReach(period, now, card = publicPostcard, y = envelopeY) {
     // Canvas y increases downwards. The red corner ends just below its anchor.
-    if (manual) return manualWaterLine() >= envelopeY + 3;
-    return kept || (period !== null && now >= period.start);
+    if (manual) return manualWaterLine() >= y + 3;
+    return (period !== null && now >= period.start) || hasCollected(card.id);
 }
 function update() {
     const now = Date.now();
@@ -289,7 +409,13 @@ function update() {
         const nextChange = inWindow ? period.end + 1 : period.start;
         boundaryTimer = setTimeout(update, nextChange - now);
     }
+    const kept = hasCollected(publicPostcard.id);
     envelopeAvailable = canReach(period, now);
+    visibleGuests.forEach((slot, i) => {
+        slot.available = canReach(period, now, slot.card, slot.y);
+        const n = guestPage * guestSteps.length + i + 1;
+        slot.target.setAttribute('aria-label', (slot.available ? 'Open' : 'Check') + ' stranger postcard ' + n);
+    });
     let action, note;
     if (manual) {
         action = envelopeAvailable ? 'Open the postcard' : 'Check the envelope';
@@ -312,15 +438,16 @@ function update() {
     $('reach').disabled = !manual && !kept && !period && checkingForecast;
     $('letterTarget').hidden = false;
     $('letterTarget').disabled = $('reach').disabled;
-    $('letterTarget').setAttribute('aria-label', action);
+    $('letterTarget').setAttribute('aria-label', visibleGuests.length ? action + ' from Shino' : action);
     $('status').textContent = note;
     const known = hasReading();
     $('reading').hidden = manual;
     $('reading').textContent = known ? 'NOAA · ' + observed.height + ' ft' : 'San Francisco tide gauge';
     $('reading').title = known ? 'Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : 'NOAA station 9414290';
-    canvas.setAttribute('aria-label', envelopeAvailable
+    const sceneDescription = envelopeAvailable
         ? 'A cream envelope rests beneath a wooden step leading into the Bay.'
-        : 'A red envelope corner peeks out beneath a wooden step leading into the Bay.');
+        : 'A red envelope corner peeks out beneath a wooden step leading into the Bay.';
+    canvas.setAttribute('aria-label', visibleGuests.length ? sceneDescription + ' Other steps hold postcards left by visitors.' : sceneDescription);
     paint(envelopeAvailable);
 }
 
@@ -389,22 +516,32 @@ async function checkForecast() {
     }
 }
 
-function reachForCard() {
+function reachForCard(card = publicPostcard, y = envelopeY) {
     const now = Date.now();
     const period = upcomingWindow(now);
-    if (!canReach(period, now)) {
+    if (!canReach(period, now, card, y)) {
         askedWhen = true;
         update();
+        if (card !== publicPostcard && manual) $('status').textContent = 'Lower the water past this envelope to open it.';
+        if (card !== publicPostcard && !manual && period) $('status').textContent = 'This postcard opens ' + pacific.format(period.start) + '.';
         if (!manual && !period) checkForecast();
         return;
     }
-    if (!manual && !kept) {
-        kept = true;
-        try { localStorage.setItem(keptKey(), 'yes'); } catch {}
+    if (!manual && !hasCollected(card.id)) {
+        keptIds.add(card.id);
+        try { localStorage.setItem(keptPrefix + card.id, 'yes'); } catch {}
     }
-    $('message').textContent = postcard.message;
-    $('signature').hidden = postcard !== publicPostcard;
-    $('reply').textContent = postcard === publicPostcard ? 'write back' : 'write to Shino';
+    const fromShino = card === publicPostcard;
+    $('message').textContent = card.message;
+    $('signature').hidden = !fromShino;
+    $('byline').hidden = fromShino;
+    if (!fromShino) {
+        $('datePrefix').textContent = card.createdAt === null ? ' · ' : ' on ';
+        $('postDate').dateTime = card.createdAt === null ? '' : new Date(card.createdAt).toISOString();
+        $('postDate').textContent = card.createdAt === null ? 'date unrecorded' : postDateFormat.format(card.createdAt);
+    }
+    $('cardDialog').setAttribute('aria-label', fromShino ? 'Postcard from Shino' : 'Postcard left by a stranger');
+    $('reply').textContent = fromShino ? 'write back' : 'write to Shino';
     update();
     $('cardDialog').showModal();
 }
@@ -428,14 +565,18 @@ $('tide').addEventListener('input', () => {
 });
 
 $('write').addEventListener('click', () => {
-    $('draft').value = postcard === publicPostcard ? '' : postcard.message;
+    $('draft').value = '';
+    $('sendError').hidden = true;
     $('draft').setCustomValidity('');
     $('editor').showModal();
     $('draft').focus();
 });
 $('closeEditor').addEventListener('click', () => $('editor').close());
 $('draft').addEventListener('input', () => $('draft').setCustomValidity(''));
-$('compose').addEventListener('submit', event => {
+let sending = false;
+let pendingCard = null;
+$('editor').addEventListener('cancel', event => { if (sending) event.preventDefault(); });
+$('compose').addEventListener('submit', async event => {
     event.preventDefault();
     const message = $('draft').value.trim();
     if (!message || message.length > 500) {
@@ -443,24 +584,48 @@ $('compose').addEventListener('submit', event => {
         $('draft').reportValidity();
         return;
     }
-    if (postcard === publicPostcard || message !== postcard.message) {
-        postcard = { id: 'local-' + crypto.randomUUID(), message };
-        kept = false;
+    if (sending || !$('editor').open) return;
+    if (!pendingCard || pendingCard.message !== message) pendingCard = { id: 'public-' + crypto.randomUUID(), message };
+    sending = true;
+    $('draft').readOnly = true;
+    $('submitCard').disabled = $('closeEditor').disabled = true;
+    $('submitCard').textContent = 'Tucking it in…';
+    $('sendError').hidden = true;
+    try {
+        const { card } = await postcardRequest(pendingCard);
+        if (!validPublicCard(card) || card.id !== pendingCard.id || card.message !== message) throw Error('Unconfirmed submission');
+        publicRevision++;
+        publicGuests.set(card.id, card);
+        pendingCard = null;
+        arrangeCards(card.id);
+        $('editor').close();
+        $('writeResult').hidden = false;
+        $('writeResult').textContent = 'Your postcard is on the steps for everyone to find.';
+        loadPostcards();
+    } catch {
+        $('sendError').textContent = 'Couldn’t confirm delivery. Your message is still here. Try again.';
+        $('sendError').hidden = false;
+    } finally {
+        sending = false;
+        $('draft').readOnly = false;
+        $('submitCard').disabled = $('closeEditor').disabled = false;
+        $('submitCard').textContent = 'Tuck it in';
     }
-    let result = 'Your postcard is tucked under the step.';
-    try { localStorage.setItem(noteKey, JSON.stringify(postcard)); } catch {
-        result = 'Your postcard is tucked in for this visit. This browser couldn’t save it for later.';
-    }
-    $('editor').close();
-    $('writeResult').hidden = false;
-    $('writeResult').textContent = result;
-    update();
 });
 
 $('letterTarget').style.left = envelopeX / W * 100 + '%';
 $('letterTarget').style.top = envelopeY / H * 100 + '%';
-$('reach').addEventListener('click', reachForCard);
-$('letterTarget').addEventListener('click', reachForCard);
+$('reach').addEventListener('click', () => reachForCard());
+$('letterTarget').addEventListener('click', () => reachForCard());
+$('previousCards').addEventListener('click', () => { showGuestPage(guestPage - 1); update(); });
+$('nextCards').addEventListener('click', () => { showGuestPage(guestPage + 1); update(); });
+window.addEventListener('storage', event => {
+    if (!event.key || event.key === legacyNoteKey) {
+        arrangeCards();
+    } else if (event.key.startsWith(keptPrefix)) keptIds.delete(event.key.slice(keptPrefix.length));
+    if (!event.key) keptIds.clear();
+    update();
+});
 $('closeCard').addEventListener('click', () => $('cardDialog').close());
 $('cardDialog').addEventListener('click', event => {
     if (event.target !== $('cardDialog')) return;
@@ -485,6 +650,12 @@ setInterval(() => {
         paint(envelopeAvailable);
     }
 }, 160);
+arrangeCards();
+$('retryCards').addEventListener('click', loadPostcards);
+document.addEventListener('visibilitychange', loadPostcards);
+window.addEventListener('pageshow', loadPostcards);
+setInterval(loadPostcards, 90000);
+loadPostcards();
 refreshTides();
 
 </script>
