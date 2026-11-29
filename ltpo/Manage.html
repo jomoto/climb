@@ -19,7 +19,7 @@
   </style>
 </head>
 <body>
-  <main id="review" data-selected="<?= selectedId ?>">
+  <main>
     <header><h1>Manage postcards</h1><p>Low Tide Post Office</p></header>
     <p id="status" role="status">Loading visitor postcards…</p>
     <section id="cards" aria-label="Visitor postcards"></section>
@@ -27,12 +27,10 @@
   <script>
     const cards = document.getElementById('cards');
     const status = document.getElementById('status');
-    const selectedId = document.getElementById('review').dataset.selected;
     const formatDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'long' });
     function render(entries) {
       cards.replaceChildren();
       status.textContent = entries.length ? '' : 'No visitor postcards on the steps.';
-      let selected;
       for (const entry of entries) {
         const article = document.createElement('article');
         const date = document.createElement('time');
@@ -59,10 +57,7 @@
         };
         article.append(date, message, remove, cancel);
         cards.append(article);
-        if (entry.id === selectedId) selected = article;
       }
-      if (selected) { selected.tabIndex = -1; selected.focus(); }
-      else if (selectedId) status.textContent = 'That postcard is no longer on the steps.';
     }
     google.script.run.withSuccessHandler(render).withFailureHandler(() => {
       status.textContent = 'Couldn’t load the postcards. Sign in with the owner account and reload.';
