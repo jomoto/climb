@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#ede8db">
     <title>Low Tide Post Office · Shino Jomoto</title>
-    <meta name="description" content="A postcard from Shino, tucked beneath a wooden step on San Francisco Bay.">
+    <meta name="description" content="A postcard from Shino, tucked beneath a wooden step by the Golden Gate Bridge.">
     <meta name="author" content="Shino Jomoto">
     <link rel="canonical" href="https://shinojomoto.com/ltpo.html">
     <meta property="og:type" content="profile">
     <meta property="og:title" content="Low Tide Post Office · Shino Jomoto">
-    <meta property="og:description" content="A postcard from Shino, tucked beneath a wooden step on San Francisco Bay.">
+    <meta property="og:description" content="A postcard from Shino, tucked beneath a wooden step by the Golden Gate Bridge.">
     <meta property="og:url" content="https://shinojomoto.com/ltpo.html">
     <meta property="profile:first_name" content="Shino">
     <meta property="profile:last_name" content="Jomoto">
@@ -76,7 +76,7 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
     <main id="about">
         <div class="spread">
             <section class="intro" aria-labelledby="post-office-title">
-                <p class="place">San Francisco Bay</p>
+                <p class="place">Golden Gate</p>
                 <h1 id="post-office-title">Low Tide<br> Post Office</h1>
                 <p class="greeting">i left you something</p>
                 <button id="reach" class="action" type="button" disabled>Checking the Bay…</button>
@@ -87,13 +87,13 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
                 <div class="print">
                     <div class="art">
                         <canvas id="view" width="800" height="460" role="img"
-                            aria-label="A wooden staircase descends into San Francisco Bay."></canvas>
+                            aria-label="A wooden staircase descends into the bay near the Golden Gate Bridge."></canvas>
                         <button id="letterTarget" class="letter-target" type="button" aria-label="Check the envelope beneath the step" hidden></button>
                         <div id="guestTargets"></div>
                     </div>
                     <figcaption>
                         <span id="guestCount" hidden></span>
-                        <a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9414290" id="reading">San Francisco tide gauge</a>
+                        <a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9414290" id="reading">NOAA · Torpedo Wharf</a>
                     </figcaption>
                 </div>
                 <div id="moreCards" role="group" aria-label="Stranger postcards" hidden>
@@ -105,7 +105,7 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
         </div>
         <div class="tide-tools">
             <div class="tide-modes" role="group" aria-label="Tide source">
-                <button id="liveMode" type="button" aria-pressed="true">Live Bay</button>
+                <button id="liveMode" type="button" aria-pressed="true">Live Golden Gate</button>
                 <button id="manualMode" type="button" aria-pressed="false" aria-controls="manualRange">Fine. Change the tide yourself.</button>
             </div>
             <div id="manualRange" class="manual-range" hidden>
@@ -124,7 +124,7 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
 <dialog id="cardDialog" aria-label="Your postcard from Shino">
     <div class="cardpaper">
         <div class="dialogtop">
-            <span class="postmark">San Francisco Bay</span>
+            <span class="postmark">Golden Gate</span>
             <button class="close" id="closeCard" type="button" aria-label="Close postcard">×</button>
         </div>
         <p class="hand" id="message"></p>
@@ -432,7 +432,7 @@ function update() {
         note = askedWhen ? nextLowNote(period) : 'See the red corner under the step?';
     } else {
         action = checkingForecast ? 'Checking the tide table…' : 'Check the tide again';
-        note = checkingForecast ? 'Looking up low tide in San Francisco.' : 'The tide table is unavailable. Try again shortly.';
+        note = checkingForecast ? 'Looking up low tide at the Golden Gate.' : 'The tide table is unavailable. Try again shortly.';
     }
     $('reach').textContent = action;
     $('reach').disabled = !manual && !envelopeAvailable && !period && checkingForecast;
@@ -442,8 +442,8 @@ function update() {
     $('status').textContent = note;
     const known = hasReading();
     $('reading').hidden = manual;
-    $('reading').textContent = known ? 'NOAA · ' + observed.height + ' ft' : 'San Francisco tide gauge';
-    $('reading').title = known ? 'Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : 'NOAA station 9414290';
+    $('reading').textContent = known ? 'Torpedo Wharf · ' + observed.height + ' ft' : 'NOAA · Torpedo Wharf';
+    $('reading').title = known ? 'NOAA station 9414290 · Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : 'NOAA station 9414290';
     const sceneDescription = envelopeAvailable
         ? 'A cream envelope rests beneath a wooden step leading into the Bay.'
         : 'A red envelope corner peeks out beneath a wooden step leading into the Bay.';
@@ -454,6 +454,7 @@ function update() {
 async function readGauge(product, params) {
     const url = new URL('https://api.tidesandcurrents.noaa.gov/api/prod/datagetter');
     url.search = new URLSearchParams({
+        // NOAA’s Golden Gate station measures water level at Torpedo Wharf.
         station: '9414290', datum: 'MLLW', units: 'english', time_zone: 'gmt',
         format: 'json', application: 'LowTidePostOffice', product, ...params
     });
