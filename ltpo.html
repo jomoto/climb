@@ -129,7 +129,8 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
         </div>
         <p class="hand" id="message"></p>
         <p id="signature" class="signature">shino</p>
-        <p id="byline" hidden>left by a stranger<span id="datePrefix"> on </span><time id="postDate"></time></p>
+        <p id="byline" hidden>left by a stranger on <time id="postDate"></time></p>
+        <p id="privateByline" hidden>Saved only in this browser. <a href="ltpo/manage/">Manage this postcard</a></p>
         <a id="reply" class="reply" href="mailto:shino.jomoto@gmail.com?subject=low%20tide%20post%20office">write back</a>
     </div>
 </dialog>
@@ -414,7 +415,8 @@ function update() {
     visibleGuests.forEach((slot, i) => {
         slot.available = canReach(period, now, slot.card, slot.y);
         const n = guestPage * guestSteps.length + i + 1;
-        slot.target.setAttribute('aria-label', (slot.available ? 'Open' : 'Check') + ' stranger postcard ' + n);
+        const cardLabel = slot.card.createdAt === null ? ' postcard saved in this browser' : ' stranger postcard ' + n;
+        slot.target.setAttribute('aria-label', (slot.available ? 'Open' : 'Check') + cardLabel);
     });
     let action, note;
     if (manual) {
@@ -534,13 +536,15 @@ function reachForCard(card = publicPostcard, y = envelopeY) {
     const fromShino = card === publicPostcard;
     $('message').textContent = card.message;
     $('signature').hidden = !fromShino;
-    $('byline').hidden = fromShino;
-    if (!fromShino) {
-        $('datePrefix').textContent = card.createdAt === null ? ' · ' : ' on ';
-        $('postDate').dateTime = card.createdAt === null ? '' : new Date(card.createdAt).toISOString();
-        $('postDate').textContent = card.createdAt === null ? 'date unrecorded' : postDateFormat.format(card.createdAt);
+    const privateCard = !fromShino && card.createdAt === null;
+    $('privateByline').hidden = !privateCard;
+    $('byline').hidden = fromShino || privateCard;
+    if (!fromShino && !privateCard) {
+        $('postDate').dateTime = new Date(card.createdAt).toISOString();
+        $('postDate').textContent = postDateFormat.format(card.createdAt);
     }
-    $('cardDialog').setAttribute('aria-label', fromShino ? 'Postcard from Shino' : 'Postcard left by a stranger');
+    const label = privateCard ? 'Postcard saved in this browser' : fromShino ? 'Postcard from Shino' : 'Postcard left by a stranger';
+    $('cardDialog').setAttribute('aria-label', label);
     $('reply').textContent = fromShino ? 'write back' : 'write to Shino';
     update();
     $('cardDialog').showModal();
@@ -621,6 +625,7 @@ $('previousCards').addEventListener('click', () => { showGuestPage(guestPage - 1
 $('nextCards').addEventListener('click', () => { showGuestPage(guestPage + 1); update(); });
 window.addEventListener('storage', event => {
     if (!event.key || event.key === legacyNoteKey) {
+        if ($('cardDialog').open && !$('privateByline').hidden) $('cardDialog').close();
         arrangeCards();
     } else if (event.key.startsWith(keptPrefix)) keptIds.delete(event.key.slice(keptPrefix.length));
     if (!event.key) keptIds.clear();

@@ -5,9 +5,77 @@
   <meta name="robots" content="noindex">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Manage postcards · Low Tide Post Office</title>
-  <meta http-equiv="refresh" content="0;url=https://script.google.com/macros/s/AKfycbyEdHDMFpcmoNGtgHSpIaYJEIgkYKmOV5sCzAzBQvxo79eO3JAASkQJ89bvzmOK0zpf1A/exec?manage=1">
+  <style>
+    body { max-width: 38rem; margin: 8vh auto; padding: 0 1.25rem; background: #f7f2e5; color: #173d3f; font: 1rem/1.5 system-ui, sans-serif; }
+    h1 { font: normal 2.4rem/1.1 Georgia, serif; }
+    #message { white-space: pre-wrap; overflow-wrap: anywhere; font: italic 1.5rem/1.4 Georgia, serif; }
+    button { min-height: 44px; padding: .5rem .9rem; border: 1px solid currentColor; border-radius: 3px; background: transparent; color: #813721; font: inherit; cursor: pointer; }
+    a { color: #235c5e; text-underline-offset: 3px; }
+  </style>
 </head>
 <body>
-  <p><a href="https://script.google.com/macros/s/AKfycbyEdHDMFpcmoNGtgHSpIaYJEIgkYKmOV5sCzAzBQvxo79eO3JAASkQJ89bvzmOK0zpf1A/exec?manage=1">Manage postcards</a></p>
+  <main>
+    <h1>Manage postcards</h1>
+    <section id="local" hidden>
+      <p>Saved only in this browser</p>
+      <p id="message"></p>
+      <button id="remove" type="button">Delete from this browser</button>
+    </section>
+    <p id="status" role="status"></p>
+    <button id="undo" type="button" hidden>Undo deletion</button>
+    <p><a id="publicManager" href="https://script.google.com/macros/s/AKfycbyEdHDMFpcmoNGtgHSpIaYJEIgkYKmOV5sCzAzBQvxo79eO3JAASkQJ89bvzmOK0zpf1A/exec?manage=1">Manage public postcards</a></p>
+    <p><a href="/ltpo.html">Back to the steps</a></p>
+  </main>
+  <script>
+    const key = 'low-tide-post-office:personal-note';
+    const el = id => document.getElementById(id);
+    let displayed = null;
+    let removed = null;
+    function showSavedCard() {
+      const raw = localStorage.getItem(key);
+      let card;
+      try { card = JSON.parse(raw); } catch {}
+      const valid = card && typeof card.id === 'string' && card.id.startsWith('local-') &&
+        typeof card.message === 'string' && card.message.trim() && card.message.length <= 500;
+      displayed = valid ? raw : null;
+      el('message').textContent = valid ? card.message : '';
+      el('local').hidden = !valid;
+    }
+    el('remove').onclick = () => {
+      try {
+        if (!displayed || localStorage.getItem(key) !== displayed) {
+          showSavedCard();
+          el('status').textContent = 'The saved postcard changed in another tab.';
+          return;
+        }
+        localStorage.removeItem(key);
+        removed = displayed;
+        showSavedCard();
+        el('status').textContent = 'Postcard removed from this browser.';
+        el('undo').hidden = false;
+        el('undo').focus();
+      } catch { el('status').textContent = 'This browser could not remove the postcard.'; }
+    };
+    el('undo').onclick = () => {
+      try {
+        if (!removed) return;
+        if (localStorage.getItem(key) !== null) {
+          el('status').textContent = 'Another postcard is already saved in this browser.';
+          return;
+        }
+        localStorage.setItem(key, removed);
+        removed = null;
+        showSavedCard();
+        el('undo').hidden = true;
+        el('status').textContent = 'Postcard restored.';
+        el('remove').focus();
+      } catch { el('status').textContent = 'This browser could not restore the postcard.'; }
+    };
+    window.addEventListener('storage', event => {
+      if (event.key === key || event.key === null) showSavedCard();
+    });
+    try { showSavedCard(); } catch {}
+    if (!displayed) location.replace(el('publicManager').href);
+  </script>
 </body>
 </html>
