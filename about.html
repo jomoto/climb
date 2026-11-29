@@ -49,6 +49,19 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:lift .18s ease-out}@keyframes lift{from{transform:translateY(8px);opacity:.7}}}
 
 .noscript{color:var(--dim)}
+.tide-tools{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px;border-top:1px solid var(--line);margin:clamp(26px,7vh,85px) 0 0;padding:16px 0 28px;font:.88rem/1.4 var(--mono)}
+.tide-modes{display:inline-flex;max-width:100%;align-items:stretch;border:1px solid var(--line);border-radius:24px;padding:3px}
+.tide-modes button{min-height:40px;padding:6px 13px;border:0;border-radius:21px;background:transparent}
+.tide-modes button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.manual-range{display:flex;align-items:center;gap:10px;color:var(--dim)}
+.manual-range input{width:clamp(110px,15vw,230px);min-height:36px;accent-color:var(--sea)}
+#write{margin-left:auto;min-height:42px;padding:4px;border:0;background:none;text-decoration:underline;text-underline-offset:4px}
+#writeResult{margin:0 0 18px;font:.85rem/1.45 var(--mono);color:var(--dim)}
+#editor h2{margin:0;font:500 2rem/1.15 var(--serif);letter-spacing:-.04em}
+#editor label,#editor p{display:block;font:.88rem/1.5 var(--mono)}
+#editor label{margin:18px 0 5px}#editor p{color:var(--dim);margin:6px 0 18px}
+#draft{width:100%;min-height:110px;resize:vertical;padding:10px;background:#fffdf4;border:1px solid var(--line);color:var(--ink);font:1.15rem/1.5 var(--serif)}
+@media(max-width:600px){#write{margin-left:0}.tide-tools{gap:8px 16px}.tide-modes button{padding-inline:10px}}
 </style>
 </head>
 <body>
@@ -85,6 +98,17 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
                 </div>
             </figure>
         </div>
+        <div class="tide-tools">
+            <div class="tide-modes" role="group" aria-label="Tide source">
+                <button id="liveMode" type="button" aria-pressed="true">Live Bay</button>
+                <button id="manualMode" type="button" aria-pressed="false" aria-controls="manualRange">fine. control the tide yourself</button>
+            </div>
+            <div id="manualRange" class="manual-range" hidden>
+                <span>High</span><input id="tide" type="range" min="0" max="360" step="1" value="0" aria-label="Move the tide from high to low" aria-valuetext="High tide"><span>Low</span>
+            </div>
+            <button id="write" type="button">Leave a postcard</button>
+        </div>
+        <p id="writeResult" role="status" hidden></p>
     </main>
 </div>
 <dialog id="cardDialog" aria-label="Your postcard from Shino">
@@ -94,9 +118,21 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
             <button class="close" id="closeCard" type="button" aria-label="Close postcard">×</button>
         </div>
         <p class="hand" id="message"></p>
-        <p class="signature">shino</p>
-        <a class="reply" href="mailto:shino.jomoto@gmail.com?subject=low%20tide%20post%20office">write back</a>
+        <p id="signature" class="signature">shino</p>
+        <a id="reply" class="reply" href="mailto:shino.jomoto@gmail.com?subject=low%20tide%20post%20office">write back</a>
     </div>
+</dialog>
+<dialog id="editor" aria-labelledby="editTitle">
+    <form id="compose">
+        <div class="dialogtop">
+            <h2 id="editTitle">Leave a postcard</h2>
+            <button class="close" id="closeEditor" type="button" aria-label="Close editor">×</button>
+        </div>
+        <label for="draft">Your message</label>
+        <textarea id="draft" maxlength="500" required aria-describedby="draftHelp"></textarea>
+        <p id="draftHelp">Your postcard stays in this browser.</p>
+        <button class="action" type="submit">Tuck it in</button>
+    </form>
 </dialog>
 <script>
 'use strict';
@@ -171,11 +207,21 @@ const envelopeX = stepX(fourthStep) + 48;
 const envelopeY = stepY(fourthStep) + 21;
 
 // Shino's current postcard. Change the id when replacing the note.
-const postcard = { id: '2026-11-first', message: 'this could’ve been an email.' };
-const keptKey = 'low-tide-post-office:collected:' + postcard.id;
+const publicPostcard = { id: '2026-11-first', message: 'this could’ve been an email.' };
+const noteKey = 'low-tide-post-office:personal-note';
+let postcard = publicPostcard;
+try {
+    const saved = JSON.parse(localStorage.getItem(noteKey));
+    if (saved && typeof saved.id === 'string' && saved.id.startsWith('local-') &&
+        typeof saved.message === 'string' && saved.message.trim() && saved.message.length <= 500) postcard = saved;
+} catch {}
+function keptKey() { return 'low-tide-post-office:collected:' + postcard.id; }
 const minute = 60000;
 const hour = 60 * minute;
 const windowRadius = hour;
+const minutesToLow = Number($('tide').max);
+let manual = false;
+let manualMinutes = 0;
 const pacific = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Los_Angeles', weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
 });
@@ -187,7 +233,7 @@ background.height = H;
 if (context) sceneBase(background.getContext('2d'));
 
 let kept = false;
-try { kept = localStorage.getItem(keptKey) === 'yes'; } catch {}
+try { kept = localStorage.getItem(keptKey()) === 'yes'; } catch {}
 let observed = null;
 let lowTides = [];
 let checkingGauge = false;
@@ -212,24 +258,36 @@ function upcomingWindow(now) {
 function paint(available) {
     if (!context) return;
     context.drawImage(background, 0, 0);
-    if (hasReading()) sceneWater(context, waterLine(observed.height), wavePhase);
+    if (manual) {
+        const height = -1.25 + 7.05 * (1 + Math.cos(Math.PI * manualMinutes / minutesToLow)) / 2;
+        sceneWater(context, waterLine(height), wavePhase);
+    } else if (hasReading()) {
+        sceneWater(context, waterLine(observed.height), wavePhase);
+    }
     envelope(context, envelopeX, envelopeY, !available, wavePhase);
 }
 
 let boundaryTimer;
 let envelopeAvailable = false;
+function canReach(period, now) {
+    if (manual) return (minutesToLow - manualMinutes) * minute <= windowRadius;
+    return kept || (period !== null && now >= period.start);
+}
 function update() {
     const now = Date.now();
     const period = upcomingWindow(now);
     const inWindow = period !== null && now >= period.start;
     clearTimeout(boundaryTimer);
-    if (period) {
+    if (!manual && period) {
         const nextChange = inWindow ? period.end + 1 : period.start;
         boundaryTimer = setTimeout(update, nextChange - now);
     }
-    envelopeAvailable = kept || inWindow;
+    envelopeAvailable = canReach(period, now);
     let action, note;
-    if (kept) {
+    if (manual) {
+        action = envelopeAvailable ? 'Open the postcard' : 'Check the envelope';
+        note = envelopeAvailable ? 'The envelope is within reach.' : 'Slide toward low tide to reach the envelope.';
+    } else if (kept) {
         action = 'Read your postcard';
         note = 'You picked this one up. It’s yours.';
     } else if (inWindow) {
@@ -244,12 +302,13 @@ function update() {
         note = checkingForecast ? 'Looking up low tide in San Francisco.' : 'The tide table is unavailable. Try again shortly.';
     }
     $('reach').textContent = action;
-    $('reach').disabled = !kept && !period && checkingForecast;
+    $('reach').disabled = !manual && !kept && !period && checkingForecast;
     $('letterTarget').hidden = false;
     $('letterTarget').disabled = $('reach').disabled;
     $('letterTarget').setAttribute('aria-label', action);
     $('status').textContent = note;
     const known = hasReading();
+    $('reading').hidden = manual;
     $('reading').textContent = known ? 'NOAA · ' + observed.height + ' ft' : 'San Francisco tide gauge';
     $('reading').title = known ? 'Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : 'NOAA station 9414290';
     canvas.setAttribute('aria-label', envelopeAvailable
@@ -324,22 +383,72 @@ async function checkForecast() {
 }
 
 function reachForCard() {
-    if (!kept) {
-        const now = Date.now();
-        const period = upcomingWindow(now);
-        if (!period || now < period.start) {
-            askedWhen = true;
-            update();
-            if (!period) checkForecast();
-            return;
-        }
+    const now = Date.now();
+    const period = upcomingWindow(now);
+    if (!canReach(period, now)) {
+        askedWhen = true;
+        update();
+        if (!manual && !period) checkForecast();
+        return;
+    }
+    if (!manual && !kept) {
         kept = true;
-        try { localStorage.setItem(keptKey, 'yes'); } catch {}
+        try { localStorage.setItem(keptKey(), 'yes'); } catch {}
     }
     $('message').textContent = postcard.message;
+    $('signature').hidden = postcard !== publicPostcard;
+    $('reply').textContent = postcard === publicPostcard ? 'write back' : 'write to Shino';
     update();
     $('cardDialog').showModal();
 }
+
+function setManual(on) {
+    if (manual === on) return;
+    manual = on;
+    askedWhen = false;
+    $('liveMode').setAttribute('aria-pressed', String(!on));
+    $('manualMode').setAttribute('aria-pressed', String(on));
+    $('manualRange').hidden = !on;
+    if (on) update(); else refreshTides();
+}
+$('manualMode').addEventListener('click', () => setManual(true));
+$('liveMode').addEventListener('click', () => setManual(false));
+$('tide').addEventListener('input', () => {
+    manualMinutes = Number($('tide').value);
+    const remaining = minutesToLow - manualMinutes;
+    $('tide').setAttribute('aria-valuetext', remaining ? remaining + ' minutes before low tide' : 'Low tide');
+    update();
+});
+
+$('write').addEventListener('click', () => {
+    $('draft').value = postcard === publicPostcard ? '' : postcard.message;
+    $('draft').setCustomValidity('');
+    $('editor').showModal();
+    $('draft').focus();
+});
+$('closeEditor').addEventListener('click', () => $('editor').close());
+$('draft').addEventListener('input', () => $('draft').setCustomValidity(''));
+$('compose').addEventListener('submit', event => {
+    event.preventDefault();
+    const message = $('draft').value.trim();
+    if (!message || message.length > 500) {
+        $('draft').setCustomValidity('Write a message of up to 500 characters.');
+        $('draft').reportValidity();
+        return;
+    }
+    if (postcard === publicPostcard || message !== postcard.message) {
+        postcard = { id: 'local-' + crypto.randomUUID(), message };
+        kept = false;
+    }
+    let result = 'Your postcard is tucked under the step.';
+    try { localStorage.setItem(noteKey, JSON.stringify(postcard)); } catch {
+        result = 'Your postcard is tucked in for this visit. This browser couldn’t save it for later.';
+    }
+    $('editor').close();
+    $('writeResult').hidden = false;
+    $('writeResult').textContent = result;
+    update();
+});
 
 $('letterTarget').style.left = envelopeX / W * 100 + '%';
 $('letterTarget').style.top = envelopeY / H * 100 + '%';
@@ -354,7 +463,7 @@ $('cardDialog').addEventListener('click', event => {
 });
 
 function refreshTides() {
-    if (document.hidden) return;
+    if (document.hidden || manual) return;
     update();
     checkForecast();
     if (!hasReading() || Date.now() - observed.time >= 6 * minute) refreshReading();
@@ -364,7 +473,7 @@ window.addEventListener('pageshow', refreshTides);
 setInterval(refreshTides, 6 * minute);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 setInterval(() => {
-    if (!document.hidden && !reducedMotion.matches && !$('cardDialog').open) {
+    if (!document.hidden && !reducedMotion.matches && !$('cardDialog').open && !$('editor').open) {
         wavePhase += .13;
         paint(envelopeAvailable);
     }
