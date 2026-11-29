@@ -41,7 +41,7 @@ h1{font:500 clamp(3.8rem,6.7vw,7.45rem)/.9 var(--serif);letter-spacing:-.066em;m
 figure{margin:0;min-width:0}.print{padding:clamp(7px,1.1vw,16px);background:#fff9e8;border:1px solid #a8aaa0;box-shadow:3px 5px 0 #d4d3c5;transform:rotate(-.6deg)}
 .art{position:relative;overflow:hidden;background:#e9dfc6;isolation:isolate}.art canvas{display:block;width:100%;height:auto}
 #letterTarget{position:absolute;transform:translate(-50%,-50%);width:10%;min-width:44px;height:12%;min-height:44px;background:transparent;border:0;border-radius:50%;padding:0}
-figcaption{display:flex;justify-content:space-between;gap:8px;padding-top:clamp(7px,1vw,14px);color:#395651;font:.75rem/1.3 var(--mono)}
+figcaption{display:flex;justify-content:flex-end;padding-top:clamp(7px,1vw,14px);color:#395651;font:.75rem/1.3 var(--mono)}
 dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #819389;color:var(--ink);background:var(--paper);padding:26px;box-shadow:8px 10px 0 #173d3f3d}dialog::backdrop{background:#183d40a3}
 .dialogtop{display:flex;justify-content:space-between;align-items:center;gap:12px}.close{border:1px solid #879b8c;border-radius:50%;background:transparent;height:36px;width:36px;font:1.25rem/1 var(--mono)}#cardDialog{background:repeating-linear-gradient(130deg,#a7523e 0 10px,#f4ead1 10px 20px,#355f61 20px 30px,#f4ead1 30px 42px);padding:7px;width:min(92vw,540px)}.cardpaper{background:#faf1d9;padding:clamp(18px,4vw,36px);min-height:255px}.postmark{font:.75rem var(--mono);letter-spacing:.12em;text-transform:uppercase}.hand{white-space:pre-wrap;overflow-wrap:anywhere;font:italic clamp(1.65rem,4vw,2.35rem)/1.22 var(--serif);letter-spacing:-.025em;margin:28px 0 19px}.signature{margin:0 0 16px;font:italic 1.4rem var(--serif)}.reply{font:.92rem var(--mono);color:var(--accent)}
 @media(max-width:800px){header{height:64px}.spread{grid-template-columns:1fr;gap:24px}main{padding-top:25px}h1{font-size:clamp(2.95rem,8vw,4.2rem)}h1 br{display:none}.place{margin-bottom:7px}.greeting{margin:8px 0 0}#status{min-height:0;margin-top:8px;max-width:none}.intro .action{margin-top:14px}.print{max-width:640px;margin:auto}}
@@ -80,7 +80,6 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
                         <button id="letterTarget" type="button" aria-label="Check the envelope beneath the step" hidden></button>
                     </div>
                     <figcaption>
-                        <span id="caption"></span>
                         <a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9414290" id="reading">San Francisco tide gauge</a>
                     </figcaption>
                 </div>
@@ -103,9 +102,9 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
 'use strict';
 
 const $=id=>document.getElementById(id);
-const W=800,H=460,levels=[4.2,3.05,1.9,.75,-.4],stepX=i=>208+75*i,stepY=i=>150+38*i;
+const W=800,H=460,stepX=i=>208+75*i,stepY=i=>150+38*i;
 function bankLine(x){return 133+Math.max(0,x-110)*.61;}
-function waterLine(ft){return stepY(0)+28+(levels[0]-ft)*38/1.15;}
+function waterLine(ft){return stepY(0)+28+(4.2-ft)*38/1.15;}
 const paper='#f1e6cd', ink='#21494b', dark='#244749';
 function rng(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);}
 function polygon(g,pts,fill,line,w=1){g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=fill;g.fill();if(line){g.strokeStyle=line;g.lineWidth=w;g.stroke();}}
@@ -166,18 +165,17 @@ function sceneWater(g,line,tick){
  path(g,surface,'#b2d1bb',2.5);
  for(let i=0;i<340;i++){const x=r()*810-6,offset=r()*337,y=line+3+offset;if(y>H)continue;const d=3+r()*25;path(g,[[x,y],[x+d*.38,y+.6],[x+d,y-.5]],i%5?'#46807b':'#96b4a0',i%5?1:1.25);}
 }
-function drawScene(g,step,height,collected,tick,base){
- g.clearRect(0,0,W,H);if(base)g.drawImage(base,0,0);else sceneBase(g);
- const x=stepX(step)+48,y=stepY(step)+21;
- if(!collected && height<=levels[step])envelope(g,x,y,false,tick);
- sceneWater(g,waterLine(height),tick);
- if(!collected && height>levels[step])envelope(g,x,y,true,tick);
-}
+// The illustration indexes treads starting at zero.
+const fourthStep = 3;
+const envelopeX = stepX(fourthStep) + 48;
+const envelopeY = stepY(fourthStep) + 21;
+
 // Shino's current postcard. Change the id when replacing the note.
-const postcard = { id: '2026-11-first', step: 3, message: 'this could’ve been an email.' };
-const stepHeight = levels[postcard.step]; // Feet above mean lower low water.
+const postcard = { id: '2026-11-first', message: 'this could’ve been an email.' };
 const keptKey = 'low-tide-post-office:collected:' + postcard.id;
 const minute = 60000;
+const hour = 60 * minute;
+const windowRadius = hour;
 const pacific = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Los_Angeles', weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
 });
@@ -191,7 +189,6 @@ if (context) sceneBase(background.getContext('2d'));
 let kept = false;
 try { kept = localStorage.getItem(keptKey) === 'yes'; } catch {}
 let observed = null;
-let predictions = [];
 let lowTides = [];
 let checkingGauge = false;
 let checkingForecast = false;
@@ -205,81 +202,60 @@ function hasReading() {
     return age >= -minute && age < 15 * minute;
 }
 
-function paint() {
+function upcomingWindow(now) {
+    // Include the most recent low throughout the hour after its minimum.
+    const low = lowTides.find(tide => tide.time + windowRadius >= now);
+    if (!low) return null;
+    return { start: low.time - windowRadius, end: low.time + windowRadius };
+}
+
+function paint(available) {
     if (!context) return;
-    if (hasReading()) {
-        drawScene(context, postcard.step, observed.height, kept, wavePhase, background);
-    } else {
-        context.drawImage(background, 0, 0);
-    }
+    context.drawImage(background, 0, 0);
+    if (hasReading()) sceneWater(context, waterLine(observed.height), wavePhase);
+    envelope(context, envelopeX, envelopeY, !available, wavePhase);
 }
 
-function nextOpening(now) {
-    for (let i = 1; i < predictions.length; i++) {
-        const previous = predictions[i - 1];
-        const next = predictions[i];
-        const gap = next.time - previous.time;
-        if (next.time < now || gap <= 0 || gap > 12 * minute) continue;
-        if (previous.time <= now) {
-            const heightNow = previous.height + (next.height - previous.height) * (now - previous.time) / gap;
-            if (heightNow <= stepHeight) return now;
-        }
-        if (previous.height <= stepHeight || next.height > stepHeight) continue;
-        const time = previous.time + gap * (previous.height - stepHeight) / (previous.height - next.height);
-        if (time > now) return time;
-    }
-    return null;
-}
-
-function underwaterNote(now) {
-    const low = lowTides.find(tide => tide.time >= now);
-    const opening = nextOpening(now);
-    const lines = [];
-    if (low) lines.push('Next predicted low tide is ' + pacific.format(low.time) + ' (' + low.height + ' ft).');
-    if (opening === now) {
-        lines.push('The forecast puts the step in reach now. The gauge still reads above ' + stepHeight + ' ft. Check again in a few minutes.');
-    } else if (opening !== null) {
-        if (low && low.time < opening && low.height > stepHeight) lines.push('That low leaves the step underwater.');
-        lines.push('The postcard should emerge around ' + pacific.format(opening) + ', when the water falls to ' + stepHeight + ' ft.');
-    } else if (checkingForecast && !low) {
-        lines.push('Checking the tide table…');
-    } else {
-        lines.push('The postcard opens when the gauge reads ' + stepHeight + ' ft or lower.');
-    }
-    return lines.join('\n');
-}
-
+let boundaryTimer;
+let envelopeAvailable = false;
 function update() {
-    const known = hasReading();
-    const dry = known && observed.height <= stepHeight;
-    let action, note, description;
+    const now = Date.now();
+    const period = upcomingWindow(now);
+    const inWindow = period !== null && now >= period.start;
+    clearTimeout(boundaryTimer);
+    if (period) {
+        const nextChange = inWindow ? period.end + 1 : period.start;
+        boundaryTimer = setTimeout(update, nextChange - now);
+    }
+    envelopeAvailable = kept || inWindow;
+    let action, note;
     if (kept) {
         action = 'Read your postcard';
         note = 'You picked this one up. It’s yours.';
-        description = 'The postcard has been collected from the staircase.';
-    } else if (!known) {
-        action = checkingGauge ? 'Checking the Bay…' : 'Check the tide again';
-        note = checkingGauge ? 'Looking up the tide in San Francisco.' : 'The gauge hasn’t reported a fresh water level. Try again shortly.';
-        description = 'The wooden staircase is waiting for a current Bay reading.';
-    } else if (dry) {
+    } else if (inWindow) {
         action = 'Open the postcard';
-        note = 'The step is dry. You can reach the envelope.';
-        description = 'A cream envelope is exposed beneath the wooden step.';
-    } else {
+        note = 'It’s within reach until ' + pacific.format(period.end) + '.';
+    } else if (period) {
         action = 'Check the envelope';
-        note = 'See the red corner under the step?';
-        description = 'A red envelope corner is visible beneath the water.';
-        if (askedWhen) note = underwaterNote(Date.now());
+        note = askedWhen ? 'The postcard opens ' + pacific.format(period.start) + ', one hour before low tide.'
+            : 'See the red corner under the step?';
+    } else {
+        action = checkingForecast ? 'Checking the tide table…' : 'Check the tide again';
+        note = checkingForecast ? 'Looking up low tide in San Francisco.' : 'The tide table is unavailable. Try again shortly.';
     }
     $('reach').textContent = action;
-    $('reach').disabled = !kept && !known && checkingGauge;
-    $('letterTarget').hidden = !known || kept;
+    $('reach').disabled = !kept && !period && checkingForecast;
+    $('letterTarget').hidden = false;
+    $('letterTarget').disabled = $('reach').disabled;
     $('letterTarget').setAttribute('aria-label', action);
     $('status').textContent = note;
+    const known = hasReading();
     $('reading').textContent = known ? 'NOAA · ' + observed.height + ' ft' : 'San Francisco tide gauge';
     $('reading').title = known ? 'Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : 'NOAA station 9414290';
-    canvas.setAttribute('aria-label', description);
-    paint();
+    canvas.setAttribute('aria-label', envelopeAvailable
+        ? 'A cream envelope rests beneath a wooden step leading into the Bay.'
+        : 'A red envelope corner peeks out beneath a wooden step leading into the Bay.');
+    paint(envelopeAvailable);
 }
 
 async function readGauge(product, params) {
@@ -291,7 +267,10 @@ async function readGauge(product, params) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-        const response = await fetch(url, { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+        const response = await fetch(url, {
+            signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer',
+            cache: product === 'water_level' ? 'no-store' : 'default'
+        });
         if (!response.ok) throw Error('Tide request failed');
         const json = await response.json();
         const rows = product === 'water_level' ? json.data : json.predictions;
@@ -309,7 +288,6 @@ async function readGauge(product, params) {
 async function refreshReading() {
     if (checkingGauge) return;
     checkingGauge = true;
-    update();
     try {
         const rows = await readGauge('water_level', { date: 'latest' });
         const last = rows[rows.length - 1];
@@ -323,21 +301,22 @@ async function refreshReading() {
 }
 
 async function checkForecast() {
-    if (checkingForecast || (predictions.length && lowTides.length && Date.now() - forecastCheckedAt < 60 * minute)) return;
+    const now = Date.now();
+    if (checkingForecast || (upcomingWindow(now) && now - forecastCheckedAt < 12 * hour)) return;
     checkingForecast = true;
     update();
-    const day = 24 * 60 * minute;
+    const day = 24 * hour;
     const utcDate = time => new Date(time).toISOString().slice(0, 10).replaceAll('-', '');
     try {
-        const now = Date.now();
-        const dates = { begin_date: utcDate(now - day), end_date: utcDate(now + 7 * day) };
-        const [curve, lows] = await Promise.allSettled([
-            readGauge('predictions', { ...dates, interval: '6' }),
-            readGauge('predictions', { ...dates, interval: 'hilo' })
-        ]);
-        predictions = curve.status === 'fulfilled' ? curve.value : [];
-        lowTides = lows.status === 'fulfilled' ? lows.value : [];
-        forecastCheckedAt = now;
+        const rows = await readGauge('predictions', {
+            begin_date: utcDate(now - day), end_date: utcDate(now + 7 * day), interval: 'hilo'
+        });
+        if (rows.length) {
+            lowTides = rows;
+            forecastCheckedAt = now;
+        }
+    } catch {
+        // Previously fetched NOAA lows remain valid for their scheduled dates.
     } finally {
         checkingForecast = false;
         update();
@@ -346,14 +325,12 @@ async function checkForecast() {
 
 function reachForCard() {
     if (!kept) {
-        if (!hasReading()) {
-            refreshReading();
-            return;
-        }
-        if (observed.height > stepHeight) {
+        const now = Date.now();
+        const period = upcomingWindow(now);
+        if (!period || now < period.start) {
             askedWhen = true;
             update();
-            checkForecast();
+            if (!period) checkForecast();
             return;
         }
         kept = true;
@@ -364,9 +341,8 @@ function reachForCard() {
     $('cardDialog').showModal();
 }
 
-$('caption').textContent = 'Step ' + (postcard.step + 1) + ' of ' + levels.length;
-$('letterTarget').style.left = (stepX(postcard.step) + 48) / W * 100 + '%';
-$('letterTarget').style.top = (stepY(postcard.step) + 21) / H * 100 + '%';
+$('letterTarget').style.left = envelopeX / W * 100 + '%';
+$('letterTarget').style.top = envelopeY / H * 100 + '%';
 $('reach').addEventListener('click', reachForCard);
 $('letterTarget').addEventListener('click', reachForCard);
 $('closeCard').addEventListener('click', () => $('cardDialog').close());
@@ -377,22 +353,23 @@ $('cardDialog').addEventListener('click', event => {
         event.clientY < bounds.top || event.clientY > bounds.bottom) $('cardDialog').close();
 });
 
-function refreshOnReturn() {
-    if (!document.hidden && (!hasReading() || Date.now() - observed.time >= 6 * minute)) refreshReading();
+function refreshTides() {
+    if (document.hidden) return;
+    update();
+    checkForecast();
+    if (!hasReading() || Date.now() - observed.time >= 6 * minute) refreshReading();
 }
-document.addEventListener('visibilitychange', refreshOnReturn);
-window.addEventListener('pageshow', refreshOnReturn);
-setInterval(() => {
-    if (!document.hidden) refreshReading();
-}, 6 * minute);
+document.addEventListener('visibilitychange', refreshTides);
+window.addEventListener('pageshow', refreshTides);
+setInterval(refreshTides, 6 * minute);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 setInterval(() => {
-    if (!document.hidden && !reducedMotion.matches && !$('cardDialog').open && hasReading()) {
+    if (!document.hidden && !reducedMotion.matches && !$('cardDialog').open) {
         wavePhase += .13;
-        paint();
+        paint(envelopeAvailable);
     }
 }, 160);
-refreshReading();
+refreshTides();
 
 </script>
 </body>
