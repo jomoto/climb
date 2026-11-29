@@ -7,6 +7,3 @@
 
 ## Climbing
 - [Climbing](https://shinojomoto.com/climbing.html): Interactive maps and photo map of climbing adventures around the world — Yosemite, Patagonia, Japan, Croatia, Switzerland, Jordan, Oman, Thailand, and many more locations. Includes trip reports for routes like The Nose, The Salathe, and Astroman on El Capitan.
-
-## Contact
-- Email: shino.jomoto@gmail.com
