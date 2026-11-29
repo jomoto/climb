@@ -224,8 +224,6 @@ const envelopeY = stepY(fourthStep) + 21;
 const publicPostcard = { id: '2026-11-story', message: 'when someone repeats a story, listen for the part they love' };
 const legacyNoteKey = 'low-tide-post-office:personal-note';
 const postOfficeURL = 'https://script.google.com/macros/s/AKfycbyEdHDMFpcmoNGtgHSpIaYJEIgkYKmOV5sCzAzBQvxo79eO3JAASkQJ89bvzmOK0zpf1A/exec';
-const keptPrefix = 'low-tide-post-office:collected:';
-const keptIds = new Set();
 const guestSteps = [4, 2, 1, 0];
 const postDateFormat = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Los_Angeles', month: 'long', day: 'numeric', year: 'numeric'
@@ -304,14 +302,6 @@ async function loadPostcards() {
         $('loadError').hidden = true;
     } catch { $('loadError').hidden = false; }
     finally { loadingCards = false; }
-}
-
-function hasCollected(id) {
-    if (keptIds.has(id)) return true;
-    try {
-        if (localStorage.getItem(keptPrefix + id) === 'yes') keptIds.add(id);
-    } catch {}
-    return keptIds.has(id);
 }
 
 function showGuestPage(page) {
@@ -399,11 +389,12 @@ function paint(available) {
 
 let boundaryTimer;
 let envelopeAvailable = false;
-function canReach(period, now, card = publicPostcard, y = envelopeY) {
+let openEnvelopeY = envelopeY;
+function canReach(period, now, y = envelopeY) {
     // Canvas y increases downwards. The red corner ends just below its anchor.
     const line = tideLine(now);
-    if (line !== null && line >= y + 3) return true;
-    return !manual && ((period !== null && now >= period.start) || hasCollected(card.id));
+    if (line !== null) return line >= y + 3;
+    return period !== null && now >= period.start;
 }
 function update() {
     const now = Date.now();
@@ -416,10 +407,10 @@ function update() {
         const nextChange = Math.min(windowChange, readingExpires);
         if (Number.isFinite(nextChange)) boundaryTimer = setTimeout(update, nextChange - now);
     }
-    const kept = hasCollected(publicPostcard.id);
     envelopeAvailable = canReach(period, now);
+    if ($('cardDialog').open && !canReach(period, now, openEnvelopeY)) $('cardDialog').close();
     visibleGuests.forEach((slot, i) => {
-        slot.available = canReach(period, now, slot.card, slot.y);
+        slot.available = canReach(period, now, slot.y);
         const n = guestPage * guestSteps.length + i + 1;
         const cardLabel = slot.card.createdAt === null ? ' postcard saved in this browser' : ' stranger postcard ' + n;
         slot.target.setAttribute('aria-label', (slot.available ? 'Open' : 'Check') + cardLabel);
@@ -428,12 +419,9 @@ function update() {
     if (manual) {
         action = envelopeAvailable ? 'Open the postcard' : 'Check the envelope';
         note = envelopeAvailable ? 'The envelope is within reach.' : 'Slide toward low tide to reach the envelope.';
-    } else if (kept) {
-        action = 'Read your postcard';
-        note = 'You picked this one up. It’s yours.';
     } else if (envelopeAvailable) {
         action = 'Open the postcard';
-        note = inWindow ? 'It’s within reach until at least ' + pacific.format(period.end) + '.'
+        note = !hasReading(now) ? 'The tide table estimates it’s within reach until ' + pacific.format(period.end) + '.'
             : 'The water is low enough to reach the envelope.';
     } else if (period) {
         action = 'Check the envelope';
@@ -527,17 +515,13 @@ async function checkForecast() {
 function reachForCard(card = publicPostcard, y = envelopeY) {
     const now = Date.now();
     const period = upcomingWindow(now);
-    if (!canReach(period, now, card, y)) {
+    if (!canReach(period, now, y)) {
         askedWhen = true;
         update();
         if (card !== publicPostcard && manual) $('status').textContent = 'Lower the water past this envelope to open it.';
         if (card !== publicPostcard && !manual && period) $('status').textContent = nextLowNote(period);
         if (!manual && !period) checkForecast();
         return;
-    }
-    if (!manual && !hasCollected(card.id)) {
-        keptIds.add(card.id);
-        try { localStorage.setItem(keptPrefix + card.id, 'yes'); } catch {}
     }
     const fromShino = card === publicPostcard;
     $('message').textContent = card.message;
@@ -553,6 +537,7 @@ function reachForCard(card = publicPostcard, y = envelopeY) {
     $('cardDialog').setAttribute('aria-label', label);
     $('reply').textContent = fromShino ? 'write back' : 'write to Shino';
     update();
+    openEnvelopeY = y;
     $('cardDialog').showModal();
 }
 
