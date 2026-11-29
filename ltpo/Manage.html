@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f7f2e5; color: #173d3f; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 42rem; margin: 6vh auto; padding: 0 1.25rem; }
+    header, article { border-bottom: 1px solid #a3ada1; padding: 1.25rem 0; }
+    h1 { margin: 0; font: normal clamp(2rem, 5vw, 3rem)/1.1 Georgia, serif; }
+    header p, time { color: #456360; font-size: .9rem; }
+    header p { margin: .5rem 0 0; }
+    article p { margin: .6rem 0 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font: italic 1.45rem/1.4 Georgia, serif; }
+    button { padding: .5rem .9rem; min-height: 42px; border: 1px solid #9b4c36; border-radius: 3px; background: transparent; color: #813721; cursor: pointer; font: inherit; }
+    button + button { margin-left: .5rem; color: #173d3f; border-color: #89998d; }
+    button:focus-visible, article:focus-visible { outline: 2px solid #235c5e; outline-offset: 3px; }
+    button:disabled { opacity: .6; }
+    #status { color: #456360; }
+  </style>
+</head>
+<body>
+  <main id="review" data-selected="<?= selectedId ?>">
+    <header><h1>Manage postcards</h1><p>Low Tide Post Office</p></header>
+    <p id="status" role="status">Loading visitor postcards…</p>
+    <section id="cards" aria-label="Visitor postcards"></section>
+  </main>
+  <script>
+    const cards = document.getElementById('cards');
+    const status = document.getElementById('status');
+    const selectedId = document.getElementById('review').dataset.selected;
+    const formatDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'long' });
+    function render(entries) {
+      cards.replaceChildren();
+      status.textContent = entries.length ? '' : 'No visitor postcards on the steps.';
+      let selected;
+      for (const entry of entries) {
+        const article = document.createElement('article');
+        const date = document.createElement('time');
+        date.dateTime = new Date(entry.createdAt).toISOString();
+        date.textContent = formatDate.format(entry.createdAt);
+        const message = document.createElement('p');
+        message.textContent = entry.message;
+        const remove = document.createElement('button');
+        const cancel = document.createElement('button');
+        remove.textContent = 'Delete';
+        cancel.textContent = 'Cancel';
+        cancel.hidden = true;
+        cancel.onclick = () => { cancel.hidden = true; remove.textContent = 'Delete'; remove.focus(); };
+        remove.onclick = () => {
+          if (cancel.hidden) { cancel.hidden = false; remove.textContent = 'Confirm delete'; return; }
+          remove.disabled = cancel.disabled = true;
+          google.script.run.withSuccessHandler(() => {
+            article.remove();
+            status.textContent = cards.childElementCount ? 'Postcard deleted.' : 'Postcard deleted. No visitor postcards on the steps.';
+          }).withFailureHandler(() => {
+            status.textContent = 'Couldn’t delete this postcard. Try again.';
+            remove.disabled = cancel.disabled = false;
+          }).deleteForOwner(entry.id);
+        };
+        article.append(date, message, remove, cancel);
+        cards.append(article);
+        if (entry.id === selectedId) selected = article;
+      }
+      if (selected) { selected.tabIndex = -1; selected.focus(); }
+      else if (selectedId) status.textContent = 'That postcard is no longer on the steps.';
+    }
+    google.script.run.withSuccessHandler(render).withFailureHandler(() => {
+      status.textContent = 'Couldn’t load the postcards. Sign in with the owner account and reload.';
+    }).listForOwner();
+  </script>
+</body>
+</html>
