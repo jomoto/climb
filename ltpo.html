@@ -203,12 +203,12 @@ function envelope(g,x,y,wet,tick){
  else{polygon(g,[[-22,-11],[22,-11],[22,11],[-22,11]],'#fff0ce',ink,1.7);path(g,[[-21,-10],[0,3],[21,-10]],'#997761',1.3);path(g,[[-21,10],[-6,0]],'#ac9171',1);path(g,[[21,10],[6,0]],'#ac9171',1);g.fillStyle='#bf5543';g.fillRect(12,-8,7,5);}
  g.restore();
 }
-function sceneWater(g,line,tick,anchorX){
+function sceneWater(g,line,tick){
  const r=rng(19), ripple=x=>1.8*Math.sin(x/37+tick)+1.25*Math.sin(x/16-tick*.5);
- // Keep the animated surface at the slider height where it crosses each envelope.
+ // Keep the animated surface at the tide height where it crosses each envelope.
  const surface=[];
  for(let x=-4;x<=W+4;x+=4){
-   const amplitude=anchorX===undefined?1:Math.sin(Math.PI*(x-anchorX)/stepSpacing)**2;
+   const amplitude=Math.sin(Math.PI*(x-envelopeX)/stepSpacing)**2;
    surface.push([x,line+amplitude*ripple(x)]);
  }
  g.save();g.globalAlpha=.86;polygon(g,[...surface,[W+4,H+4],[-4,H+4]],'#377573');g.restore();
@@ -339,6 +339,7 @@ function showGuestPage(page) {
 const minute = 60000;
 const hour = 60 * minute;
 const windowRadius = hour;
+const readingLifetime = 15 * minute;
 const minutesToLow = Number($('tide').max);
 let manual = false;
 let manualMinutes = 0;
@@ -360,17 +361,21 @@ let forecastCheckedAt = 0;
 let askedWhen = false;
 let wavePhase = 0;
 
-function hasReading() {
+function hasReading(now = Date.now()) {
     if (!observed) return false;
-    const age = Date.now() - observed.time;
-    return age >= -minute && age < 15 * minute;
+    const age = now - observed.time;
+    return age >= -minute && age < readingLifetime;
 }
 
 function upcomingWindow(now) {
     // Include the most recent low throughout the hour after its minimum.
     const low = lowTides.find(tide => tide.time + windowRadius >= now);
     if (!low) return null;
-    return { start: low.time - windowRadius, end: low.time + windowRadius };
+    return { low: low.time, start: low.time - windowRadius, end: low.time + windowRadius };
+}
+
+function nextLowNote(period) {
+    return 'Next low tide is ' + pacific.format(period.low) + '. The envelope may surface sooner.';
 }
 
 function manualWaterLine() {
@@ -378,14 +383,16 @@ function manualWaterLine() {
     return waterLine(height);
 }
 
+function tideLine(now) {
+    if (manual) return manualWaterLine();
+    return hasReading(now) ? waterLine(observed.height) : null;
+}
+
 function paint(available) {
     if (!context) return;
     context.drawImage(background, 0, 0);
-    if (manual) {
-        sceneWater(context, manualWaterLine(), wavePhase, envelopeX);
-    } else if (hasReading()) {
-        sceneWater(context, waterLine(observed.height), wavePhase);
-    }
+    const line = tideLine(Date.now());
+    if (line !== null) sceneWater(context, line, wavePhase);
     envelope(context, envelopeX, envelopeY, !available, wavePhase);
     for (const slot of visibleGuests) envelope(context, slot.x, slot.y, !slot.available, wavePhase);
 }
@@ -394,17 +401,20 @@ let boundaryTimer;
 let envelopeAvailable = false;
 function canReach(period, now, card = publicPostcard, y = envelopeY) {
     // Canvas y increases downwards. The red corner ends just below its anchor.
-    if (manual) return manualWaterLine() >= y + 3;
-    return (period !== null && now >= period.start) || hasCollected(card.id);
+    const line = tideLine(now);
+    if (line !== null && line >= y + 3) return true;
+    return !manual && ((period !== null && now >= period.start) || hasCollected(card.id));
 }
 function update() {
     const now = Date.now();
     const period = upcomingWindow(now);
     const inWindow = period !== null && now >= period.start;
     clearTimeout(boundaryTimer);
-    if (!manual && period) {
-        const nextChange = inWindow ? period.end + 1 : period.start;
-        boundaryTimer = setTimeout(update, nextChange - now);
+    if (!manual) {
+        const windowChange = period ? (inWindow ? period.end + 1 : period.start) : Infinity;
+        const readingExpires = hasReading(now) ? observed.time + readingLifetime : Infinity;
+        const nextChange = Math.min(windowChange, readingExpires);
+        if (Number.isFinite(nextChange)) boundaryTimer = setTimeout(update, nextChange - now);
     }
     const kept = hasCollected(publicPostcard.id);
     envelopeAvailable = canReach(period, now);
@@ -421,19 +431,19 @@ function update() {
     } else if (kept) {
         action = 'Read your postcard';
         note = 'You picked this one up. It’s yours.';
-    } else if (inWindow) {
+    } else if (envelopeAvailable) {
         action = 'Open the postcard';
-        note = 'It’s within reach until ' + pacific.format(period.end) + '.';
+        note = inWindow ? 'It’s within reach until at least ' + pacific.format(period.end) + '.'
+            : 'The water is low enough to reach the envelope.';
     } else if (period) {
         action = 'Check the envelope';
-        note = askedWhen ? 'The postcard opens ' + pacific.format(period.start) + ', one hour before low tide.'
-            : 'See the red corner under the step?';
+        note = askedWhen ? nextLowNote(period) : 'See the red corner under the step?';
     } else {
         action = checkingForecast ? 'Checking the tide table…' : 'Check the tide again';
         note = checkingForecast ? 'Looking up low tide in San Francisco.' : 'The tide table is unavailable. Try again shortly.';
     }
     $('reach').textContent = action;
-    $('reach').disabled = !manual && !kept && !period && checkingForecast;
+    $('reach').disabled = !manual && !envelopeAvailable && !period && checkingForecast;
     $('letterTarget').hidden = false;
     $('letterTarget').disabled = $('reach').disabled;
     $('letterTarget').setAttribute('aria-label', visibleGuests.length ? action + ' from Shino' : action);
@@ -521,7 +531,7 @@ function reachForCard(card = publicPostcard, y = envelopeY) {
         askedWhen = true;
         update();
         if (card !== publicPostcard && manual) $('status').textContent = 'Lower the water past this envelope to open it.';
-        if (card !== publicPostcard && !manual && period) $('status').textContent = 'This postcard opens ' + pacific.format(period.start) + '.';
+        if (card !== publicPostcard && !manual && period) $('status').textContent = nextLowNote(period);
         if (!manual && !period) checkForecast();
         return;
     }
