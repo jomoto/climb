@@ -1,3 +1,22 @@
+.photo-open {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+    -webkit-touch-callout: none;
+}
+
+.photo-open img {
+    pointer-events: none;
+}
+
+.photo-open:focus-visible {
+    outline: 3px solid #3b6798;
+    outline-offset: -3px;
+}
+
 .photo-viewer {
     box-sizing: border-box;
     width: 54rem;

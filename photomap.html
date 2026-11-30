@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <link rel="stylesheet" href="assets/photo-viewer.css?v=20261130viewer">
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <style>
@@ -100,10 +101,6 @@
             width: 280px;
         }
 
-        .photo-popup a {
-            display: block;
-        }
-
         .photo-popup img {
             width: 280px;
             height: 200px;
@@ -158,7 +155,9 @@
 </head>
 <body>
     <div id="photomap"></div>
-    <script>
+    <script type="module">
+    import { showPhotoViewer } from './assets/photo-viewer.js';
+
     (function () {
         'use strict';
 
@@ -321,7 +320,7 @@
 
         // ── Keyboard navigation ────────────────────────────
         document.addEventListener('keydown', function (e) {
-            if (!tourActive) return;
+            if (!tourActive || document.querySelector('.photo-viewer[open]')) return;
             if (e.key === 'ArrowRight') {
                 e.preventDefault();
                 navigateTour(1);
@@ -341,18 +340,20 @@
             var thumbFile = USE_THUMBNAILS
                 ? filename.replace(/(\.\w+)$/, '-thumb$1')
                 : filename;
-            var imgUrl = escapeHtml(R2_BASE_URL + '/' + encodePath(thumbFile));
-            var fullUrl = escapeHtml(R2_BASE_URL + '/' + encodePath(filename));
-            var title = escapeHtml(row.title);
+            var photo = {
+                title: row.title || 'Untitled photograph',
+                thumbnailUrl: R2_BASE_URL + '/' + encodePath(thumbFile),
+                fullUrl: R2_BASE_URL + '/' + encodePath(filename)
+            };
 
             var hintHtml = '<span class="popup-hint">explore nearby</span>';
 
             var popupHtml = '<div class="photo-popup">' +
-                '<a href="' + fullUrl + '" target="_blank" rel="noreferrer">' +
-                '<img src="' + imgUrl + '" alt="' + title + '">' +
-                '</a>' +
+                '<button class="photo-open" type="button" aria-haspopup="dialog">' +
+                '<img src="' + photo.thumbnailUrl + '" alt="">' +
+                '</button>' +
                 '<div class="popup-body">' +
-                '<p class="popup-title">' + title + '</p>' +
+                '<p class="popup-title">' + escapeHtml(photo.title) + '</p>' +
                 '</div>' +
                 '<div class="popup-nav">' +
                 '<button class="tour-prev">\u2190 prev</button>' +
@@ -375,9 +376,16 @@
                     buildTourFrom(entry);
                 }
 
-                // Attach click handlers to nav buttons
+                // Attach click handlers to popup buttons
                 var popup = marker.getPopup().getElement();
                 if (popup) {
+                    var photoButton = popup.querySelector('.photo-open');
+                    photoButton.setAttribute('aria-label', 'Enlarge photograph: ' + photo.title);
+                    photoButton.onclick = function (event) {
+                        event.stopPropagation();
+                        showPhotoViewer(photo, photoButton);
+                    };
+
                     var prevBtn = popup.querySelector('.tour-prev');
                     var nextBtn = popup.querySelector('.tour-next');
                     if (prevBtn) {
