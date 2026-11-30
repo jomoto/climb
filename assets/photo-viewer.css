@@ -1,4 +1,5 @@
 .photo-open {
+    position: relative;
     display: block;
     width: 100%;
     padding: 0;
@@ -8,8 +9,21 @@
     -webkit-touch-callout: none;
 }
 
-.photo-open img {
+.photo-open canvas,
+.photo-open img,
+.photo-open-label {
     pointer-events: none;
+}
+
+.photo-open-label {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    padding: 6px 9px;
+    border-radius: 3px;
+    background: #0b252e;
+    color: #f3f1eb;
+    font: 600 0.75rem/1.2 system-ui, sans-serif;
 }
 
 .photo-open:focus-visible {
@@ -72,13 +86,14 @@
     outline-offset: 2px;
 }
 
-.photo-viewer-image img:not([hidden]) {
+.photo-viewer-image > :not([hidden]) {
     display: block;
     max-width: 100%;
     max-height: calc(100vh - 7rem);
     max-height: calc(100dvh - 7rem);
     margin: 0 auto;
     object-fit: contain;
+    -webkit-touch-callout: none;
 }
 
 .photo-viewer-status {

@@ -1,3 +1,26 @@
+async function renderPhoto(canvas, url) {
+    const image = canvas.ownerDocument.createElement('img');
+    image.referrerPolicy = 'no-referrer';
+    image.src = url;
+    await image.decode();
+    if (!canvas.isConnected) return;
+
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext('2d').drawImage(image, 0, 0);
+}
+
+export function bindPhotoPreview(button, photo) {
+    button.setAttribute('aria-label', 'View photo: ' + photo.title);
+    button.onclick = (event) => {
+        event.stopPropagation();
+        showPhotoViewer(photo, button);
+    };
+    renderPhoto(button.querySelector('canvas'), photo.thumbnailUrl).catch(() => {
+        // The button can still open the full photo if the thumbnail is unavailable.
+    });
+}
+
 export function showPhotoViewer({ fullUrl, thumbnailUrl, title }, opener) {
     const frame = window.frameElement;
     const host = frame?.hasAttribute('data-photo-viewer-host') ? frame.ownerDocument : document;
@@ -26,33 +49,31 @@ export function showPhotoViewer({ fullUrl, thumbnailUrl, title }, opener) {
     status.textContent = 'Loading photo…';
     status.hidden = false;
 
-    const image = host.createElement('img');
-    image.alt = title;
-    image.hidden = true;
-    image.referrerPolicy = 'no-referrer';
-    image.addEventListener('load', () => {
-        if (!image.isConnected) return;
-        image.hidden = false;
-        status.hidden = true;
-    });
-    image.addEventListener('error', () => {
-        if (!image.isConnected) return;
-        if (image.getAttribute('src') !== thumbnailUrl) {
-            image.src = thumbnailUrl;
-            return;
-        }
-        status.textContent = 'This photo couldn’t be loaded.';
-    });
-
-    dialog.querySelector('.photo-viewer-image').replaceChildren(image);
-    image.src = fullUrl;
+    const canvas = host.createElement('canvas');
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', title);
+    canvas.style.maxWidth = '100%';
+    canvas.hidden = true;
+    dialog.querySelector('.photo-viewer-image').replaceChildren(canvas);
 
     dialog.onclose = () => {
         if (dialog.open) return;
         dialog.onclose = null;
-        image.remove();
-        image.removeAttribute('src');
+        canvas.remove();
         if (opener.isConnected) opener.focus({ preventScroll: true });
     };
     if (!dialog.open) dialog.showModal();
+
+    renderPhoto(canvas, fullUrl)
+        .catch((error) => {
+            if (!canvas.isConnected || fullUrl === thumbnailUrl) throw error;
+            return renderPhoto(canvas, thumbnailUrl);
+        })
+        .then(() => {
+            if (!canvas.isConnected) return;
+            canvas.hidden = false;
+            status.hidden = true;
+        }, () => {
+            if (canvas.isConnected) status.textContent = 'This photo couldn’t be loaded.';
+        });
 }

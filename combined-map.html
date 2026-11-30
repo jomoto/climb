@@ -8,7 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-    <link rel="stylesheet" href="assets/photo-viewer.css?v=20261130viewer">
+    <link rel="stylesheet" href="assets/photo-viewer.css?v=20261130canvas">
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <title>Climbing photo map</title>
@@ -118,6 +118,7 @@
             color: var(--ink);
         }
 
+        .photo-popup canvas,
         .photo-popup img {
             display: block;
             width: 100%;
@@ -188,6 +189,7 @@
                 width: 240px !important;
             }
 
+            .photo-popup canvas,
             .photo-popup img {
                 height: 150px;
             }
@@ -203,7 +205,7 @@
 <body>
     <div id="combined-map" aria-label="Interactive map of climbing photographs"></div>
     <script type="module">
-    import { showPhotoViewer } from './assets/photo-viewer.js';
+    import { bindPhotoPreview } from './assets/photo-viewer.js?v=20261130canvas';
 
     (function () {
         'use strict';
@@ -379,12 +381,7 @@
             var popupElement = entry.marker.getPopup().getElement();
             if (!popupElement) return;
 
-            var photoButton = popupElement.querySelector('.photo-open');
-            photoButton.setAttribute('aria-label', 'Enlarge photograph: ' + entry.title);
-            photoButton.onclick = function (event) {
-                event.stopPropagation();
-                showPhotoViewer(entry, photoButton);
-            };
+            bindPhotoPreview(popupElement.querySelector('.photo-open'), entry);
 
             var previousButton = popupElement.querySelector('.photo-prev');
             var nextButton = popupElement.querySelector('.photo-next');
@@ -416,7 +413,8 @@
             var fullUrl = PHOTO_BASE_URL + '/' + encodePath(filename);
             var popup = '<article class="map-popup photo-popup">' +
                 '<button class="photo-open" type="button" aria-haspopup="dialog">' +
-                '<img src="' + thumbnailUrl + '" alt="">' +
+                '<canvas aria-hidden="true"></canvas>' +
+                '<span class="photo-open-label" aria-hidden="true">View photo</span>' +
                 '</button>' +
                 '<div class="popup-body">' +
                 '<h3 class="popup-title">' + escapeHtml(title) + '</h3>' +

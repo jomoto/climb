@@ -6,7 +6,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-    <link rel="stylesheet" href="assets/photo-viewer.css?v=20261130viewer">
+    <link rel="stylesheet" href="assets/photo-viewer.css?v=20261130canvas">
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <style>
@@ -101,6 +101,7 @@
             width: 280px;
         }
 
+        .photo-popup canvas,
         .photo-popup img {
             width: 280px;
             height: 200px;
@@ -156,7 +157,7 @@
 <body>
     <div id="photomap"></div>
     <script type="module">
-    import { showPhotoViewer } from './assets/photo-viewer.js';
+    import { bindPhotoPreview } from './assets/photo-viewer.js?v=20261130canvas';
 
     (function () {
         'use strict';
@@ -350,7 +351,8 @@
 
             var popupHtml = '<div class="photo-popup">' +
                 '<button class="photo-open" type="button" aria-haspopup="dialog">' +
-                '<img src="' + photo.thumbnailUrl + '" alt="">' +
+                '<canvas aria-hidden="true"></canvas>' +
+                '<span class="photo-open-label" aria-hidden="true">View photo</span>' +
                 '</button>' +
                 '<div class="popup-body">' +
                 '<p class="popup-title">' + escapeHtml(photo.title) + '</p>' +
@@ -379,12 +381,7 @@
                 // Attach click handlers to popup buttons
                 var popup = marker.getPopup().getElement();
                 if (popup) {
-                    var photoButton = popup.querySelector('.photo-open');
-                    photoButton.setAttribute('aria-label', 'Enlarge photograph: ' + photo.title);
-                    photoButton.onclick = function (event) {
-                        event.stopPropagation();
-                        showPhotoViewer(photo, photoButton);
-                    };
+                    bindPhotoPreview(popup.querySelector('.photo-open'), photo);
 
                     var prevBtn = popup.querySelector('.tour-prev');
                     var nextBtn = popup.querySelector('.tour-next');
