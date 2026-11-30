@@ -1,9 +1,13 @@
-import { pickSize, temperatureCapacity, buildLoadProfile, simulateTrip, sizeBatteryForTrip, validateSettings } from './model.js';
+import {
+  MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F, LATEST_START_HOUR, MAX_BANK_AH, STORAGE_EFFICIENCY_PCT,
+  pickSize, batteryCapacityFactor, buildLoadProfile, prepareTrip, simulateTrip,
+  sizeBatteryForTrip, timeToReserveWithoutCharging, validateSettings
+} from './model.js?v=20261130';
 
 const DEVICE_LIBRARY = [
   {
     id: "fridge",
-    name: "12V Fridge",
+    name: "12 V fridge",
     watts: 45,
     dutyFactor: 0.26,
     note: "Compressor running power. Temperature estimates cycling; measured daily energy can override it.",
@@ -15,7 +19,7 @@ const DEVICE_LIBRARY = [
   },
   {
     id: "lights",
-    name: "Cabin Lights",
+    name: "Cabin lights",
     watts: 12,
     dutyFactor: 1,
     note: "Switch LED or halogen and set daily runtime.",
@@ -27,7 +31,7 @@ const DEVICE_LIBRARY = [
   },
   {
     id: "induction",
-    name: "Induction Cooktop",
+    name: "Induction cooktop",
     watts: 1300,
     dutyFactor: 0.65,
     note: "65% duty models burner cycling at medium-high power.",
@@ -49,7 +53,7 @@ const DEVICE_LIBRARY = [
   },
   {
     id: "ac",
-    name: "A/C",
+    name: "Air conditioner",
     watts: 950,
     dutyFactor: 0.5,
     note: "Rooftop or mini-split. 50% duty cycle models compressor cycling.",
@@ -60,10 +64,10 @@ const DEVICE_LIBRARY = [
   },
   {
     id: "fan",
-    name: "Vent Fan",
+    name: "Vent fan",
     watts: 28,
     dutyFactor: 1,
-    note: "Roof fan medium speed.",
+    note: "Roof fan running draw varies by speed.",
     maxHours: 24,
     step: 0.5,
     defaultOn: true,
@@ -93,10 +97,10 @@ const DEVICE_LIBRARY = [
   },
   {
     id: "heaterFan",
-    name: "Diesel Heater Fan",
+    name: "Diesel heater",
     watts: 35,
     dutyFactor: 1,
-    note: "Fan and control board draw.",
+    note: "Electrical running draw. Include the glow-plug demand in the startup watts.",
     maxHours: 14,
     step: 0.5,
     defaultOn: false,
@@ -105,9 +109,9 @@ const DEVICE_LIBRARY = [
 ];
 
 const CHEMISTRY = {
-  lifepo4: { dod: 0.9 },
-  agm: { dod: 0.5 },
-  nmc: { dod: 0.85 }
+  lifepo4: { dod: 0.9, nominal: 12.8, charging: 14.2, maxChargeTemp: 122 },
+  agm: { dod: 0.5, nominal: 12, charging: 14.4, maxChargeTemp: null },
+  nmc: { dod: 0.85, nominal: 12, charging: 14.2, maxChargeTemp: 113 }
 };
 
 const DEFAULT_ASSUMPTIONS = {
@@ -115,6 +119,7 @@ const DEFAULT_ASSUMPTIONS = {
   panelSystemEfficiencyPct: 75,
   alternatorEfficiencyPct: 88,
   inverterEfficiencyPct: 92,
+  dcEfficiencyPct: 95,
   inverterIdleWatts: 8,
   baseSunHours: 4.8,
   pvWattsApiKey: "DEMO_KEY",
@@ -302,7 +307,6 @@ const PRESETS = {
   }
 };
 
-const AC_LOAD_IDS = new Set(["starlink", "laptop", "induction", "ac"]);
 const COMPONENT_KEYS = [
   "batteryAh",
   "solarWatts",
@@ -385,6 +389,7 @@ const state = {
     lastFetchedKey: ""
   },
   fridgeAverageTempF: 77,
+  fridgeNightTempF: null,
   fridgeTempUnit: "f",
   fridgePrecision: {
     enabled: false,
@@ -419,7 +424,8 @@ const state = {
 state.trip = {
   days: 7, startSocPct: 90, reservePct: 20, batteryTempF: 77, healthPct: 100,
   nominalVoltage: 12.8, chargeVoltage: 14.2, maxChargeAmps: 100, maxDischargeAmps: 200,
-  chargeCutoffF: 41, daylightHours: 12, inverterOnHours: 0, shoreAmps: 20,
+  batteryTempCapacityPct: null, chargeEfficiencyPct: null, chargeCutoffF: 41, chargeMaxTempF: 122,
+  powerLoadsDuringLockout: false, daylightHours: 12, inverterOnHours: 0, inverterSurgeWatts: null, shoreAmps: 20,
   roofSolarMax: 800, schedule: []
 };
 
@@ -430,17 +436,15 @@ let setSolarToggleUi = () => {};
 let setAlternatorToggleUi = () => {};
 let setExposureUi = () => {};
 let setComponentModeUi = () => {};
-let lastResults = null;
 let precisionMap = null;
 let precisionMarker = null;
-let loadGridLayoutFrame = null;
 let activeMapContext = "fridge";
 let solarRequestNonce = 0;
 let fridgeElevationStatus = "idle";
-let fridgeElevationError = "";
 let fridgeElevationRequestNonce = 0;
 let fridgeClimateStatus = "idle";
 let fridgeClimateError = "";
+let fridgeClimateDayTempF = null;
 let fridgeClimateNightTempF = null;
 let fridgeClimateYearsRange = "";
 let fridgeClimateRequestNonce = 0;
@@ -494,22 +498,8 @@ function resolveInitialTheme() {
 
 function applyTheme(theme) {
   const nextTheme = theme === "dark" ? "dark" : "light";
-  document.body.dataset.theme = nextTheme;
-
-  const toggle = byId("themeToggle");
-  if (toggle) {
-    const isDark = nextTheme === "dark";
-    toggle.textContent = isDark ? "Light Mode" : "Dark Mode";
-    toggle.setAttribute("aria-pressed", String(isDark));
-  }
-}
-
-function roundToStep(value, step) {
-  return Math.round(value / step) * step;
-}
-
-function pickTier(value, tiers) {
-  return pickSize(value, tiers).value;
+  document.documentElement.dataset.theme = nextTheme;
+  byId("themeToggle").setAttribute("aria-pressed", String(nextTheme === "dark"));
 }
 
 function toPositiveNumber(value, fallback) {
@@ -523,51 +513,27 @@ function toPositiveNumber(value, fallback) {
 
 function formatEnergy(wh) {
   if (Math.abs(wh) >= 1000) {
-    return `${(wh / 1000).toFixed(2)} kWh`;
+    return `${formatValue(wh / 1000)} kWh`;
   }
 
-  return `${Math.round(wh)} Wh`;
+  if (Math.abs(wh) < 1 && Math.abs(wh) >= 1e-7) return `${Number(wh.toPrecision(2))} Wh`;
+  return `${formatValue(wh, 2)} Wh`;
 }
 
-function formatAh(ah) {
-  const rounded = Math.max(0, Math.ceil(ah / 10) * 10);
-  return `${rounded.toFixed(0)} Ah`;
+function formatValue(value, decimals = 3) {
+  return String(Number(value.toFixed(decimals)));
 }
 
-function formatDays(days) {
-  if (!Number.isFinite(days)) {
-    return "No consumption";
-  }
-
-  if (days >= 30) {
-    return `${days.toFixed(0)}+ days`;
-  }
-
-  if (days < 1) {
-    return `${(days * 24).toFixed(1)} hr`;
-  }
-
-  return `${days.toFixed(1)} days`;
+function formatRuntime(hours) {
+  if (!Number.isFinite(hours)) return "No consumption";
+  return hours < 24 ? `${formatValue(hours, 2)} hr` : `${formatValue(hours / 24, 2)} days`;
 }
 
-function energyPersona(wh) {
-  if (wh <= 0) {
-    return "Select your appliances to estimate realistic daily energy use.";
-  }
-
-  if (wh < 900) {
-    return "Light draw profile. Great for short trips and simple setups.";
-  }
-
-  if (wh < 1800) {
-    return "Balanced profile. Typical for part-time vanlife with remote work.";
-  }
-
-  if (wh < 3200) {
-    return "High-demand profile. Prioritize robust charging and storage.";
-  }
-
-  return "Heavy power profile. Plan for a serious battery and charging system.";
+function formatTripTime(hour) {
+  if (hour === 0) return 'At trip start';
+  const minutes = Math.floor(hour * 60 + 1e-7);
+  const time = [Math.floor(minutes / 60) % 24, minutes % 60].map(value => String(value).padStart(2, '0')).join(':');
+  return `Day ${Math.floor(minutes / 1440) + 1}, ${time}`;
 }
 
 function monthLabel(monthValue) {
@@ -598,10 +564,6 @@ function getDeviceDutyFactor(device) {
   return device.dutyFactor;
 }
 
-function batteryTempDeratingFactor(tempF) {
-  return temperatureCapacity(tempF);
-}
-
 async function fetchWithTimeout(url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
@@ -621,42 +583,26 @@ function celsiusToFahrenheit(tempC) {
 }
 
 function getFridgeTempSliderBounds() {
-  if (state.fridgeTempUnit === "c") {
-    return { min: -23, max: 43, step: 1 };
-  }
-
-  return { min: -10, max: 110, step: 1 };
+  return { min: getFridgeTempSliderValue(MIN_FRIDGE_TEMP_F), max: getFridgeTempSliderValue(MAX_FRIDGE_TEMP_F) };
 }
 
 function getFridgeTempSliderValue(tempF) {
-  if (state.fridgeTempUnit === "c") {
-    return roundToStep(fahrenheitToCelsius(tempF), 1);
-  }
-
-  return roundToStep(tempF, 1);
+  return state.fridgeTempUnit === "c" ? fahrenheitToCelsius(tempF) : tempF;
 }
 
 function parseFridgeTempSliderValue(value) {
   const numeric = Number(value);
-  if (state.fridgeTempUnit === "c") {
-    return clamp(celsiusToFahrenheit(numeric), -10, 110);
-  }
-
-  return clamp(numeric, -10, 110);
+  return clamp(state.fridgeTempUnit === "c" ? celsiusToFahrenheit(numeric) : numeric, MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F);
 }
 
 function formatFridgeTemperature(tempF) {
-  if (state.fridgeTempUnit === "c") {
-    return `${fahrenheitToCelsius(tempF).toFixed(0)}\u00B0C`;
-  }
-
-  return `${tempF.toFixed(0)}\u00B0F`;
+  return `${formatValue(getFridgeTempSliderValue(tempF), 1)}°${state.fridgeTempUnit.toUpperCase()}`;
 }
 
 function inferNightTemperature(dayTempF) {
   // Hotter days typically cool less overnight in vans/parking areas.
   const swing = clamp(10 + (dayTempF - 60) * 0.12, 6, 24);
-  return clamp(dayTempF - swing, -20, 95);
+  return Math.max(dayTempF - swing, MIN_FRIDGE_TEMP_F);
 }
 
 function fridgeDutyAtTemp(tempF) {
@@ -668,21 +614,21 @@ function fridgeDutyAtTemp(tempF) {
 
   if (deltaF <= 0) {
     // Below reference: linear decrease in duty
-    return clamp(baseDuty * (1 + deltaF * coolSlope), 0.08, 0.95);
+    return clamp(baseDuty * (1 + deltaF * coolSlope), 0, 1);
   }
 
   // Above reference: quadratic increase — compressors run disproportionately
   // harder as ambient rises well above the reference point.
   const linearPart = deltaF * warmSlope;
   const quadraticPart = (deltaF * deltaF) * warmSlope * 0.015;
-  return clamp(baseDuty * (1 + linearPart + quadraticPart), 0.08, 0.95);
+  return clamp(baseDuty * (1 + linearPart + quadraticPart), 0, 1);
 }
 
 function estimateDaytimeTemperatureFromPrecision() {
   const precision = state.fridgePrecision;
   const month = Number(precision.month);
   const lat = Number(precision.lat);
-  const elevationFt = Number(precision.elevationFt);
+  const elevationFt = precision.elevationFt ?? 0;
   const monthAngle = ((month - 1) / 12) * Math.PI * 2;
   const seasonalPeak = lat >= 0 ? ((7 - 1) / 12) * Math.PI * 2 : 0;
   const latAbs = Math.abs(lat);
@@ -691,17 +637,7 @@ function estimateDaytimeTemperatureFromPrecision() {
   const seasonalAmplitude = clamp(2 + latAbs * 0.6, 2, 35);
   const seasonalOffset = seasonalAmplitude * Math.cos(monthAngle - seasonalPeak);
 
-  return clamp(annualMeanHigh + seasonalOffset, -10, 118);
-}
-
-function applyPrecisionTemperatureEstimate() {
-  if (!state.fridgePrecision.enabled || !state.fridgePrecision.hasPinned) {
-    return false;
-  }
-
-  const estimated = estimateDaytimeTemperatureFromPrecision();
-  state.fridgeAverageTempF = estimated;
-  return true;
+  return clamp(annualMeanHigh + seasonalOffset, MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F);
 }
 
 function mapSelectionSummary(context = "fridge") {
@@ -719,10 +655,10 @@ function mapSelectionSummary(context = "fridge") {
   }
 
   if (fridgeElevationStatus === "error") {
-    return `Pinned: at ${Math.round(precision.elevationFt).toLocaleString()} ft (elevation lookup unavailable)`;
+    return "Pinned. Elevation lookup unavailable.";
   }
 
-  return `Pinned: at ${Math.round(precision.elevationFt).toLocaleString()} ft`;
+  return precision.elevationFt == null ? "Pinned." : `Pinned: at ${Math.round(precision.elevationFt).toLocaleString()} ft`;
 }
 
 function resetFridgeClimateState() {
@@ -731,6 +667,7 @@ function resetFridgeClimateState() {
   fridgeElevationRequestNonce += 1;
   fridgeClimateStatus = "idle";
   fridgeClimateError = "";
+  fridgeClimateDayTempF = null;
   fridgeClimateNightTempF = null;
   fridgeClimateYearsRange = "";
 }
@@ -744,6 +681,10 @@ function cancelFridgeClimateResolve() {
 
 function scheduleFridgeClimateResolve(delayMs = 450) {
   cancelFridgeClimateResolve();
+  fridgeClimateRequestNonce += 1;
+  fridgeClimateStatus = 'loading';
+  fridgeClimateDayTempF = null;
+  fridgeClimateNightTempF = null;
   fridgeClimateDebounceTimer = window.setTimeout(() => {
     fridgeClimateDebounceTimer = null;
     resolveFridgeClimateFromPrecision();
@@ -754,8 +695,8 @@ function sleep(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-function buildFridgeClimateCacheKey(lat, lon, month, startYear, endYear) {
-  return `${lat.toFixed(3)},${lon.toFixed(3)}|${startYear}-${endYear}`;
+function buildFridgeClimateCacheKey(lat, lon, startYear, endYear) {
+  return `${lat.toFixed(6)},${lon.toFixed(6)}|${startYear}-${endYear}`;
 }
 
 function parseFridgeClimatePayload(payload, month, startYear, endYear) {
@@ -764,33 +705,29 @@ function parseFridgeClimatePayload(payload, month, startYear, endYear) {
   const highs = Array.isArray(daily?.temperature_2m_max) ? daily.temperature_2m_max : [];
   const lows = Array.isArray(daily?.temperature_2m_min) ? daily.temperature_2m_min : [];
 
-  if (dates.length === 0 || dates.length !== highs.length || highs.length !== lows.length) {
+  if (dates.length === 0 || dates.length !== highs.length || highs.length !== lows.length ||
+      (payload.daily_units && ['temperature_2m_max', 'temperature_2m_min'].some(key => payload.daily_units[key] !== '°F'))) {
     throw new Error("Climate data format was invalid.");
   }
 
-  const selectedMonth = clamp(Number(month), 1, 12);
+  const seenDates = new Set();
   let highTotal = 0;
   let lowTotal = 0;
-  let count = 0;
 
   for (let i = 0; i < dates.length; i += 1) {
-    const monthFromDate = Number(String(dates[i]).slice(5, 7));
-    if (monthFromDate !== selectedMonth) {
-      continue;
-    }
-
-    if (highs[i] == null || lows[i] == null) continue;
-    const high = Number(highs[i]);
-    const low = Number(lows[i]);
-    if (!Number.isFinite(high) || !Number.isFinite(low)) {
-      continue;
-    }
-
+    const date = dates[i];
+    if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || seenDates.has(date)) continue;
+    const year = Number(date.slice(0, 4));
+    if (year < startYear || year > endYear || Number(date.slice(5, 7)) !== month) continue;
+    const high = highs[i];
+    const low = lows[i];
+    if (!Number.isFinite(high) || !Number.isFinite(low) || low > high) continue;
+    seenDates.add(date);
     highTotal += high;
     lowTotal += low;
-    count += 1;
   }
 
+  const count = seenDates.size;
   if (count < 10) {
     throw new Error("Not enough monthly climate samples.");
   }
@@ -825,7 +762,7 @@ async function fetchFridgeMonthlyClimateAverages(lat, lon, month) {
     timezone: "auto"
   };
 
-  const cacheKey = buildFridgeClimateCacheKey(lat, lon, month, startYear, endYear);
+  const cacheKey = buildFridgeClimateCacheKey(lat, lon, startYear, endYear);
   const cached = fridgeClimateCache.get(cacheKey);
   if (cached) {
     return parseFridgeClimatePayload(cached, month, startYear, endYear);
@@ -860,7 +797,8 @@ async function fetchFridgeMonthlyClimateAverages(lat, lon, month) {
         Number.isFinite(retryAfter) && retryAfter > 0
           ? retryAfter * 1000
           : 1200 * Math.pow(2, attempt);
-      await sleep(waitMs + Math.random() * 250);
+      if (attempt < 2 && waitMs <= 10000) await sleep(waitMs + Math.random() * 250);
+      else break;
       continue;
     }
   }
@@ -884,6 +822,7 @@ async function resolveFridgeClimateFromPrecision() {
   const requestId = ++fridgeClimateRequestNonce;
   fridgeClimateStatus = "loading";
   fridgeClimateError = "";
+  fridgeClimateDayTempF = null;
   fridgeClimateNightTempF = null;
   fridgeClimateYearsRange = "";
   updateLoadCard("fridge");
@@ -899,8 +838,8 @@ async function resolveFridgeClimateFromPrecision() {
       return false;
     }
 
-    state.fridgeAverageTempF = clamp(climate.dayTempF, -10, 118);
-    fridgeClimateNightTempF = clamp(climate.nightTempF, -20, 105);
+    fridgeClimateDayTempF = climate.dayTempF;
+    fridgeClimateNightTempF = climate.nightTempF;
     fridgeClimateYearsRange = `${climate.startYear}-${climate.endYear}`;
     fridgeClimateStatus = "ready";
     fridgeClimateError = "";
@@ -911,9 +850,6 @@ async function resolveFridgeClimateFromPrecision() {
 
     fridgeClimateStatus = "error";
     fridgeClimateError = error instanceof Error ? error.message : "Climate lookup failed.";
-    fridgeClimateNightTempF = null;
-    fridgeClimateYearsRange = "";
-    applyPrecisionTemperatureEstimate();
   }
 
   updateLoadCard("fridge");
@@ -932,24 +868,18 @@ async function fetchElevationFeet(lat, lon) {
   }
 
   const payload = await response.json();
-  let elevationMeters = null;
-  if (Array.isArray(payload?.elevation)) {
-    elevationMeters = Number(payload.elevation[0]);
-  } else if (payload && payload.elevation !== undefined) {
-    elevationMeters = Number(payload.elevation);
-  }
+  const elevationMeters = Array.isArray(payload?.elevation) ? payload.elevation[0] : payload?.elevation;
 
   if (!Number.isFinite(elevationMeters)) {
     throw new Error("No elevation returned.");
   }
 
-  return elevationMeters * 3.28084;
+  return elevationMeters / 0.3048;
 }
 
 async function resolveFridgeElevationFromPin(lat, lon) {
   const requestId = ++fridgeElevationRequestNonce;
   fridgeElevationStatus = "loading";
-  fridgeElevationError = "";
   updateLoadCard("fridge");
   updateMapSelectionLabel();
 
@@ -958,20 +888,16 @@ async function resolveFridgeElevationFromPin(lat, lon) {
     if (requestId !== fridgeElevationRequestNonce) {
       return;
     }
-    state.fridgePrecision.elevationFt = clamp(elevationFt, 0, 20000);
+    if (elevationFt < -1600 || elevationFt > 30000) throw new Error('Elevation out of range.');
+    state.fridgePrecision.elevationFt = elevationFt;
     fridgeElevationStatus = "ready";
-    fridgeElevationError = "";
-  } catch (error) {
+  } catch {
     if (requestId !== fridgeElevationRequestNonce) {
       return;
     }
     fridgeElevationStatus = "error";
-    fridgeElevationError = error instanceof Error ? error.message : "Lookup failed.";
   }
 
-  if (fridgeClimateStatus !== "ready") {
-    applyPrecisionTemperatureEstimate();
-  }
   updateLoadCard("fridge");
   updateMapSelectionLabel();
   calculate();
@@ -985,9 +911,9 @@ function getSolarSunHoursModel() {
   let usingPvWatts = false;
   let source = `Manual assumption (${manualBase.toFixed(1)} sun-hr/day baseline).`;
 
-  if (precision.enabled && precision.hasPinned && Array.isArray(precision.monthlySunHours)) {
+  if (precision.enabled && precision.hasPinned && precision.status === 'ready' && Array.isArray(precision.monthlySunHours)) {
     const month = clamp(Number(precision.month), 1, 12);
-    const monthlyValue = Number(precision.monthlySunHours[month - 1]);
+    const monthlyValue = precision.monthlySunHours[month - 1];
     if (Number.isFinite(monthlyValue) && monthlyValue >= 0) {
       baseHours = monthlyValue;
       usingPvWatts = true;
@@ -1044,13 +970,11 @@ async function fetchPvWattsMonthlySunHours(lat, lon) {
     throw new Error("No monthly solar data returned.");
   }
 
-  if (values.some(value => value == null)) throw new Error("Solar data contains missing months.");
-  const sanitized = values.map((value) => Number(value));
-  if (sanitized.some((value) => !Number.isFinite(value) || value < 0)) {
+  if (values.some(value => !Number.isFinite(value) || value < 0)) {
     throw new Error("PVWatts data was invalid.");
   }
 
-  return sanitized;
+  return values;
 }
 
 function refreshSolarPrecisionUi() {
@@ -1066,7 +990,7 @@ function refreshSolarPrecisionUi() {
   }
 
   const precision = state.solarPrecision;
-  const enabled = Boolean(state.solar.enabled);
+  const enabled = state.solar.enabled || resolveComponentValue('solarWatts', 0).value > 0;
 
   yes.classList.toggle("active", precision.enabled);
   no.classList.toggle("active", !precision.enabled);
@@ -1104,7 +1028,9 @@ function refreshSolarPrecisionUi() {
     return;
   }
 
-  status.textContent = `PVWatts ready for ${monthLabel(precision.month)} at this location.`;
+  status.textContent = precision.status === "ready"
+    ? `PVWatts ready for ${monthLabel(precision.month)} at this location.`
+    : "Using manual peak sun-hours while waiting for PVWatts.";
 }
 
 async function ensureSolarPrecisionData() {
@@ -1152,18 +1078,14 @@ async function ensureSolarPrecisionData() {
 }
 
 function computeFridgeThermalModel() {
-  const dayTempF = state.fridgeAverageTempF;
-  const shouldUseClimateNight =
-    state.fridgePrecision.enabled &&
-    state.fridgePrecision.hasPinned &&
-    fridgeClimateStatus === "ready" &&
-    Number.isFinite(fridgeClimateNightTempF);
-  const nightTempF = shouldUseClimateNight ? fridgeClimateNightTempF : inferNightTemperature(dayTempF);
+  const pinned = state.fridgePrecision.enabled && state.fridgePrecision.hasPinned;
+  const dayTempF = pinned ? fridgeClimateDayTempF ?? estimateDaytimeTemperatureFromPrecision() : state.fridgeAverageTempF;
+  const nightTempF = (pinned ? fridgeClimateNightTempF : state.fridgeNightTempF) ?? inferNightTemperature(dayTempF);
   const dayDuty = fridgeDutyAtTemp(dayTempF);
   const nightDuty = fridgeDutyAtTemp(nightTempF);
   const dayWeight = state.assumptions.fridgeDayWeight;
   const nightWeight = 1 - dayWeight;
-  const dailyDuty = clamp(dayDuty * dayWeight + nightDuty * nightWeight, 0.15, 0.95);
+  const dailyDuty = dayDuty * dayWeight + nightDuty * nightWeight;
   const fridgeDevice = DEVICE_LIBRARY.find((device) => device.id === "fridge");
   const watts = fridgeDevice ? getDeviceWatts(fridgeDevice, state.loads.fridge) : 45;
   const dailyWh = watts * 24 * dailyDuty;
@@ -1174,6 +1096,7 @@ function computeFridgeThermalModel() {
     dayDuty,
     nightDuty,
     dailyDuty,
+    watts,
     dailyWh
   };
 }
@@ -1184,7 +1107,7 @@ function initStateFromLibrary() {
       enabled: device.defaultOn,
       hours: device.fixedDailyHours || device.defaultHours,
       lightType: device.supportsLightType ? "led" : null,
-      customWatts: null, customDutyFactor: null, quantity: 1, measuredWh: null, surgeWatts: device.watts,
+      customWatts: null, customDutyFactor: null, quantity: 1, measuredWh: null, surgeWatts: null,
       ...LOAD_DEFAULTS[device.id]
     };
   });
@@ -1194,31 +1117,26 @@ function createLoadCard(device) {
   const card = document.createElement("article");
   card.className = "load-card";
   card.dataset.device = device.id;
+  const config = state.loads[device.id];
 
   card.innerHTML = `
     <div class="load-title">
       <h3>${escapeHtml(device.name)}</h3>
-      <button type="button" class="watt-pill" data-watts aria-label="Edit ${escapeHtml(device.name)} watts">${device.watts}W ✎</button>
-      <input class="watt-edit" data-watt-edit type="number" min="0" max="20000" step="1" value="${device.watts}" aria-label="${escapeHtml(device.name)} operating watts" />
-    </div>
-    <p class="load-note">
-      ${escapeHtml(device.note)}
-      ${
-        device.id === "fridge"
-          ? " Set the ambient temperature where you'll be parked to model compressor load."
-          : ""
-      }
-    </p>
-    <div class="segmented" aria-label="${escapeHtml(device.name)} enabled">
-      <button type="button" class="seg-btn" data-toggle="yes">Yes</button>
-      <button type="button" class="seg-btn" data-toggle="no">No</button>
+      <div class="load-watts">
+        <button type="button" class="watt-button" data-watts aria-label="Edit ${escapeHtml(device.name)} watts">${device.watts} W</button>
+        <input class="watt-edit" data-watt-edit type="number" min="0" max="20000" step="any" value="${device.watts}" aria-label="${escapeHtml(device.name)} operating watts" />
+      </div>
+      <div class="segmented load-switch" role="group" aria-label="${escapeHtml(device.name)} in use">
+        <button type="button" class="seg-btn" data-toggle="yes">On</button>
+        <button type="button" class="seg-btn" data-toggle="no">Off</button>
+      </div>
     </div>
     ${
       device.supportsLightType
         ? `
       <div class="lighting-variant">
         <span>Lighting type</span>
-        <div class="segmented">
+        <div class="segmented" role="group" aria-label="Lighting type">
           <button type="button" class="seg-btn" data-light-type="led">LED</button>
           <button type="button" class="seg-btn" data-light-type="halogen">Halogen</button>
         </div>
@@ -1226,92 +1144,84 @@ function createLoadCard(device) {
     `
         : ""
     }
-    ${
-      device.id === "fridge"
-        ? `
-      <div class="fridge-temp-control" data-fridge-temp-wrap>
-        <div class="fridge-temp-head">
-        <label class="field-row" for="fridgeTempInput">
-          <span>Average daytime temperature</span>
-          <output data-fridge-temp-output>${formatFridgeTemperature(state.fridgeAverageTempF)}</output>
-        </label>
-          <div class="segmented temp-unit-toggle">
-            <button type="button" class="seg-btn" data-temp-unit="f">&deg;F</button>
-            <button type="button" class="seg-btn" data-temp-unit="c">&deg;C</button>
-          </div>
-        </div>
-        <input
-          id="fridgeTempInput"
-          data-fridge-temp
-          type="range"
-          min="${getFridgeTempSliderBounds().min}"
-          max="${getFridgeTempSliderBounds().max}"
-          step="${getFridgeTempSliderBounds().step}"
-          value="${getFridgeTempSliderValue(state.fridgeAverageTempF)}"
-        />
-        <p class="fridge-insight">
-          Estimated compressor duty:
-          <strong data-fridge-duty>${(computeFridgeThermalModel().dailyDuty * 100).toFixed(0)}%</strong>
-        </p>
-        <p class="fridge-insight">
-          Fridge draw per device:
-          <strong data-fridge-draw>${formatEnergy(computeFridgeThermalModel().dailyWh)}/day</strong>
-        </p>
-        <p class="fridge-insight" data-fridge-source>Manual daytime temperature mode.</p>
-        <div class="fridge-precision">
-          <div class="fridge-precision-header">
-            <span>Use historical climate for fridge cycling?</span>
-            <div class="segmented" data-fridge-precision-toggle>
-              <button type="button" class="seg-btn" data-fridge-precision="yes">Yes</button>
-              <button type="button" class="seg-btn" data-fridge-precision="no">No</button>
+    ${device.id === "fridge" ? `
+      <p class="fridge-readout"><strong data-fridge-draw></strong> per fridge</p>
+    ` : `
+      <div class="load-runtime">
+        <input data-load-hours type="range" min="0" max="24" step="any" value="${config.hours}"
+          aria-label="${escapeHtml(device.name)} hours per day" />
+        <output>${formatValue(config.hours)} hr/day</output>
+      </div>
+    `}
+    <div class="load-options">
+      ${device.id === "fridge" ? `
+      <details class="load-details">
+        <summary>Temperature &amp; climate</summary>
+        <div class="fridge-temp-control" data-fridge-temp-wrap>
+          <div class="fridge-temp-head">
+            <label class="field-row" for="fridgeTempInput">
+              <span>Daytime ambient temperature</span>
+              <output data-fridge-temp-output>${formatFridgeTemperature(state.fridgeAverageTempF)}</output>
+            </label>
+            <div class="segmented temp-unit-toggle" role="group" aria-label="Temperature unit">
+              <button type="button" class="seg-btn" data-temp-unit="f">&deg;F</button>
+              <button type="button" class="seg-btn" data-temp-unit="c">&deg;C</button>
             </div>
           </div>
-          <div class="fridge-precision-body hidden" data-fridge-precision-body>
-            <label class="select-field" for="fridgeMonthSelect">
-              <span>Month</span>
-              <select id="fridgeMonthSelect" data-fridge-month>
-                ${MONTH_OPTIONS.map((option) => `<option value="${option.value}">${option.label}</option>`).join("")}
-              </select>
-            </label>
-            <button type="button" class="ghost-btn compact-btn" data-change-location>Change location</button>
-            <p class="fridge-insight" data-fridge-pin-summary>${mapSelectionSummary()}</p>
+          <input
+            id="fridgeTempInput"
+            data-fridge-temp
+            type="range"
+            min="${getFridgeTempSliderBounds().min}"
+            max="${getFridgeTempSliderBounds().max}"
+            step="any"
+            value="${getFridgeTempSliderValue(state.fridgeAverageTempF)}"
+          />
+          <div class="planning-fields">
+            <label><span>Exact daytime (<span data-fridge-day-unit>°F</span>)</span><input type="number" required step="any" data-fridge-day /></label>
+            <label><span>Nighttime (<span data-fridge-night-unit>°F</span>)</span><input type="number" step="any" data-fridge-night placeholder="Estimate" /></label>
+          </div>
+          <p class="fridge-insight">
+            Compressor duty:
+            <strong data-fridge-duty>${(computeFridgeThermalModel().dailyDuty * 100).toFixed(0)}%</strong>
+          </p>
+          <p class="fridge-insight" data-fridge-source></p>
+          <div class="fridge-precision">
+            <div class="fridge-precision-header">
+              <span>Historical outdoor temperatures</span>
+              <div class="segmented" data-fridge-precision-toggle role="group" aria-label="Use historical climate for fridge cycling">
+                <button type="button" class="seg-btn" data-fridge-precision="yes">Yes</button>
+                <button type="button" class="seg-btn" data-fridge-precision="no">No</button>
+              </div>
+            </div>
+            <div class="fridge-precision-body hidden" data-fridge-precision-body>
+              <label class="select-field" for="fridgeMonthSelect">
+                <span>Month</span>
+                <select id="fridgeMonthSelect" data-fridge-month>
+                  ${MONTH_OPTIONS.map((option) => `<option value="${option.value}">${option.label}</option>`).join("")}
+                </select>
+              </label>
+              <button type="button" class="ghost-btn compact-btn" data-change-location>Change location</button>
+              <p class="fridge-insight" data-fridge-pin-summary>${mapSelectionSummary()}</p>
+            </div>
           </div>
         </div>
-      </div>
-    `
-        : ""
-    }
-    ${
-      device.id !== "fridge"
-        ? `
-      <input
-        data-load-hours
-        type="range"
-        min="${device.minHours || 0}"
-        max="24"
-        aria-label="${escapeHtml(device.name)} hours per day"
-        step="${device.step}"
-        value="${device.defaultHours}"
-      />
-      <div class="slider-meta">
-        <span>Little</span>
-        <output>${device.defaultHours.toFixed(1)} hr/day</output>
-        <span>A lot</span>
-      </div>
-    `
-        : ""
-    }
+      </details>
+      ` : ''}
+    </div>
   `;
 
   const yesButton = card.querySelector('[data-toggle="yes"]');
   const noButton = card.querySelector('[data-toggle="no"]');
   const slider = card.querySelector('[data-load-hours]');
-  const output = card.querySelector(".slider-meta output");
-  const wattsPill = card.querySelector('[data-watts]');
+  const output = card.querySelector(".load-runtime output");
+  const wattsButton = card.querySelector('[data-watts]');
   const wattEdit = card.querySelector('[data-watt-edit]');
   const lightButtons = [...card.querySelectorAll('[data-light-type]')];
   const fridgeTempWrap = card.querySelector('[data-fridge-temp-wrap]');
   const fridgeTempSlider = card.querySelector('[data-fridge-temp]');
+  const fridgeDayInput = card.querySelector('[data-fridge-day]');
+  const fridgeNightInput = card.querySelector('[data-fridge-night]');
   const fridgeTempOutput = card.querySelector('[data-fridge-temp-output]');
   const fridgeTempUnitButtons = [...card.querySelectorAll('[data-temp-unit]')];
   const fridgeDuty = card.querySelector('[data-fridge-duty]');
@@ -1334,43 +1244,39 @@ function createLoadCard(device) {
     calculate();
   });
 
-  if (wattsPill && wattEdit) {
-    wattsPill.addEventListener("click", () => {
-      wattsPill.classList.add("hidden");
+  if (wattsButton && wattEdit) {
+    wattsButton.addEventListener("click", () => {
+      wattsButton.classList.add("hidden");
       wattEdit.classList.add("visible");
       wattEdit.focus();
       wattEdit.select();
     });
 
-    const commitWattEdit = () => {
-      const raw = parseInt(wattEdit.value, 10);
-      if (Number.isFinite(raw) && raw >= 0 && raw <= 20000) {
+    const finishWattEdit = commit => {
+      if (!wattEdit.classList.contains("visible")) return;
+      if (commit && wattEdit.checkValidity()) {
+        const raw = wattEdit.value === '' ? null : Number(wattEdit.value);
         const defaultWatts = device.id === "lights"
-          ? (state.loads[device.id].lightType === "halogen" ? state.assumptions.halogenWatts : state.assumptions.ledWatts)
+          ? (config.lightType === "halogen" ? state.assumptions.halogenWatts : state.assumptions.ledWatts)
           : device.watts;
-        state.loads[device.id].customWatts = raw === defaultWatts ? null : raw;
-      } else {
-        wattEdit.value = String(getDeviceWatts(device, state.loads[device.id]));
+        config.customWatts = raw === defaultWatts ? null : raw;
       }
       wattEdit.classList.remove("visible");
-      wattsPill.classList.remove("hidden");
+      wattsButton.classList.remove("hidden");
       updateLoadCard(device.id);
       calculate();
     };
 
-    wattEdit.addEventListener("blur", commitWattEdit);
+    wattEdit.addEventListener("blur", () => finishWattEdit(true));
     wattEdit.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         wattEdit.blur();
       }
       if (e.key === "Escape") {
-        const watts = getDeviceWatts(device, state.loads[device.id]);
-        wattEdit.value = String(Math.round(watts));
-        wattEdit.classList.remove("visible");
-        wattsPill.classList.remove("hidden");
-        updateLoadCard(device.id);
-        calculate();
+        e.preventDefault();
+        finishWattEdit(false);
+        wattsButton.focus();
       }
     });
   }
@@ -1379,7 +1285,7 @@ function createLoadCard(device) {
     slider.addEventListener("input", () => {
       state.loads[device.id].hours = parseFloat(slider.value);
       if (output) {
-        output.textContent = `${state.loads[device.id].hours.toFixed(1)} hr/day`;
+        output.textContent = `${formatValue(config.hours)} hr/day`;
       }
       refreshLoadDetails(device);
       calculate();
@@ -1402,6 +1308,18 @@ function createLoadCard(device) {
       updateLoadCard("fridge");
       calculate();
     });
+    fridgeDayInput.addEventListener("input", () => {
+      if (!fridgeDayInput.checkValidity()) return;
+      state.fridgeAverageTempF = parseFridgeTempSliderValue(fridgeDayInput.value);
+      updateLoadCard("fridge");
+      calculate();
+    });
+    fridgeNightInput.addEventListener("input", () => {
+      if (!fridgeNightInput.checkValidity()) return;
+      state.fridgeNightTempF = fridgeNightInput.value === '' ? null : parseFridgeTempSliderValue(fridgeNightInput.value);
+      updateLoadCard("fridge");
+      calculate();
+    });
   }
 
   if (fridgeTempUnitButtons.length > 0) {
@@ -1419,17 +1337,14 @@ function createLoadCard(device) {
         state.fridgePrecision.enabled = button.dataset.fridgePrecision === "yes";
         if (state.fridgePrecision.enabled) {
           fridgeElevationStatus = "idle";
-          fridgeElevationError = "";
           resetFridgeClimateState();
           if (state.fridgePrecision.hasPinned) {
-            applyPrecisionTemperatureEstimate();
             scheduleFridgeClimateResolve(120);
+          } else {
+            openMapModal();
           }
-          openMapModal();
         } else {
           fridgeElevationStatus = "idle";
-          fridgeElevationError = "";
-          cancelFridgeClimateResolve();
           resetFridgeClimateState();
           closeMapModal();
         }
@@ -1443,10 +1358,8 @@ function createLoadCard(device) {
     fridgeMonthSelect.addEventListener("change", () => {
       state.fridgePrecision.month = Number(fridgeMonthSelect.value);
       if (state.fridgePrecision.enabled && state.fridgePrecision.hasPinned) {
-        applyPrecisionTemperatureEstimate();
         scheduleFridgeClimateResolve(120);
       } else {
-        cancelFridgeClimateResolve();
         resetFridgeClimateState();
       }
       updateLoadCard("fridge");
@@ -1460,11 +1373,13 @@ function createLoadCard(device) {
     noButton,
     slider,
     output,
-    wattsPill,
+    wattsButton,
     wattEdit,
     lightButtons,
     fridgeTempWrap,
     fridgeTempSlider,
+    fridgeDayInput,
+    fridgeNightInput,
     fridgeTempOutput,
     fridgeTempUnitButtons,
     fridgeDuty,
@@ -1499,17 +1414,16 @@ function updateLoadCard(deviceId) {
   ui.noButton.setAttribute("aria-pressed", String(!config.enabled));
   if (ui.slider) {
     ui.slider.disabled = !config.enabled;
+    ui.slider.value = String(config.hours);
   }
   if (ui.output) {
-    ui.output.textContent = `${config.hours.toFixed(1)} hr/day`;
+    ui.output.textContent = `${formatValue(config.hours)} hr/day`;
   }
   const isCustom = config.customWatts !== null && config.customWatts !== undefined;
-  ui.wattsPill.textContent = `${Math.round(watts)}W ✎`;
-  ui.wattsPill.classList.toggle("custom", isCustom);
-  ui.wattsPill.title = isCustom ? "Custom wattage (click to edit, Esc to cancel)" : "Click to customize wattage";
-  if (ui.wattEdit) {
-    ui.wattEdit.value = String(Math.round(watts));
-  }
+  ui.wattsButton.textContent = `${formatValue(watts)} W`;
+  ui.wattsButton.classList.toggle("custom", isCustom);
+  ui.wattsButton.title = "Edit operating watts. Clear to restore the default.";
+  if (ui.wattEdit && !ui.wattEdit.classList.contains("visible")) ui.wattEdit.value = String(watts);
 
   if (ui.lightButtons.length > 0) {
     ui.lightButtons.forEach((button) => {
@@ -1524,17 +1438,27 @@ function updateLoadCard(deviceId) {
     ui.fridgeTempSlider.disabled = !config.enabled || precisionLocked;
     ui.fridgeTempSlider.min = String(sliderBounds.min);
     ui.fridgeTempSlider.max = String(sliderBounds.max);
-    ui.fridgeTempSlider.step = String(sliderBounds.step);
-    ui.fridgeTempSlider.value = String(getFridgeTempSliderValue(state.fridgeAverageTempF));
-    ui.fridgeTempOutput.textContent = formatFridgeTemperature(state.fridgeAverageTempF);
+    ui.fridgeTempSlider.value = String(getFridgeTempSliderValue(fridgeModel.dayTempF));
+    ui.fridgeTempOutput.textContent = formatFridgeTemperature(fridgeModel.dayTempF);
+    for (const [key, input, value] of [
+      ['day', ui.fridgeDayInput, fridgeModel.dayTempF],
+      ['night', ui.fridgeNightInput, precisionLocked ? fridgeModel.nightTempF : state.fridgeNightTempF]
+    ]) {
+      ui.card.querySelector(`[data-fridge-${key}-unit]`).textContent = `°${state.fridgeTempUnit.toUpperCase()}`;
+      input.min = String(sliderBounds.min);
+      input.max = String(sliderBounds.max);
+      input.disabled = ui.fridgeTempSlider.disabled;
+      if (input !== document.activeElement) input.value = value == null ? '' : String(getFridgeTempSliderValue(value));
+    }
     if (ui.fridgeTempUnitButtons?.length > 0) {
       ui.fridgeTempUnitButtons.forEach((button) => {
         button.classList.toggle("active", button.dataset.tempUnit === state.fridgeTempUnit);
+        button.setAttribute("aria-pressed", String(button.dataset.tempUnit === state.fridgeTempUnit));
         button.disabled = !config.enabled;
       });
     }
     if (ui.fridgeDuty && fridgeModel) {
-      ui.fridgeDuty.textContent = `${(fridgeModel.dailyDuty * 100).toFixed(0)}%`;
+      ui.fridgeDuty.textContent = config.measuredWh == null ? `${formatValue(fridgeModel.dailyDuty * 100, 1)}% estimated` : 'Measured energy in use';
     }
     if (ui.fridgeDraw && fridgeModel) {
       ui.fridgeDraw.textContent = `${formatEnergy(config.measuredWh ?? fridgeModel.dailyWh)}/day`;
@@ -1544,13 +1468,10 @@ function updateLoadCard(deviceId) {
         ui.fridgeSource.textContent = "Turn fridge on to estimate compressor behavior.";
       } else if (state.fridgePrecision.enabled && state.fridgePrecision.hasPinned) {
         if (fridgeClimateStatus === "loading") {
-          ui.fridgeSource.textContent = "Precision mode loading location climate averages...";
+          ui.fridgeSource.textContent = "Loading location climate averages. Using a rough location estimate in the meantime.";
         } else if (fridgeClimateStatus === "ready") {
-          const lowTempF = Number.isFinite(fridgeClimateNightTempF)
-            ? fridgeClimateNightTempF
-            : inferNightTemperature(state.fridgeAverageTempF);
           const years = fridgeClimateYearsRange ? ` (${fridgeClimateYearsRange})` : "";
-          ui.fridgeSource.textContent = `Precision climate: ${monthLabel(state.fridgePrecision.month)} avg high ${formatFridgeTemperature(state.fridgeAverageTempF)} / low ${formatFridgeTemperature(lowTempF)}${years}.`;
+          ui.fridgeSource.textContent = `${monthLabel(state.fridgePrecision.month)} outdoor averages${years}. High ${formatFridgeTemperature(fridgeModel.dayTempF)} / low ${formatFridgeTemperature(fridgeModel.nightTempF)}.`;
         } else if (fridgeClimateStatus === "error") {
           ui.fridgeSource.textContent = `Precision climate unavailable (${fridgeClimateError}). Using location/elevation estimate.`;
         } else {
@@ -1559,7 +1480,9 @@ function updateLoadCard(deviceId) {
       } else if (state.fridgePrecision.enabled) {
         ui.fridgeSource.textContent = "Precision mode on. Pin your map location to use monthly climate averages.";
       } else {
-        ui.fridgeSource.textContent = "Manual daytime temperature mode.";
+        ui.fridgeSource.textContent = state.fridgeNightTempF == null
+          ? `Estimated nighttime ambient ${formatFridgeTemperature(fridgeModel.nightTempF)}.`
+          : "Using your daytime and nighttime ambient temperatures.";
       }
     }
     ui.fridgeTempWrap.classList.toggle("disabled", !config.enabled);
@@ -1594,54 +1517,12 @@ function updateLoadCard(deviceId) {
   }
 
   refreshLoadDetails(device);
-  scheduleLoadGridLayout();
 }
 
 function buildLoadCards() {
   const grid = byId("loadsGrid");
   DEVICE_LIBRARY.forEach((device) => {
     grid.appendChild(createLoadCard(device));
-  });
-  scheduleLoadGridLayout();
-}
-
-function refreshLoadGridLayout() {
-  const grid = byId("loadsGrid");
-  if (!grid) {
-    return;
-  }
-
-  const computed = window.getComputedStyle(grid);
-  const autoRowSize = parseFloat(computed.getPropertyValue("grid-auto-rows"));
-  const rowGap = parseFloat(computed.getPropertyValue("row-gap"));
-
-  if (!Number.isFinite(autoRowSize) || autoRowSize <= 0) {
-    return;
-  }
-
-  const gap = Number.isFinite(rowGap) ? rowGap : 0;
-
-  loadUiMap.forEach((ui) => {
-    if (!ui.card) {
-      return;
-    }
-
-    ui.card.style.gridRowStart = "auto";
-    ui.card.style.gridColumnStart = "auto";
-    const cardHeight = ui.card.getBoundingClientRect().height;
-    const span = Math.max(1, Math.ceil((cardHeight + gap) / (autoRowSize + gap)));
-    ui.card.style.gridRowEnd = `span ${span}`;
-  });
-}
-
-function scheduleLoadGridLayout() {
-  if (loadGridLayoutFrame !== null) {
-    return;
-  }
-
-  loadGridLayoutFrame = window.requestAnimationFrame(() => {
-    loadGridLayoutFrame = null;
-    refreshLoadGridLayout();
   });
 }
 
@@ -1699,14 +1580,21 @@ function wireRange(inputId, outputId, formatter, onChange) {
 
   const number = document.createElement('input');
   number.type = 'number'; number.required = true; number.className = 'exact-input'; number.min = input.min;
-  number.max = ['installedAh', 'solarWatts', 'altPower'].includes(inputId) ? '20000' : inputId === 'driveHoursDay' ? '24' : input.max;
+  const sliderMax = Number(input.max);
+  const exactMax = { installedAh: MAX_BANK_AH, solarWatts: 20000, altPower: 20000, driveHoursDay: 24, autonomyDays: 30 };
+  number.max = String(exactMax[inputId] ?? sliderMax);
   number.step = 'any'; number.id = `${inputId}Exact`;
+  input.step = 'any';
   const label = document.querySelector(`label[for="${inputId}"]`);
   number.setAttribute('aria-label', `${label?.querySelector('span')?.textContent ?? inputId} exact value`);
-  input.after(number);
+  const controls = document.createElement('div');
+  controls.className = 'range-control';
+  input.before(controls);
+  controls.append(input, number);
   const setValue = (value) => {
-    input.max = String(Math.max(Number(input.max), value));
-    input.step = 'any'; input.value = String(value); number.value = String(value);
+    input.max = String(Math.max(sliderMax, value));
+    input.value = String(value);
+    number.value = String(value);
     output.textContent = formatter(value);
   };
   number.addEventListener('input', () => {
@@ -1790,13 +1678,13 @@ function updateMapSelectionLabel() {
   }
 
   if (activeMapContext === "solar") {
-    title.textContent = "Pin Your Solar Location";
+    title.textContent = "Pin your solar location";
     copy.textContent =
-      "Click where you will spend most time this month. The app uses PVWatts monthly sun-hours for this pinned location.";
+      "Choose a location for monthly peak sun-hours from PVWatts.";
   } else {
-    title.textContent = "Pin Your Likely Camp Spot";
+    title.textContent = "Pin your camp location";
     copy.textContent =
-      "Pick your month in the fridge card, then click where you will spend most time. This provides regional historical climate, not campsite or van-interior measurements.";
+      "Choose a location for historical outdoor temperatures. The month comes from the fridge settings.";
   }
 }
 
@@ -1823,8 +1711,8 @@ function initPrecisionMap() {
 
   precisionMap.on("click", (event) => {
     const activeState = activeMapContext === "solar" ? state.solarPrecision : state.fridgePrecision;
-    activeState.lat = event.latlng.lat;
-    activeState.lon = event.latlng.lng;
+    activeState.lat = clamp(event.latlng.lat, -85, 85);
+    activeState.lon = ((event.latlng.lng + 180) % 360 + 360) % 360 - 180;
     activeState.hasPinned = true;
     if (precisionMarker) {
       precisionMarker.setLatLng(event.latlng);
@@ -1840,15 +1728,13 @@ function initPrecisionMap() {
       ensureSolarPrecisionData();
       calculate();
     } else {
+      activeState.elevationFt = null;
       fridgeElevationStatus = "loading";
-      fridgeElevationError = "";
-      cancelFridgeClimateResolve();
       resetFridgeClimateState();
-      applyPrecisionTemperatureEstimate();
+      scheduleFridgeClimateResolve(320);
       updateLoadCard("fridge");
       calculate();
       resolveFridgeElevationFromPin(activeState.lat, activeState.lon);
-      scheduleFridgeClimateResolve(320);
     }
     updateMapSelectionLabel();
   });
@@ -1890,7 +1776,7 @@ function openMapModal(context = "fridge") {
 
 function closeMapModal() {
   const modal = byId("mapModal");
-  if (!modal) {
+  if (!modal || modal.classList.contains("hidden")) {
     return;
   }
 
@@ -1920,12 +1806,15 @@ function wireMapModal() {
 }
 
 function refreshRechargeVisibility() {
-  byId("solarControls").classList.toggle("hidden", !state.solar.enabled);
-  byId("alternatorControls").classList.toggle("hidden", !state.alternator.enabled);
+  byId("solarControls").classList.toggle("hidden", !state.solar.enabled && resolveComponentValue('solarWatts', 0).value === 0);
+  byId("alternatorControls").classList.toggle("hidden", !state.alternator.enabled && resolveComponentValue('alternatorWatts', 0).value === 0);
   refreshSolarPrecisionUi();
 }
 
 function refreshAssumptionUi() {
+  for (const key of ['baseSunHours', 'inverterEfficiencyPct', 'inverterIdleWatts', 'dcEfficiencyPct']) {
+    byId(key).value = String(state.assumptions[key]);
+  }
   updateLoadCard("fridge");
 }
 
@@ -1937,7 +1826,29 @@ function buildManualSelectOptions() {
     }
 
     const currentSelection = state.manualComponents[config.key] ?? "auto";
-    const tiers = state.componentTiers[config.tierKey] || [];
+    const tiers = state.componentTiers[config.tierKey].filter(tier => tier <= 20000);
+    let exact = byId(`${config.selectId}Exact`);
+    if (!exact) {
+      exact = document.createElement('input');
+      exact.id = `${config.selectId}Exact`;
+      exact.type = 'number';
+      exact.min = config.includeZero ? '0' : '1';
+      exact.max = '20000';
+      exact.step = 'any';
+      exact.placeholder = `Exact ${config.unit}`;
+      exact.setAttribute('aria-label', `${select.parentElement.querySelector('span').textContent} exact rating (${config.unit})`);
+      const field = document.createElement('div');
+      field.className = 'manual-rating';
+      const label = select.parentElement;
+      label.before(field);
+      field.append(label, exact);
+      exact.addEventListener('input', () => {
+        if (!exact.checkValidity()) return;
+        state.manualComponents[config.key] = exact.value === '' ? 'auto' : String(Number(exact.value));
+        buildManualSelectOptions();
+        calculate();
+      });
+    }
 
     const options = ['<option value="auto">Use input / sized value</option>'];
 
@@ -1949,7 +1860,7 @@ function buildManualSelectOptions() {
       options.push(`<option value="${tier}">${tier} ${config.unit}</option>`);
     });
 
-    if (currentSelection !== 'auto' && !tiers.includes(Number(currentSelection)) && Number(currentSelection) >= 0) {
+    if (currentSelection !== 'auto' && currentSelection !== '0' && !tiers.includes(Number(currentSelection))) {
       options.push(`<option value="${Number(currentSelection)}">${Number(currentSelection)} ${config.unit} (custom)</option>`);
     }
     select.innerHTML = options.join("");
@@ -1962,15 +1873,18 @@ function buildManualSelectOptions() {
 
     select.onchange = () => {
       state.manualComponents[config.key] = select.value;
+      exact.value = select.value === 'auto' ? '' : select.value;
       calculate();
     };
 
+    if (exact !== document.activeElement) exact.value = select.value === 'auto' ? '' : select.value;
     manualSelectSetters[config.key] = (value) => {
       if (select.querySelector(`option[value="${value}"]`)) {
         select.value = String(value);
       } else {
         select.value = "auto";
       }
+      exact.value = select.value === 'auto' ? '' : select.value;
     };
   });
 }
@@ -2025,6 +1939,16 @@ function resolveComponentValue(key, autoValue) {
   };
 }
 
+function setBatteryDefaults(chemistry, voltage) {
+  const previous = CHEMISTRY[state.chemistry];
+  const next = CHEMISTRY[chemistry];
+  if (state.trip.chargeMaxTempF === previous.maxChargeTemp) state.trip.chargeMaxTempF = next.maxChargeTemp;
+  state.chemistry = chemistry;
+  state.voltage = voltage;
+  state.trip.nominalVoltage = next.nominal * voltage / 12;
+  state.trip.chargeVoltage = next.charging * voltage / 12;
+}
+
 function sanitizeTierArray(value, fallback) {
   if (!Array.isArray(value)) {
     return fallback;
@@ -2065,6 +1989,7 @@ function buildSettingsPayload() {
       alternator: cloneValue(state.alternator),
       fridge: {
         averageTempF: state.fridgeAverageTempF,
+        nightTempF: state.fridgeNightTempF,
         tempUnit: state.fridgeTempUnit,
         precision: cloneValue(state.fridgePrecision)
       },
@@ -2139,7 +2064,7 @@ function applySettingsFromPayload(payload) {
         100
       );
 
-      if (typeof solar.exposure === "string" && state.assumptions.exposureMultipliers[solar.exposure]) {
+      if (Object.hasOwn(state.assumptions.exposureMultipliers, solar.exposure)) {
         state.solar.exposure = solar.exposure;
       }
 
@@ -2177,9 +2102,10 @@ function applySettingsFromPayload(payload) {
       resetFridgeClimateState();
       state.fridgeAverageTempF = clamp(
         Number(fridge.averageTempF ?? state.fridgeAverageTempF),
-        -40,
-        130
+        MIN_FRIDGE_TEMP_F,
+        MAX_FRIDGE_TEMP_F
       );
+      if (fridge.nightTempF !== undefined) state.fridgeNightTempF = fridge.nightTempF;
       if (typeof fridge.tempUnit === "string" && ["f", "c"].includes(fridge.tempUnit.toLowerCase())) {
         state.fridgeTempUnit = fridge.tempUnit.toLowerCase();
       }
@@ -2201,21 +2127,11 @@ function applySettingsFromPayload(payload) {
           -180,
           180
         );
-        state.fridgePrecision.elevationFt = clamp(
-          Number(fridge.precision.elevationFt ?? state.fridgePrecision.elevationFt),
-          0,
-          20000
-        );
+        if (fridge.precision.elevationFt !== undefined) state.fridgePrecision.elevationFt = fridge.precision.elevationFt;
         state.fridgePrecision.hasPinned = Boolean(
           fridge.precision.hasPinned ?? state.fridgePrecision.hasPinned
         );
         fridgeElevationStatus = "idle";
-        fridgeElevationError = "";
-        resetFridgeClimateState();
-
-        if (state.fridgePrecision.enabled) {
-          applyPrecisionTemperatureEstimate();
-        }
       }
     } else if (
       payload.defaults.solar &&
@@ -2223,7 +2139,7 @@ function applySettingsFromPayload(payload) {
       payload.defaults.solar.averageTempF !== undefined
     ) {
       // Backward compatibility with older settings files.
-      state.fridgeAverageTempF = clamp(Number(payload.defaults.solar.averageTempF), -10, 110);
+      state.fridgeAverageTempF = payload.defaults.solar.averageTempF;
     }
 
     if (payload.defaults.alternator && typeof payload.defaults.alternator === "object") {
@@ -2246,13 +2162,9 @@ function applySettingsFromPayload(payload) {
       state.autonomyDays = clamp(Number(battery.autonomyDays ?? state.autonomyDays), 1, 30);
       state.installedAh = clamp(Number(battery.installedAh ?? state.installedAh), 1, 20000);
 
-      if (CHEMISTRY[battery.chemistry]) {
-        state.chemistry = battery.chemistry;
-      }
-
-      if ([12, 24].includes(Number(battery.voltage))) {
-        state.voltage = Number(battery.voltage);
-      }
+      const chemistry = battery.chemistry ?? state.chemistry;
+      const voltage = battery.voltage ?? state.voltage;
+      if (chemistry !== state.chemistry || voltage !== state.voltage) setBatteryDefaults(chemistry, voltage);
     }
 
     if (payload.defaults.loads && typeof payload.defaults.loads === "object") {
@@ -2286,15 +2198,11 @@ function applySettingsFromPayload(payload) {
     payload.defaults.customLoads.forEach(addCustomLoad);
   }
   if (payload.defaults?.trip) state.trip = { ...state.trip, ...cloneValue(payload.defaults.trip) };
-  else {
-    state.trip.nominalVoltage = state.voltage / 12 * (state.chemistry === 'lifepo4' ? 12.8 : 12);
-    state.trip.chargeVoltage = state.voltage / 12 * 14.2;
-  }
   if (payload.componentMode) state.componentMode = payload.componentMode;
   if (payload.manualComponents) for (const key of COMPONENT_KEYS) {
     if (payload.manualComponents[key] !== undefined) state.manualComponents[key] = String(payload.manualComponents[key]);
   }
-  state.activePreset = null;
+  if (JSON.stringify(buildSettingsPayload()) !== presetSignature) showActivePreset(null);
   setComponentModeUi(state.componentMode);
   renderTripControls();
   DEVICE_LIBRARY.forEach(refreshLoadDetails);
@@ -2346,7 +2254,6 @@ function applyPreset(presetName) {
 
   applyingPreset = true;
   solarRequestNonce += 1;
-  state.activePreset = presetName;
 
   DEVICE_LIBRARY.forEach((device) => {
     const presetValue = preset.loads[device.id];
@@ -2355,7 +2262,7 @@ function applyPreset(presetName) {
     }
 
     Object.assign(state.loads[device.id], { customWatts: null, customDutyFactor: null, quantity: 1, measuredWh: null,
-      surgeWatts: device.watts, ...LOAD_DEFAULTS[device.id] });
+      surgeWatts: null, ...LOAD_DEFAULTS[device.id] });
     state.loads[device.id].enabled = presetValue.enabled;
     state.loads[device.id].hours =
       device.id === "fridge" ? device.fixedDailyHours || 24 : presetValue.hours;
@@ -2396,15 +2303,12 @@ function applyPreset(presetName) {
     state.solarPrecision.lastFetchedKey = "";
   }
   state.fridgeAverageTempF = preset.fridgeAverageTempF ?? state.assumptions.temperatureBaselineF;
+  state.fridgeNightTempF = null;
   if (preset.fridgePrecision) {
     state.fridgePrecision = cloneValue(preset.fridgePrecision);
   }
   fridgeElevationStatus = "idle";
-  fridgeElevationError = "";
   resetFridgeClimateState();
-  if (state.fridgePrecision.enabled) {
-    applyPrecisionTemperatureEstimate();
-  }
   updateLoadCard("fridge");
 
   state.alternator.enabled = preset.alternator.enabled;
@@ -2412,17 +2316,13 @@ function applyPreset(presetName) {
   state.alternator.driveHoursDay = preset.alternator.driveHoursDay;
 
   state.autonomyDays = preset.autonomyDays;
-  state.chemistry = preset.chemistry;
-  state.voltage = preset.voltage;
+  setBatteryDefaults(preset.chemistry, preset.voltage);
   state.installedAh = preset.installedAh;
-  state.trip.nominalVoltage = state.voltage / 12 * (state.chemistry === 'lifepo4' ? 12.8 : 12);
-  state.trip.chargeVoltage = state.voltage / 12 * 14.2;
   state.trip.schedule = [];
   renderTripControls();
   DEVICE_LIBRARY.forEach(refreshLoadDetails);
   resetManualSelections();
   setComponentModeUi('auto');
-  byId('presetStatus').textContent = `${presetName === 'remote' ? 'Remote Work' : presetName === 'fulltime' ? 'Full-Time' : 'Weekender'} starting point.`;
 
   setSolarToggleUi(state.solar.enabled);
   setAlternatorToggleUi(state.alternator.enabled);
@@ -2438,9 +2338,7 @@ function applyPreset(presetName) {
   byId("chemistry").value = state.chemistry;
   byId("batteryVoltage").value = String(state.voltage);
 
-  byId("presets")
-    .querySelectorAll(".preset-btn")
-    .forEach((button) => button.classList.toggle("active", button.dataset.preset === presetName));
+  showActivePreset(presetName);
 
   refreshRechargeVisibility();
   refreshSolarPrecisionUi();
@@ -2454,6 +2352,16 @@ function applyPreset(presetName) {
   calculate();
   presetSignature = JSON.stringify(buildSettingsPayload());
   applyingPreset = false;
+}
+
+function showActivePreset(presetName) {
+  state.activePreset = presetName;
+  byId('presets').querySelectorAll('.preset-btn').forEach(button => {
+    const active = button.dataset.preset === presetName;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  byId('presetStatus').textContent = presetName ? '' : 'Custom settings';
 }
 
 function wirePresetButtons() {
@@ -2496,66 +2404,72 @@ function addLoadDetails(card, device) {
   const config = state.loads[device.id];
   const details = document.createElement('details');
   details.className = 'load-details';
-  details.innerHTML = `<summary>Schedule, quantity & measured use</summary>
+  details.innerHTML = `<summary>Schedule &amp; measurement</summary>
+    <p class="load-note">${escapeHtml(device.note)}</p>
     <div class="planning-fields">
       <label>Quantity<input required data-detail="quantity" type="number" min="1" max="20" step="1" value="${config.quantity ?? 1}" /></label>
-      <label>Starts at (0–23h)<input required data-detail="startHour" type="number" min="0" max="23" step="1" value="${config.startHour ?? 9}" /></label>
+      ${device.id !== 'fridge' ? `<label>Start time (decimal hour)<input required data-detail="startHour" type="number" min="0" max="${LATEST_START_HOUR}" step="any" value="${config.startHour ?? 9}" /></label>` : ''}
       <label>Power connection<select data-detail="powerPath"><option value="dc">Direct DC</option><option value="usb">USB / DC converter</option><option value="ac">AC inverter</option></select></label>
       ${device.id !== 'fridge' ? `<label>Daily runtime (hours)<input required data-detail="hours" type="number" min="0" max="24" step="any" value="${config.hours}" /></label><label>Running duty (%)<input required data-detail="customDutyFactor" type="number" min="0" max="100" step="any" value="${getDeviceDutyFactor(device) * 100}" /></label>` : ''}
-      <label>Measured Wh/day per device<input data-detail="measuredWh" type="number" min="0" max="100000" placeholder="Optional" value="${config.measuredWh ?? ''}" /></label>
-      <label>Startup / peak watts<input required data-detail="surgeWatts" type="number" min="0" max="30000" value="${config.surgeWatts ?? device.watts}" /></label>
+      <label>Measured Wh/day per device<input data-detail="measuredWh" type="number" min="0" max="100000" step="any" placeholder="Optional" value="${config.measuredWh ?? ''}" /></label>
+      <label>Startup / peak watts per device<input data-detail="surgeWatts" type="number" min="0" max="30000" step="any" placeholder="Use running watts" value="${config.surgeWatts ?? ''}" /></label>
     </div>
-    <p class="load-note">Operating watts estimate daily energy; peak watts check inverter and battery limits. Measured energy overrides cycling and watts × hours, but keeps the schedule. Blank removes the override.</p>`;
+    <p class="load-note">Enter Wh measured at the appliance input. This replaces the estimate from watts, runtime, and duty. With zero runtime, measured use is spread over 24 hours.${device.id === 'fridge' ? '' : ' A start of 18.5 means 6:30 p.m.'}</p>`;
   details.querySelector('select').value = config.powerPath ?? 'dc';
   details.querySelectorAll('input, select').forEach(input => {
     input.setAttribute('aria-label', `${device.name}: ${input.parentElement.firstChild.textContent.trim()}`);
     input.addEventListener('input', () => {
       if (!input.checkValidity()) return;
       const key = input.dataset.detail;
-      state.loads[device.id][key] = key === 'powerPath' ? input.value : key === 'measuredWh' && input.value === '' ? null : Number(input.value) / (key === 'customDutyFactor' ? 100 : 1);
+      const value = key === 'powerPath' ? input.value : input.value === '' ? null : Number(input.value) / (key === 'customDutyFactor' ? 100 : 1);
+      state.loads[device.id][key] = value;
       if (key === 'hours') {
-        const ui = loadUiMap.get(device.id);
-        if (ui.slider) ui.slider.value = input.value;
         updateLoadCard(device.id);
       }
       if (device.id === 'fridge') updateLoadCard(device.id);
       calculate();
     });
   });
-  card.append(details);
+  card.querySelector('.load-options').append(details);
   if (device.id === 'starlink') {
     const label = document.createElement('label');
     label.className = 'select-field';
-    label.innerHTML = `Hardware preset<select aria-label="Starlink hardware preset"><option value="">Custom / generic</option><option value="32">Mini (32 W planning average)</option><option value="88">Standard 4 (88 W planning average)</option></select>`;
-    label.querySelector('select').addEventListener('change', event => {
-      if (!event.target.value) return;
-      config.customWatts = Number(event.target.value); config.surgeWatts = Number(event.target.value);
-      updateLoadCard(device.id); calculate();
+    label.innerHTML = `Hardware preset<select data-starlink-preset aria-label="Starlink hardware preset"><option value="custom" disabled>Custom watts</option><option value="">Generic (65 W)</option><option value="32">Mini (32 W planning average)</option><option value="88">Standard 4 (88 W planning average)</option></select>`;
+    label.querySelector('select').addEventListener('change', ({ target }) => {
+      config.customWatts = target.value === '' ? null : Number(target.value);
+      config.surgeWatts = target.value === '32' ? 60 : null;
+      updateLoadCard(device.id);
+      calculate();
     });
     details.append(label);
     const note = document.createElement('p'); note.className = 'load-note';
-    note.innerHTML = `Manufacturer average ranges: <a href="https://www.starlink.com/public-files/specification_sheet_mini.pdf" target="_blank" rel="noopener">Mini 25–40 W</a>, <a href="https://starlink.com/public-files/specification_sheet_standard4.pdf" target="_blank" rel="noopener">Standard 4 75–100 W</a>. Select your actual power connection and verify peak draw. Sources checked October 2026.`;
+    note.innerHTML = `Manufacturer averages are <a href="https://www.starlink.com/public-files/specification_sheet_mini.pdf" target="_blank" rel="noopener">25–40 W for Mini</a> and <a href="https://starlink.com/public-files/specification_sheet_standard4.pdf" target="_blank" rel="noopener">75–100 W for Standard 4</a>. The Mini preset uses its 60 W input rating for peak sizing. Its USB-C accessory requires a 100 W USB-PD supply.`;
     details.append(note);
   }
   const pin = card.querySelector('[data-change-location]');
   if (pin) pin.addEventListener('click', () => openMapModal('fridge'));
   if (!BUILTIN_IDS.has(device.id)) {
     const remove = document.createElement('button');
-    remove.type = 'button'; remove.className = 'ghost-btn compact-btn'; remove.textContent = 'Remove appliance';
+    remove.type = 'button'; remove.className = 'text-btn'; remove.textContent = 'Remove appliance';
     remove.addEventListener('click', () => {
       DEVICE_LIBRARY.splice(DEVICE_LIBRARY.indexOf(device), 1);
       delete state.loads[device.id]; loadUiMap.delete(device.id); card.remove(); calculate();
     });
-    card.append(remove);
+    details.append(remove);
   }
 }
 
 function refreshLoadDetails(device) {
   const card = loadUiMap.get(device.id)?.card;
   if (!card) return;
+  const load = state.loads[device.id];
   for (const input of card.querySelectorAll('[data-detail]')) {
-    input.value = input.dataset.detail === 'customDutyFactor' ? getDeviceDutyFactor(device) * 100 : state.loads[device.id][input.dataset.detail] ?? '';
+    if (input !== document.activeElement) {
+      input.value = input.dataset.detail === 'customDutyFactor' ? formatValue(getDeviceDutyFactor(device) * 100, 6) : load[input.dataset.detail] ?? '';
+    }
   }
+  const preset = card.querySelector('[data-starlink-preset]');
+  if (preset) preset.value = load.customWatts == null ? '' : [32, 88].includes(load.customWatts) ? String(load.customWatts) : 'custom';
 }
 
 function addCustomLoad(load) {
@@ -2564,32 +2478,32 @@ function addCustomLoad(load) {
     maxHours: 24, step: 0.25, defaultOn: true, defaultHours: 1 };
   DEVICE_LIBRARY.push(device);
   state.loads[device.id] = { enabled: true, hours: 1, lightType: null, customWatts: null,
-    quantity: 1, measuredWh: null, startHour: 18, powerPath: 'dc', surgeWatts: device.watts, ...load };
+    quantity: 1, measuredWh: null, startHour: 18, powerPath: 'dc', surgeWatts: null, ...load };
   byId('loadsGrid').append(createLoadCard(device));
 }
 
 function ensureTripSchedule() {
-  state.trip.days = Math.round(state.trip.days);
   while (state.trip.schedule.length < state.trip.days) state.trip.schedule.push({
     solarFactor: 1, driveHours: state.alternator.driveHoursDay, driveStartHour: 10, shoreHours: 0, shoreStartHour: 18
   });
-  state.trip.schedule.length = state.trip.days;
 }
 
 function renderTripControls() {
   ensureTripSchedule();
   for (const key of Object.keys(state.trip)) {
     const input = byId(key === 'days' ? 'tripDays' : key);
-    if (input) input.value = typeof state.trip[key] === 'number' ? Number(state.trip[key].toFixed(6)) : state.trip[key];
+    if (!input) continue;
+    if (input.type === 'checkbox') input.checked = state.trip[key];
+    else if (input !== document.activeElement) input.value = state.trip[key] ?? '';
   }
   const wrap = byId('tripSchedule');
-  wrap.innerHTML = `<table class="plan-table"><caption>Daily charging schedule</caption><thead><tr><th>Day</th><th>Solar %</th><th>Drive h</th><th>Start h</th><th>Shore h</th><th>Start h</th></tr></thead><tbody>${state.trip.schedule.map((day, index) => `<tr><th scope="row">${index + 1}</th>${[
-    ['solarFactor', day.solarFactor * 100, 0, 120, 5, 'solar percent'],
-    ['driveHours', day.driveHours, 0, 24, 0.25, 'driving hours'],
-    ['driveStartHour', day.driveStartHour, 0, 23, 1, 'drive start hour'],
-    ['shoreHours', day.shoreHours, 0, 24, 0.5, 'shore hours'],
-    ['shoreStartHour', day.shoreStartHour, 0, 23, 1, 'shore start hour']
-  ].map(([key, value, min, max, step, label]) => `<td><input type="number" required data-day="${index}" data-day-key="${key}" min="${min}" max="${max}" step="${key.endsWith('StartHour') ? 1 : 'any'}" value="${value}" aria-label="Day ${index + 1} ${label}" /></td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  wrap.innerHTML = `<table class="plan-table"><caption>Daily charging schedule</caption><thead><tr><th>Day</th><th>Solar %</th><th>Drive h</th><th>Start h</th><th>Shore h</th><th>Start h</th></tr></thead><tbody>${state.trip.schedule.slice(0, state.trip.days).map((day, index) => `<tr><th scope="row">${index + 1}</th>${[
+    ['solarFactor', formatValue(day.solarFactor * 100, 8), 120, 'solar percent'],
+    ['driveHours', day.driveHours, 24, 'driving hours'],
+    ['driveStartHour', day.driveStartHour, LATEST_START_HOUR, 'drive start hour'],
+    ['shoreHours', day.shoreHours, 24, 'shore hours'],
+    ['shoreStartHour', day.shoreStartHour, LATEST_START_HOUR, 'shore start hour']
+  ].map(([key, value, max, label]) => `<td><input type="number" required data-day="${index}" data-day-key="${key}" min="0" max="${max}" step="any" value="${value}" aria-label="Day ${index + 1} ${label}" /></td>`).join('')}</tr>`).join('')}</tbody></table>`;
   wrap.querySelectorAll('input').forEach(input => input.addEventListener('input', () => {
     if (!input.checkValidity() || input.value === '') return;
     state.trip.schedule[Number(input.dataset.day)][input.dataset.dayKey] = Number(input.value) / (input.dataset.dayKey === 'solarFactor' ? 100 : 1);
@@ -2601,17 +2515,24 @@ function wirePlanningControls() {
   for (const key of Object.keys(state.trip).filter(key => key !== 'schedule')) {
     const input = byId(key === 'days' ? 'tripDays' : key);
     if (!input) continue;
-    input.required = true;
     input.addEventListener('input', () => {
       if (!input.checkValidity()) return;
-      state.trip[key] = Number(input.value);
+      state.trip[key] = input.type === 'checkbox' ? input.checked : input.value === '' ? null : Number(input.value);
       if (key === 'days') renderTripControls();
+      calculate();
+    });
+  }
+  for (const key of ['baseSunHours', 'inverterEfficiencyPct', 'inverterIdleWatts', 'dcEfficiencyPct']) {
+    const input = byId(key);
+    input.addEventListener('input', () => {
+      if (!input.checkValidity()) return;
+      state.assumptions[key] = Number(input.value);
       calculate();
     });
   }
   byId('cloudyScenario').addEventListener('click', () => {
     ensureTripSchedule();
-    state.trip.schedule.slice(0, 3).forEach(day => { day.solarFactor = 0.15; day.driveHours = 0; day.shoreHours = 0; });
+    state.trip.schedule.slice(0, Math.min(3, state.trip.days)).forEach(day => { day.solarFactor = 0.15; day.driveHours = 0; day.shoreHours = 0; });
     renderTripControls(); calculate();
   });
   byId('resetSchedule').addEventListener('click', () => { state.trip.schedule = []; renderTripControls(); calculate(); });
@@ -2623,19 +2544,14 @@ function wirePlanningControls() {
     byId('customLoadName').value = ''; calculate();
   });
   byId('applySuggested').addEventListener('click', () => {
-    if (!lastPlan) return;
-    state.installedAh = lastPlan.batterySize.value;
-    if (lastPlan.config.solarWatts > 0) {
-      state.solar.enabled = true; state.solar.watts = lastPlan.suggestedSolar;
+    const suggestion = lastPlan?.suggestion;
+    if (!suggestion) return;
+    setPlannedComponent('batteryAh', suggestion.battery.value);
+    for (const key of ['solarWatts', 'alternatorWatts']) {
+      if (suggestion[key] !== lastPlan.config[key]) setPlannedComponent(key, suggestion[key]);
     }
-    if (lastPlan.config.alternatorWatts > 0) {
-      state.alternator.enabled = true;
-      state.alternator.powerWatts = Math.max(lastPlan.alternatorSize.value, lastPlan.config.alternatorWatts);
-    }
-    resetManualSelections(); setComponentModeUi('auto');
-    uiSetters.installedAh(state.installedAh); uiSetters.solarWatts(state.solar.watts); uiSetters.altPower(state.alternator.powerWatts);
-    setSolarToggleUi(state.solar.enabled); setAlternatorToggleUi(state.alternator.enabled);
-    refreshRechargeVisibility(); calculate();
+    buildManualSelectOptions();
+    calculate();
   });
   byId('sharePlan').addEventListener('click', async () => {
     const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(buildSettingsPayload()))));
@@ -2653,20 +2569,29 @@ function wirePlanningControls() {
   document.querySelector('label[for="uploadSettings"]').addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); byId('uploadSettings').click(); }
   });
-  byId('loadsGrid').addEventListener('toggle', scheduleLoadGridLayout, true);
 }
 
 function makeLoadProfile() {
   const fridge = computeFridgeThermalModel();
-  const fridgeWeights = Array.from({ length: 24 }, (_, hour) => hour >= 7 && hour < 21 ? fridge.dayDuty : fridge.nightDuty);
-  const fridgeWeightTotal = fridgeWeights.reduce((sum, value) => sum + value, 0);
+  const dayStart = 7;
+  const dayEnd = dayStart + 24 * state.assumptions.fridgeDayWeight;
+  const fridgeHourlyWh = Array.from({ length: 24 }, (_, hour) => {
+    const dayFraction = [-24, 0].reduce((overlap, offset) =>
+      overlap + Math.max(0, Math.min(hour + 1, dayEnd + offset) - Math.max(hour, dayStart + offset)), 0);
+    return fridge.watts * (fridge.dayDuty * dayFraction + fridge.nightDuty * (1 - dayFraction));
+  });
   return buildLoadProfile(DEVICE_LIBRARY.map(device => {
     const load = state.loads[device.id];
     return { ...load, id: device.id, name: device.name, watts: getDeviceWatts(device, load),
       dutyFactor: getDeviceDutyFactor(device),
-      hourlyWh: device.id === 'fridge' && load.measuredWh == null ? fridgeWeights.map(value => fridge.dailyWh * value / fridgeWeightTotal) : undefined };
+      hourlyWh: device.id === 'fridge' && load.measuredWh == null ? fridgeHourlyWh : undefined };
   }), { inverterEfficiency: state.assumptions.inverterEfficiencyPct / 100,
+    dcEfficiency: state.assumptions.dcEfficiencyPct / 100,
     inverterIdleWatts: state.assumptions.inverterIdleWatts, inverterOnHours: state.trip.inverterOnHours });
+}
+
+function sizeController(solarWatts, chargeVoltage) {
+  return pickSize(solarWatts / chargeVoltage * 1.25, state.componentTiers.solarChargerAmps);
 }
 
 function makeSystem(profile) {
@@ -2674,15 +2599,82 @@ function makeSystem(profile) {
   selected.batteryAh = resolveComponentValue('batteryAh', state.installedAh);
   selected.solarWatts = resolveComponentValue('solarWatts', state.solar.enabled ? state.solar.watts : 0);
   selected.alternatorWatts = resolveComponentValue('alternatorWatts', state.alternator.enabled ? state.alternator.powerWatts : 0);
-  selected.solarChargerAmps = resolveComponentValue('solarChargerAmps', pickTier(selected.solarWatts.value / state.trip.chargeVoltage * 1.25, state.componentTiers.solarChargerAmps));
+  const controllerSize = sizeController(selected.solarWatts.value, state.trip.chargeVoltage);
+  selected.solarChargerAmps = resolveComponentValue('solarChargerAmps', controllerSize.value);
   selected.shoreAmps = resolveComponentValue('shoreAmps', state.trip.shoreAmps);
-  selected.inverterWatts = resolveComponentValue('inverterWatts', pickTier(Math.max(profile.peakAcWatts * 1.25, state.trip.inverterOnHours > 0 ? 600 : 0), state.componentTiers.inverterWatts));
+  const inverterSize = pickSize(Math.max(
+    profile.continuousAcWatts * 1.25,
+    (state.trip.inverterSurgeWatts ?? 0) < profile.peakAcWatts ? profile.peakAcWatts : 0,
+    state.trip.inverterOnHours > 0 ? 600 : 0
+  ), state.componentTiers.inverterWatts);
+  selected.inverterWatts = resolveComponentValue('inverterWatts', inverterSize.value);
   const sun = getSolarSunHoursModel();
   const config = { ...state.trip, batteryAh: selected.batteryAh.value, solarWatts: selected.solarWatts.value,
     solarChargerAmps: selected.solarChargerAmps.value, alternatorWatts: selected.alternatorWatts.value,
     shoreAmps: selected.shoreAmps.value, chemistry: state.chemistry, dod: CHEMISTRY[state.chemistry].dod,
-    sunHours: sun.adjustedHours, solarEfficiency: state.solar.efficiencyPct / 100 };
-  return { selected, config, sun };
+    sunHours: sun.adjustedHours, solarEfficiency: state.solar.efficiencyPct / 100,
+    chargeEfficiency: (state.trip.chargeEfficiencyPct ?? STORAGE_EFFICIENCY_PCT[state.chemistry]) / 100 };
+  return { selected, config, sun, controllerSize, inverterSize };
+}
+
+function sumDays(trip, key) {
+  return trip.daily.reduce((sum, day) => sum + day[key], 0);
+}
+
+function sizePlannedBank(requiredAh) {
+  const size = pickSize(Math.max(1, requiredAh), state.componentTiers.batteryAh);
+  return size.value > MAX_BANK_AH ? { ...size, value: size.required, exceeds: true } : size;
+}
+
+function suggestSetup(config, selected, profile, schedule, trip, tripMinimum, minimumAh) {
+  if (!Number.isFinite(minimumAh) || minimumAh > MAX_BANK_AH) return null;
+  const candidate = { ...config };
+  const solarYield = config.sunHours * config.solarEfficiency
+    * schedule.reduce((sum, day) => sum + day.solarFactor, 0) / schedule.length;
+  if ((trip.chargeAllowed || config.powerLoadsDuringLockout) && config.solarWatts > 0 &&
+      config.solarChargerAmps > 0 && config.daylightHours > 0 && solarYield > 0) {
+    const solarTarget = profile.dailyWh * 1.25 / solarYield;
+    if (solarTarget > config.solarWatts) {
+      const sizedWatts = pickSize(solarTarget, state.componentTiers.solarWatts).value;
+      candidate.solarWatts = Math.max(config.solarWatts, Math.min(config.roofSolarMax, sizedWatts));
+      if (!selected.solarChargerAmps.manual) candidate.solarChargerAmps = sizeController(candidate.solarWatts, config.chargeVoltage).value;
+    }
+  }
+  const driveHours = config.alternatorWatts > 0 ? sumDays(trip, 'alternatorWh') / config.alternatorWatts : 0;
+  if (driveHours > 0) {
+    const solarTrip = candidate.solarWatts === config.solarWatts ? trip : simulateTrip(candidate, profile, schedule);
+    const gapWh = profile.dailyWh * schedule.length + solarTrip.chargeLossWh
+      - sumDays(solarTrip, 'solarWh') - sumDays(solarTrip, 'shoreWh');
+    const neededWatts = gapWh / driveHours;
+    if (neededWatts > config.alternatorWatts + 1e-7) {
+      const sizedWatts = pickSize(neededWatts, state.componentTiers.alternatorWatts).value;
+      const usefulOutput = Math.ceil(Math.max(...profile.segments.map(segment => segment.watts))
+        + (trip.chargeAllowed ? config.maxChargeAmps * config.chargeVoltage : 0));
+      candidate.alternatorWatts = Math.max(config.alternatorWatts, Math.min(20000, usefulOutput, sizedWatts));
+    }
+  }
+  const changed = candidate.solarWatts !== config.solarWatts || candidate.alternatorWatts !== config.alternatorWatts;
+  const candidateMinimum = changed ? sizeBatteryForTrip(candidate, profile, schedule) : tripMinimum;
+  const best = candidateMinimum.possible ? candidate : config;
+  const tripAh = candidateMinimum.possible ? candidateMinimum.value : tripMinimum.value;
+  if (tripAh == null) return null;
+  const battery = sizePlannedBank(Math.max(minimumAh, tripAh));
+  return { battery, solarWatts: best.solarWatts, alternatorWatts: best.alternatorWatts };
+}
+
+function setPlannedComponent(key, value) {
+  if (resolveComponentValue(key, value).manual) {
+    state.manualComponents[key] = String(value);
+  } else if (key === 'batteryAh') {
+    state.installedAh = value;
+    uiSetters.installedAh(value);
+  } else if (key === 'solarWatts') {
+    state.solar.watts = value;
+    uiSetters.solarWatts(value);
+  } else if (key === 'alternatorWatts') {
+    state.alternator.powerWatts = value;
+    uiSetters.altPower(value);
+  }
 }
 
 function renderChart(trip) {
@@ -2690,93 +2682,155 @@ function renderChart(trip) {
   const y = soc => 154 - soc * 1.3;
   const path = trip.samples.map((sample, index) => `${index ? 'L' : 'M'}${x(sample.hour).toFixed(1)},${y(sample.socPct).toFixed(1)}`).join(' ');
   const svg = byId('batteryChart');
-  svg.innerHTML = `<title>Hourly battery charge: minimum ${trip.minimumSocPct.toFixed(1)}%, reserve ${trip.reservePct.toFixed(0)}%</title>
+  const reserve = formatValue(trip.reservePct, 2);
+  svg.innerHTML = `<title>Battery charge: minimum ${trip.minimumSocPct.toFixed(1)}%, reserve ${reserve}%</title>
     ${[0, 50, 100].map(soc => `<line x1="42" x2="542" y1="${y(soc)}" y2="${y(soc)}" class="chart-grid"/><text x="4" y="${y(soc) + 4}">${soc}%</text>`).join('')}
     <rect x="42" y="${y(trip.reservePct)}" width="500" height="${154 - y(trip.reservePct)}" class="chart-reserve-area"/>
     <line x1="42" x2="542" y1="${y(trip.reservePct)}" y2="${y(trip.reservePct)}" class="chart-reserve"/>
     <path d="${path}" class="chart-battery"/>
     ${Array.from({length: Math.min(state.trip.days, 7) + 1}, (_, i) => {
-      const day = i * state.trip.days / Math.min(state.trip.days, 7);
-      return `<text x="${x(day * 24)}" y="178" text-anchor="middle">${day === 0 ? 'Start' : `Day ${Math.round(day)}`}</text>`;
+      const day = Math.round(i * state.trip.days / Math.min(state.trip.days, 7));
+      const anchor = day === 0 ? 'start' : day === state.trip.days ? 'end' : 'middle';
+      return `<text x="${x(day * 24)}" y="178" text-anchor="${anchor}">${day === 0 ? 'Start' : `Day ${day}`}</text>`;
     }).join('')}`;
-  svg.setAttribute('aria-label', `Battery charge over ${state.trip.days} days. Minimum ${trip.minimumSocPct.toFixed(1)} percent. Reserve ${trip.reservePct.toFixed(0)} percent.`);
-  byId('chartSummary').textContent = `Minimum ${trip.minimumSocPct.toFixed(1)}% · End ${trip.daily.at(-1).endSocPct.toFixed(1)}% · Reserve ${trip.reservePct.toFixed(0)}%. Shaded area is below reserve.`;
-  byId('dailyResults').innerHTML = `<table class="plan-table"><caption>Daily energy at the battery bus</caption><thead><tr><th>Day</th><th>Use</th><th>Solar</th><th>Drive</th><th>Shore</th><th>Stored</th><th>Unused</th><th>End</th></tr></thead><tbody>${trip.daily.map(day => `<tr><th scope="row">${day.day}</th>${['loadWh','solarWh','alternatorWh','shoreWh','acceptedWh','curtailedWh'].map(key => `<td>${formatEnergy(day[key])}</td>`).join('')}<td>${day.endSocPct.toFixed(0)}%</td></tr>`).join('')}</tbody></table><p class="assumption-note">Stored is charging accepted by the battery after losses; other generation can serve loads directly. Unused generation is limited by full capacity, charger limits, or temperature.</p>`;
+  svg.setAttribute('aria-label', `Battery charge over ${state.trip.days} days. Minimum ${trip.minimumSocPct.toFixed(1)} percent. Reserve ${reserve} percent.`);
+  byId('chartSummary').innerHTML = `
+    <div><dt>Lowest</dt><dd>${trip.minimumSocPct.toFixed(1)}%</dd></div>
+    <div><dt>Trip end</dt><dd>${trip.daily.at(-1).endSocPct.toFixed(1)}%</dd></div>
+    <div class="chart-summary-reserve"><dt>Reserve</dt><dd>${reserve}%</dd></div>`;
+  const columns = [
+    ['loadWh', 'Demand'], ['solarWh', 'Solar'], ['alternatorWh', 'Drive'], ['shoreWh', 'Shore'],
+    ['directWh', 'Direct to loads'], ['acceptedWh', 'Stored'], ['curtailedWh', 'Unused'], ['unservedWh', 'Unmet'], ['netWh', 'Battery change']
+  ];
+  byId('dailyResults').innerHTML = `<table class="plan-table"><caption>Daily energy at the battery bus</caption><thead><tr><th>Day</th>${columns.map(([, label]) => `<th>${label}</th>`).join('')}<th>End</th></tr></thead><tbody>${trip.daily.map(day => `<tr><th scope="row">${day.day}</th>${columns.map(([key]) => `<td>${formatEnergy(day[key])}</td>`).join('')}<td>${day.endSocPct.toFixed(1)}%</td></tr>`).join('')}</tbody></table><p class="assumption-note">Stored is energy accepted after charging losses. Unused is generating capacity the loads and battery could not take. Unmet is demand the system could not power.</p>`;
 }
 
 function calculate() {
   if (!byId('tripVerdict')) return;
   ensureTripSchedule();
+  refreshRechargeVisibility();
+  const schedule = state.trip.schedule.slice(0, state.trip.days);
   const profile = makeLoadProfile();
-  const { selected, config, sun } = makeSystem(profile);
-  const trip = simulateTrip(config, profile, state.trip.schedule);
-  const tripMinimum = sizeBatteryForTrip(config, profile, state.trip.schedule);
-  const floor = trip.reservePct / 100;
-  const usableFraction = Math.max(0, config.startSocPct / 100 - floor);
-  const capacityFactor = temperatureCapacity(config.batteryTempF) * config.healthPct / 100;
-  const minimumAh = profile.dailyWh === 0 ? 0 : usableFraction > 0 ? profile.dailyWh * state.autonomyDays / (config.nominalVoltage * capacityFactor * usableFraction) : Infinity;
-  const batterySize = pickSize(Math.max(Number.isFinite(minimumAh) ? minimumAh : 0, tripMinimum.value ?? 0), state.componentTiers.batteryAh);
-  const solarRequired = config.solarWatts > 0 && sun.adjustedHours > 0 ? profile.dailyWh * 1.25 / (sun.adjustedHours * config.solarEfficiency) : 0;
-  const solarSize = pickSize(solarRequired, state.componentTiers.solarWatts);
-  const suggestedSolar = Math.min(solarSize.value, config.roofSolarMax);
-  const averageDriveHours = state.trip.schedule.reduce((sum, day) => sum + day.driveHours, 0) / state.trip.days;
-  const typicalGap = Math.max(0, profile.dailyWh - suggestedSolar * sun.adjustedHours * config.solarEfficiency);
-  const alternatorSize = pickSize(config.alternatorWatts > 0 && averageDriveHours > 0 ? typicalGap / averageDriveHours : 0, state.componentTiers.alternatorWatts);
-  const inverterSize = pickSize(profile.peakAcWatts * 1.25, state.componentTiers.inverterWatts);
-  const controllerSize = pickSize(config.solarWatts / config.chargeVoltage * 1.25, state.componentTiers.solarChargerAmps);
+  const { selected, config, sun, controllerSize, inverterSize } = makeSystem(profile);
+  const flow = prepareTrip(config, profile, schedule);
+  const trip = simulateTrip(config, profile, schedule, flow);
+  const tripMinimum = sizeBatteryForTrip(config, profile, schedule, MAX_BANK_AH, flow);
+  const usableFraction = Math.max(0, config.startSocPct - trip.reservePct) / 100;
+  const usableWhPerAh = config.nominalVoltage * batteryCapacityFactor(config) * usableFraction;
+  const noChargeCurrentLimited = profile.segments.some(segment => segment.watts > config.maxDischargeAmps * config.nominalVoltage + 1e-7);
+  const minimumAh = profile.dailyWh === 0 ? 0
+    : usableWhPerAh > 0 && !noChargeCurrentLimited ? Math.ceil(profile.dailyWh * state.autonomyDays / usableWhPerAh) : Infinity;
+  const suggestion = suggestSetup(config, selected, profile, schedule, trip, tripMinimum, minimumAh);
+  const minimumBank = Number.isFinite(minimumAh) ? sizePlannedBank(minimumAh) : null;
+  const nominalVoltage = formatValue(config.nominalVoltage);
+  const reserve = formatValue(trip.reservePct, 2);
+  const tripLength = state.trip.days === 1 ? '1 day' : `${state.trip.days} days`;
+  const avg = key => sumDays(trip, key) / schedule.length;
+  const balance = (trip.storedWh - trip.startWh) / schedule.length;
   const warnings = [];
   const faults = [];
-  if (profile.acEnergyWh > 0 && selected.inverterWatts.value === 0) faults.push('AC appliances need an inverter or a different power connection.');
-  else if (selected.inverterWatts.value < profile.peakAcWatts) faults.push(`Scheduled AC peak (${Math.ceil(profile.peakAcWatts)} W) exceeds the selected ${selected.inverterWatts.value} W inverter. Change the schedule or inverter.`);
+  const inverterWatts = selected.inverterWatts.value;
+  const inverterPeak = Math.max(inverterWatts, config.inverterSurgeWatts ?? 0);
+  if (inverterWatts === 0 && (profile.acEnergyWh > 0 || config.inverterOnHours > 0)) {
+    faults.push('Scheduled AC use or inverter on-time needs an inverter.');
+  } else if (inverterWatts < profile.continuousAcWatts) {
+    faults.push(`Scheduled AC running load (${Math.ceil(profile.continuousAcWatts)} W) exceeds the inverter’s ${inverterWatts} W continuous rating.`);
+  } else if (inverterPeak < profile.peakAcWatts) {
+    faults.push(`Scheduled AC startup peak (${Math.ceil(profile.peakAcWatts)} W) exceeds the inverter’s ${inverterPeak} W modeled surge rating.`);
+  }
   const peakAmps = profile.peakBatteryWatts / (config.nominalVoltage * 0.9);
-  if (peakAmps > config.maxDischargeAmps) faults.push(`Estimated battery peak is ${Math.ceil(peakAmps)} A at 90% of nominal voltage, above your ${config.maxDischargeAmps} A discharge limit. Check battery/BMS and surge ratings.`);
-  if (config.solarWatts > 0 && config.solarChargerAmps === 0) faults.push('Solar panels have no charge controller. Solar contributes zero energy.');
-  if (state.trip.schedule.some(day => day.shoreHours > 0) && config.shoreAmps === 0) warnings.push('Shore time is entered, but no shore charger is selected.');
-  if (!trip.chargeAllowed) warnings.push(`Battery temperature is below your ${config.chargeCutoffF}°F lithium charge cutoff. Charging is blocked in this model. Follow your battery manufacturer's limit.`);
-  if (config.solarWatts > config.roofSolarMax) warnings.push(`Selected solar exceeds your ${config.roofSolarMax} W space limit. Verify the layout or use portable panels.`);
-  if (solarRequired > config.roofSolarMax) warnings.push(`Typical solar-only sizing needs about ${Math.ceil(solarRequired)} W, above your space limit. Plan driving, shore charging, or lower use.`);
-  if (batterySize.exceeds) warnings.push(`Battery requirement exceeds listed single-bank tiers: at least ${batterySize.value} Ah. Check a multi-battery configuration.`);
-  if (inverterSize.exceeds) warnings.push(`Required inverter size exceeds listed tiers: about ${inverterSize.value} W with headroom.`);
-  if (controllerSize.exceeds) warnings.push(`Required MPPT output exceeds listed tiers: ${controllerSize.value} A. Consider multiple controllers.`);
-  if (alternatorSize.exceeds) warnings.push(`Alternator sizing exceeds listed tiers: ${alternatorSize.value} W. Verify vehicle-side current and alternator capacity.`);
-  if (controllerSize.value > config.solarChargerAmps && config.solarWatts > 0) warnings.push('The selected MPPT can clip solar output. Its output-current limit is included in the trip simulation; panel input voltage still needs checking.');
-  if (state.voltage === 24 && DEVICE_LIBRARY.some(device => state.loads[device.id].enabled && state.loads[device.id].powerPath === 'dc' && BUILTIN_IDS.has(device.id))) warnings.push('A 24 V bank may need a 24-to-12 V converter for direct DC appliances. Select USB / DC converter to include conversion losses and confirm device voltage.');
-  if (state.chemistry === 'agm') warnings.push('AGM capacity uses a generic temperature curve. High discharge current and absorption taper can reduce performance beyond this estimate.');
-  const fallback = state.solarPrecision.enabled && (!sun.usingPvWatts || state.solarPrecision.status !== 'ready');
-  if (fallback) warnings.push('Historical solar data is unavailable or loading. Solar sizing uses your manual baseline.');
-  if (state.fridgePrecision.enabled && fridgeClimateStatus !== 'ready' && state.loads.fridge.enabled) warnings.push('Fridge climate data is unavailable or loading. Cycling uses a temperature estimate.');
-  const totals = trip.daily.reduce((sum, day) => ({ solar: sum.solar + day.solarWh, drive: sum.drive + day.alternatorWh, shore: sum.shore + day.shoreWh, stored: sum.stored + day.acceptedWh }), {solar:0, drive:0, shore:0, stored:0});
-  const averageRecharge = (totals.solar + totals.drive + totals.shore) / state.trip.days;
-  const balance = averageRecharge - profile.dailyWh;
+  const continuousAmps = profile.continuousBatteryWatts / (config.nominalVoltage * 0.9);
+  if (peakAmps > config.maxDischargeAmps) {
+    warnings.push(`Without concurrent charging, scheduled running draw can reach ${Math.ceil(continuousAmps)} A and coincident startup peaks can reach ${Math.ceil(peakAmps)} A at 90% of nominal voltage. Compare these with the battery’s continuous and surge ratings.`);
+  }
+  if (config.solarWatts > 0 && config.solarChargerAmps === 0) faults.push('The selected panels need a solar charge controller.');
+  if (schedule.some(day => day.driveHours > 0) && state.alternator.enabled && config.alternatorWatts === 0) warnings.push('Driving is scheduled with zero DC-DC output.');
+  if (schedule.some(day => day.shoreHours > 0) && config.shoreAmps === 0) warnings.push('Shore charging is scheduled with zero charger output.');
+  if (!trip.chargeAllowed) {
+    const sourceAction = config.powerLoadsDuringLockout ? 'Charging sources can still power concurrent loads.' : 'Charging sources are off during the lockout.';
+    if (state.chemistry !== 'agm' && config.chargeMaxTempF != null && config.chargeCutoffF > config.chargeMaxTempF) {
+      warnings.push(`The minimum battery charge temperature exceeds the maximum. ${sourceAction}`);
+    } else {
+      const cutoff = config.chargeMaxTempF != null && config.batteryTempF > config.chargeMaxTempF
+        ? `above the ${config.chargeMaxTempF}°F maximum` : `below the ${config.chargeCutoffF}°F minimum`;
+      warnings.push(`Battery temperature (${config.batteryTempF}°F) is ${cutoff} for charging. ${sourceAction}`);
+    }
+  }
+  if (trip.capacityWh === 0) warnings.push('Battery capacity is zero at the entered temperature. Only concurrent charging sources can serve loads.');
+  if (config.solarWatts > config.roofSolarMax) warnings.push(`Selected solar exceeds your ${config.roofSolarMax} W space limit.`);
+  if (config.solarWatts > 0 && config.daylightHours === 0) warnings.push('The selected daylight duration is zero, so solar produces no energy.');
+  if (avg('panelClippedWh') > 0.01) warnings.push(`The daylight window and peak sun-hours would put the solar curve above its derated panel output. The panel limit removes ${formatEnergy(avg('panelClippedWh'))}/day on average.`);
+  if (config.solarChargerAmps > 0 && avg('controllerClippedWh') > 0.01) warnings.push(`The MPPT output limit removes ${formatEnergy(avg('controllerClippedWh'))}/day on average under this schedule.`);
+  if (suggestion?.battery.exceeds) warnings.push(`The required bank exceeds listed tiers. Use at least ${suggestion.battery.value} Ah for both energy targets.`);
+  if (inverterSize.exceeds) warnings.push(`Suggested inverter rating exceeds listed tiers: ${inverterSize.value} W continuous for the entered surge rating and sizing margin.`);
+  if (controllerSize.exceeds) warnings.push(`MPPT sizing with 25% headroom exceeds listed tiers: ${controllerSize.value} A.`);
+  if (config.nominalVoltage >= 20 && DEVICE_LIBRARY.some(device => state.loads[device.id].enabled && state.loads[device.id].powerPath === 'dc')) warnings.push('Match direct DC appliances to your bank voltage. Choose USB / DC converter for devices that need a voltage converter.');
+  if (state.chemistry === 'agm') warnings.push('AGM discharge rate and absorption taper can reduce usable energy and recharge speed.');
+  if (state.chemistry === 'nmc') warnings.push('Use your NMC pack’s actual nominal voltage, charging voltage, and temperature limits. These depend on the cell count and battery.');
+  const solarFallback = config.solarWatts > 0 && state.solarPrecision.enabled && !sun.usingPvWatts;
+  const fridgeFallback = state.fridgePrecision.enabled && state.loads.fridge.enabled &&
+    state.loads.fridge.measuredWh == null && fridgeClimateStatus !== 'ready';
+
   byId('dailyUseBig').textContent = `${formatEnergy(profile.dailyWh)}/day`;
-  byId('mobileDailyUse').textContent = `${formatEnergy(profile.dailyWh)}/day`;
-  byId('dailyUseAh').textContent = `${(profile.dailyWh / config.nominalVoltage).toFixed(1)} Ah/day @ ${config.nominalVoltage.toFixed(1)} V nominal`;
-  byId('usagePersona').textContent = energyPersona(profile.dailyWh);
-  byId('dailyRecharge').textContent = formatEnergy(averageRecharge);
-  byId('netFromBattery').textContent = `${formatEnergy(Math.abs(balance))} ${balance >= 0 ? 'surplus' : 'deficit'}`;
-  byId('autonomyTarget').textContent = `${state.autonomyDays} days`;
-  byId('estimatedSunHours').textContent = `${sun.adjustedHours.toFixed(1)} hr`;
-  byId('sunHoursSource').textContent = fallback ? `Solar data ${state.solarPrecision.status === 'loading' ? 'loading' : 'unavailable'}; using ${sun.adjustedHours.toFixed(1)} peak sun-hours. ${state.solarPrecision.error}` : sun.source;
-  byId('dataQuality').textContent = `Solar: ${sun.usingPvWatts ? 'historical monthly irradiation + generic system losses' : 'manual baseline'} · Daily weather: scenario assumptions · Battery: generic temperature curve.`;
-  byId('dataQuality').classList.toggle('is-fallback', fallback);
-  byId('recNoChargeAh').textContent = Number.isFinite(minimumAh) ? formatAh(minimumAh) : 'Raise starting charge';
-  byId('recNoChargeWh').textContent = Number.isFinite(minimumAh) ? `${formatEnergy(Math.ceil(minimumAh / 10) * 10 * config.nominalVoltage)} nominal bank · starts at ${config.startSocPct}%` : 'Starting charge must exceed the reserve.';
-  byId('recRechargeAh').textContent = tripMinimum.possible ? formatAh(tripMinimum.value) : 'No feasible size';
-  byId('recRechargeWh').textContent = tripMinimum.possible ? `${formatEnergy(tripMinimum.value * config.nominalVoltage)} nominal bank · keeps ${trip.reservePct.toFixed(0)}% reserve` : 'Raise starting charge or adjust your charging limits and schedule.';
-  byId('runtimeNoCharge').textContent = profile.dailyWh > 0 ? formatDays(Math.max(0, trip.capacityWh * usableFraction) / profile.dailyWh) : 'No consumption';
-  byId('runtimeWithRecharge').textContent = trip.firstReserveHour == null ? `Not within ${state.trip.days} days` : trip.firstReserveHour === 0 ? 'At trip start' : `Day ${Math.floor(trip.firstReserveHour / 24) + 1}, ${String(trip.firstReserveHour % 24).padStart(2, '0')}:00`;
-  byId('runwayText').textContent = `Available above reserve at departure: ${formatEnergy(Math.max(0, trip.capacityWh * usableFraction))}. Average solar ${formatEnergy(totals.solar / state.trip.days)}, driving ${formatEnergy(totals.drive / state.trip.days)}, shore ${formatEnergy(totals.shore / state.trip.days)} per day. Battery accepts ${formatEnergy(totals.stored / state.trip.days)}/day after charging losses.`;
+  byId('navDailyUse').textContent = `${formatEnergy(profile.dailyWh)}/day`;
+  byId('dailyUseAh').textContent = `${(profile.dailyWh / config.nominalVoltage).toFixed(1)} Ah/day at ${nominalVoltage} V nominal`;
+  byId('dailyRecharge').textContent = `${formatEnergy(avg('solarWh') + avg('alternatorWh') + avg('shoreWh'))}/day`;
+  byId('netFromBattery').textContent = `${balance >= 1e-7 ? '+' : ''}${formatEnergy(balance)}/day`;
+  byId('autonomyTarget').textContent = state.autonomyDays === 1 ? '· 1 day' : `· ${formatValue(state.autonomyDays)} days`;
+  byId('estimatedSunHours').textContent = `${formatValue(sun.adjustedHours)} h`;
+  byId('sunHoursSource').textContent = sun.source;
+  const solarSource = !config.solarWatts ? 'off' : sun.usingPvWatts ? 'historical irradiation' : 'manual peak sun-hours';
+  const fridgeSource = !state.loads.fridge.enabled ? 'off' : state.loads.fridge.measuredWh != null ? 'measured energy'
+    : fridgeFallback ? 'climate estimate or manual temperature' : fridgeClimateStatus === 'ready' ? 'historical outdoor temperatures' : 'manual ambient';
+  byId('dataQuality').textContent = `Solar: ${solarSource}${solarFallback ? ' (historical data pending or unavailable)' : ''} · Fridge: ${fridgeSource} · Battery: ${config.batteryTempCapacityPct == null ? 'generic temperature curve' : 'entered temperature capacity'}`;
+  byId('dataQuality').classList.toggle('is-fallback', solarFallback || fridgeFallback);
+  byId('chargeEfficiencyPct').placeholder = `${STORAGE_EFFICIENCY_PCT[state.chemistry]}% planning default`;
+  byId('chargeCutoffF').disabled = state.chemistry === 'agm';
+  const noChargeReason = noChargeCurrentLimited ? 'The discharge-current limit cannot cover the scheduled load on battery alone.'
+    : usableFraction <= 0 ? 'Starting charge must exceed the reserve.' : 'The battery needs usable capacity at this temperature.';
+  byId('recNoChargeAh').textContent = Number.isFinite(minimumAh) ? `${minimumAh} Ah` : 'No feasible bank';
+  byId('recNoChargeWh').textContent = Number.isFinite(minimumAh)
+    ? `${formatEnergy(minimumAh * config.nominalVoltage)} nominal · starts at ${config.startSocPct}%`
+    : noChargeReason;
+  byId('recRechargeAh').textContent = tripMinimum.possible ? `${tripMinimum.value} Ah` : 'No feasible bank';
+  byId('recRechargeWh').textContent = tripMinimum.possible
+    ? `${formatEnergy(tripMinimum.value * config.nominalVoltage)} nominal · keeps ${reserve}% reserve`
+    : `No bank up to ${MAX_BANK_AH.toLocaleString()} Ah meets this schedule and its limits.`;
+  const reserveWhAtDeparture = trip.capacityWh * usableFraction;
+  byId('runtimeNoCharge').textContent = config.startSocPct < trip.reservePct ? 'At trip start'
+    : noChargeCurrentLimited ? 'Discharge limit reached'
+    : formatRuntime(timeToReserveWithoutCharging(profile, reserveWhAtDeparture));
+  byId('runtimeWithRecharge').textContent = trip.firstReserveHour == null ? `Not within ${tripLength}` : formatTripTime(trip.firstReserveHour);
+  byId('runwayText').textContent = `Available above reserve at departure: ${formatEnergy(reserveWhAtDeparture)}. Per day on average: ${formatEnergy(avg('directWh'))} to loads directly, ${formatEnergy(avg('acceptedWh'))} stored, ${formatEnergy(avg('curtailedWh'))} unused, and ${formatEnergy(trip.chargeLossWh / schedule.length)} lost to battery charging.`;
   const verdict = byId('tripVerdict');
-  verdict.textContent = faults.length ? 'Equipment needs attention' : trip.passes ? `Stays above reserve for ${state.trip.days} days` : trip.unservedWh > 0 ? `Energy runs out during this ${state.trip.days}-day trip` : `Reserve is reached during this ${state.trip.days}-day trip`;
+  if (faults.length) {
+    verdict.textContent = 'Equipment needs attention';
+    byId('tripAdvice').textContent = `${faults[0]}${inverterWatts < profile.continuousAcWatts || inverterPeak < profile.peakAcWatts ? ' The energy chart assumes the scheduled AC draw can run.' : ''}`;
+  } else if (trip.hasUnservedLoad) {
+    verdict.textContent = 'Some scheduled loads go unpowered';
+    const causes = [];
+    const limited = sumDays(trip, 'currentLimitedWh');
+    const depleted = sumDays(trip, 'depletedWh');
+    if (limited > 0) causes.push(`${formatEnergy(limited)} above the battery discharge-current limit`);
+    if (depleted > 0) causes.push(`${formatEnergy(depleted)} after the battery depleted`);
+    byId('tripAdvice').textContent = `Unmet demand over the trip: ${causes.join(' and ')}.`;
+  } else if (trip.passes) {
+    verdict.textContent = `Keeps the ${reserve}% reserve for ${tripLength}`;
+    byId('tripAdvice').textContent = '';
+  } else {
+    verdict.textContent = `Falls below reserve during this ${state.trip.days}-day trip`;
+    byId('tripAdvice').textContent = tripMinimum.possible
+      ? `This schedule needs at least ${tripMinimum.value} Ah at ${nominalVoltage} V to keep the reserve.`
+      : 'Check starting charge, temperature, charging schedule, and battery-current limits.';
+  }
   verdict.closest('.trip-result').classList.toggle('trip-fails', !trip.passes || faults.length > 0);
-  byId('tripAdvice').textContent = faults.length ? `${faults[0]} The chart shows requested energy, assuming compatible equipment.` : trip.passes ? `${trip.minimumSocPct.toFixed(1)}% is the lowest modeled charge. Try the cloudy-day scenario to test a harder trip.` : tripMinimum.possible ? `For this schedule, try at least ${formatAh(tripMinimum.value)} at ${config.nominalVoltage.toFixed(1)} V, add charging before the reserve is reached, or reduce the largest loads.` : 'Start above your reserve and check charging limits before sizing a larger bank.';
   const display = [
-    ['batteryAh','Battery',`${selected.batteryAh.value} Ah @ ${config.nominalVoltage.toFixed(1)} V`,`${formatEnergy(trip.nominalWh)} nominal; ${formatEnergy(trip.capacityWh)} temperature/health-adjusted.`],
-    ['solarWatts','Solar',config.solarWatts ? `${config.solarWatts} W` : 'No solar panels',`${sun.adjustedHours.toFixed(1)} peak sun-hours before each day's weather percentage.`],
-    ['solarChargerAmps','SolarCharger',config.solarChargerAmps ? `${config.solarChargerAmps} A MPPT` : 'No MPPT','Output limit is modeled. Verify cold panel voltage and input current separately.'],
-    ['alternatorWatts','Alternator',config.alternatorWatts ? `${config.alternatorWatts} W DC-DC` : 'No DC-DC',`Output at battery bus; vehicle-side demand is about ${Math.ceil(config.alternatorWatts / (state.assumptions.alternatorEfficiencyPct / 100))} W before vehicle wiring losses.`],
-    ['shoreAmps','Shore',config.shoreAmps ? `${config.shoreAmps} A charger` : 'No shore charger','Only contributes during entered shore hours; charge acceptance is limited by the battery.'],
-    ['inverterWatts','Inverter',selected.inverterWatts.value ? `${selected.inverterWatts.value} W pure sine` : 'No inverter',`Scheduled AC peak ${Math.ceil(profile.peakAcWatts)} W. ${state.assumptions.inverterEfficiencyPct}% conversion efficiency + ${state.assumptions.inverterIdleWatts} W standby.`]
+    ['batteryAh', 'Battery', `${selected.batteryAh.value} Ah @ ${nominalVoltage} V`, `${formatEnergy(trip.nominalWh)} nominal. ${formatEnergy(trip.capacityWh)} after temperature and health adjustments.`],
+    ['solarWatts', 'Solar', config.solarWatts ? `${config.solarWatts} W` : 'No solar panels', `${formatValue(sun.adjustedHours)} peak sun-hours before each day’s weather percentage.`],
+    ['solarChargerAmps', 'SolarCharger', config.solarChargerAmps ? `${config.solarChargerAmps} A MPPT` : 'No MPPT', `Modeled output limit ${formatValue(config.solarChargerAmps * config.chargeVoltage)} W at ${formatValue(config.chargeVoltage)} V. Confirm panel input voltage and current separately.`],
+    ['alternatorWatts', 'Alternator', config.alternatorWatts ? `${config.alternatorWatts} W DC-DC` : 'No DC-DC', `Battery-side output. At its rated output the charger draws about ${Math.ceil(config.alternatorWatts / (state.assumptions.alternatorEfficiencyPct / 100))} W from the vehicle.`],
+    ['shoreAmps', 'Shore', config.shoreAmps ? `${config.shoreAmps} A DC charger` : 'No shore charger', `Up to ${formatValue(config.shoreAmps * config.chargeVoltage)} W at the battery bus during scheduled shore time.`],
+    ['inverterWatts', 'Inverter', inverterWatts ? `${inverterWatts} W continuous` : 'No inverter', `Scheduled AC demand: ${Math.ceil(profile.continuousAcWatts)} W running, ${Math.ceil(profile.peakAcWatts)} W with coincident startup peaks.`]
   ];
   for (const [key, suffix, value, note] of display) {
     byId(`component${suffix}`).textContent = value;
@@ -2785,20 +2839,19 @@ function calculate() {
     pill.textContent = selected[key].manual ? 'Override' : ['batteryAh','solarWatts','alternatorWatts','shoreAmps'].includes(key) ? 'Input' : 'Sized';
     pill.classList.toggle('manual', selected[key].manual);
   }
-  byId('suggestedSystem').textContent = `${batterySize.value} Ah bank covers the larger of your reserve-day and trip targets. ${config.solarWatts > 0 ? `${suggestedSolar} W solar${solarRequired > config.roofSolarMax ? ' (space-limited)' : ''}.` : 'Solar stays off.'} ${config.alternatorWatts > 0 ? `${Math.max(alternatorSize.value, config.alternatorWatts)} W DC-DC.` : 'Alternator charging stays off.'} Apply, then check the trip again. These sizes do not verify hardware compatibility.`;
-  byId('applySuggested').disabled = !Number.isFinite(minimumAh) || !tripMinimum.possible || batterySize.value > 20000;
-  byId('syncInstalled').disabled = !Number.isFinite(minimumAh);
+  byId('suggestedSystem').textContent = suggestion
+    ? `${suggestion.battery.value} Ah battery · ${suggestion.solarWatts} W solar · ${suggestion.alternatorWatts} W DC-DC. This meets both modeled energy targets.${faults.length ? ' See equipment warnings.' : ''}`
+    : 'No battery and charger sizes meet both targets within the current settings.';
+  byId('applySuggested').disabled = !suggestion;
+  byId('syncInstalled').disabled = !minimumBank || minimumBank.value > MAX_BANK_AH;
   const warningBox = byId('systemWarnings');
   warningBox.classList.toggle('hidden', warnings.length + faults.length === 0);
   warningBox.innerHTML = [...faults, ...warnings].map(message => `<p class="system-warning">${escapeHtml(message)}</p>`).join('');
   updateBreakdown(profile.entries);
   renderChart(trip);
-  lastResults = { recommendedAhNoRecharge: minimumAh, recommendedAhRecharge: tripMinimum.value };
-  lastPlan = { profile, selected, config, trip, batterySize, suggestedSolar, alternatorSize, inverterSize };
-  if (!initializing && !applyingPreset && JSON.stringify(buildSettingsPayload()) !== presetSignature) {
-    state.activePreset = null;
-    byId('presets').querySelectorAll('button').forEach(button => button.classList.remove('active'));
-    byId('presetStatus').textContent = 'Customized plan.';
+  lastPlan = { profile, selected, config, trip, tripMinimum, minimumBank, suggestion };
+  if (!initializing && !applyingPreset && state.activePreset && JSON.stringify(buildSettingsPayload()) !== presetSignature) {
+    showActivePreset(null);
   }
   if (!initializing) {
     clearTimeout(savedPlanTimer);
@@ -2811,22 +2864,6 @@ function init() {
     clearTimeout(savedPlanTimer);
     if (!initializing) safeLocalStorageSet(PLAN_STORAGE_KEY, JSON.stringify(buildSettingsPayload()));
   });
-  const mobileSteps = [...document.querySelectorAll("[data-mobile-step]")];
-  mobileSteps.forEach((section, index) => {
-    const button = section.querySelector(".mobile-step-toggle");
-    if (window.matchMedia("(max-width: 760px)").matches && index > 0) {
-      section.classList.add("mobile-step-collapsed");
-      button.setAttribute("aria-expanded", "false");
-      button.querySelector(".mobile-step-icon").textContent = "+";
-    }
-
-    button.addEventListener("click", () => {
-      const isCollapsed = section.classList.toggle("mobile-step-collapsed");
-      button.setAttribute("aria-expanded", String(!isCollapsed));
-      button.querySelector(".mobile-step-icon").textContent = isCollapsed ? "+" : "−";
-    });
-  });
-
   applyTheme(resolveInitialTheme());
 
   initStateFromLibrary();
@@ -2839,7 +2876,7 @@ function init() {
   const themeToggle = byId("themeToggle");
   if (themeToggle) {
     themeToggle.addEventListener("click", () => {
-      const current = document.body.dataset.theme === "dark" ? "dark" : "light";
+      const current = document.documentElement.dataset.theme;
       const next = current === "dark" ? "light" : "dark";
       applyTheme(next);
       safeLocalStorageSet(THEME_STORAGE_KEY, next);
@@ -2860,31 +2897,31 @@ function init() {
     state.solar.exposure = value;
   });
 
-  uiSetters.solarWatts = wireRange("solarWatts", "solarWattsValue", (v) => `${v.toFixed(0)} W`, (value) => {
+  uiSetters.solarWatts = wireRange("solarWatts", "solarWattsValue", (v) => `${formatValue(v)} W`, (value) => {
     state.solar.watts = value;
   });
 
   uiSetters.solarEfficiency = wireRange(
     "solarEfficiency",
     "solarEfficiencyValue",
-    (v) => `${v.toFixed(0)}%`,
+    (v) => `${formatValue(v)}%`,
     (value) => {
       state.solar.efficiencyPct = value;
       state.assumptions.panelSystemEfficiencyPct = value;
     }
   );
 
-  uiSetters.altPower = wireRange("altPower", "altPowerValue", (v) => `${v.toFixed(0)} W`, (value) => {
+  uiSetters.altPower = wireRange("altPower", "altPowerValue", (v) => `${formatValue(v)} W`, (value) => {
     state.alternator.powerWatts = value;
   });
 
   uiSetters.driveHoursDay = wireRange(
     "driveHoursDay",
     "driveHoursDayValue",
-    (v) => `${v.toFixed(2)} hr`,
+    (v) => `${formatValue(v)} hr`,
     (value) => {
       state.alternator.driveHoursDay = value;
-      state.trip.schedule.forEach(day => { day.driveHours = value; });
+      state.trip.schedule.slice(0, state.trip.days).forEach(day => { day.driveHours = value; });
       renderTripControls();
     }
   );
@@ -2892,42 +2929,33 @@ function init() {
   uiSetters.autonomyDays = wireRange(
     "autonomyDays",
     "autonomyDaysValue",
-    (v) => `${v.toFixed(0)} days`,
+    (v) => `${formatValue(v)} days`,
     (value) => {
       state.autonomyDays = value;
     }
   );
 
-  uiSetters.installedAh = wireRange("installedAh", "installedAhValue", (v) => `${v.toFixed(0)} Ah`, (value) => {
+  uiSetters.installedAh = wireRange("installedAh", "installedAhValue", (v) => `${formatValue(v)} Ah`, (value) => {
     state.installedAh = value;
   });
 
   byId("chemistry").addEventListener("change", (event) => {
-    state.chemistry = event.target.value;
-    state.trip.nominalVoltage = state.voltage / 12 * (state.chemistry === 'lifepo4' ? 12.8 : 12);
+    setBatteryDefaults(event.target.value, state.voltage);
     renderTripControls();
     calculate();
   });
 
   byId("batteryVoltage").addEventListener("change", (event) => {
-    const previous = state.voltage;
-    state.voltage = parseInt(event.target.value, 10);
-    state.trip.nominalVoltage *= state.voltage / previous;
-    state.trip.chargeVoltage *= state.voltage / previous;
+    setBatteryDefaults(state.chemistry, Number(event.target.value));
     renderTripControls();
     calculate();
   });
 
   byId("syncInstalled").addEventListener("click", () => {
-    if (!lastResults) {
-      return;
-    }
-
-    const recommendation = pickTier(lastResults.recommendedAhNoRecharge, state.componentTiers.batteryAh);
-    state.installedAh = recommendation;
-    state.manualComponents.batteryAh = 'auto';
+    const recommendation = lastPlan?.minimumBank?.value;
+    if (!recommendation || recommendation > MAX_BANK_AH) return;
+    setPlannedComponent('batteryAh', recommendation);
     buildManualSelectOptions();
-    uiSetters.installedAh(recommendation);
     calculate();
   });
 
@@ -2953,7 +2981,6 @@ function init() {
 
   wirePresetButtons();
   wirePlanningControls();
-  window.addEventListener("resize", scheduleLoadGridLayout);
   refreshAssumptionUi();
   refreshRechargeVisibility();
   setComponentModeUi(state.componentMode);

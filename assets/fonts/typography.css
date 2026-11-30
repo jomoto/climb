@@ -1,0 +1,32 @@
+@font-face {
+    font-family: "National Park";
+    src: url("national-park-latin.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+}
+
+:root {
+    --site-font: "National Park", "Trebuchet MS", Arial, sans-serif;
+}
+
+html,
+body {
+    font-family: var(--site-font);
+}
+
+button,
+input,
+select,
+textarea,
+::file-selector-button {
+    font-family: inherit;
+}
+
+/* Keep Leaflet's text in the site typeface while preserving its icon fonts. */
+.leaflet-container,
+.leaflet-container .leaflet-control-zoom a,
+.leaflet-container .leaflet-popup-close-button,
+.leaflet-container .marker-cluster div {
+    font-family: var(--site-font);
+}

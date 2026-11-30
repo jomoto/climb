@@ -20,7 +20,8 @@
       "full": 1,
       "partial": 0.72,
       "minimal": 0.48
-    }
+    },
+    "dcEfficiencyPct": 95
   },
   "componentTiers": {
     "batteryAh": [
@@ -125,7 +126,8 @@
         "lon": -104.9903,
         "elevationFt": 5200,
         "hasPinned": false
-      }
+      },
+      "nightTempF": null
     },
     "battery": {
       "autonomyDays": 2,
@@ -142,7 +144,7 @@
         "measuredWh": null,
         "customWatts": null,
         "customDutyFactor": null,
-        "surgeWatts": 45,
+        "surgeWatts": null,
         "hours": 24
       },
       "lights": {
@@ -155,7 +157,7 @@
         "measuredWh": null,
         "customWatts": null,
         "customDutyFactor": null,
-        "surgeWatts": 12
+        "surgeWatts": null
       },
       "fan": {
         "enabled": true,
@@ -166,7 +168,7 @@
         "measuredWh": null,
         "customWatts": null,
         "customDutyFactor": null,
-        "surgeWatts": 28
+        "surgeWatts": null
       },
       "phones": {
         "enabled": true,
@@ -177,7 +179,7 @@
         "measuredWh": null,
         "customWatts": null,
         "customDutyFactor": null,
-        "surgeWatts": 20
+        "surgeWatts": null
       },
       "laptop": {
         "enabled": true,
@@ -188,7 +190,7 @@
         "measuredWh": null,
         "customWatts": null,
         "customDutyFactor": null,
-        "surgeWatts": 70
+        "surgeWatts": null
       },
       "heaterFan": {
         "enabled": false,
@@ -199,7 +201,7 @@
         "measuredWh": null,
         "customWatts": null,
         "customDutyFactor": null,
-        "surgeWatts": 35
+        "surgeWatts": null
       },
       "starlink": {
         "enabled": false,
@@ -210,7 +212,7 @@
         "measuredWh": null,
         "customWatts": null,
         "customDutyFactor": null,
-        "surgeWatts": 65
+        "surgeWatts": null
       },
       "ac": {
         "enabled": false,
@@ -221,7 +223,7 @@
         "measuredWh": null,
         "customWatts": null,
         "customDutyFactor": null,
-        "surgeWatts": 950
+        "surgeWatts": null
       },
       "induction": {
         "enabled": false,
@@ -232,7 +234,7 @@
         "measuredWh": null,
         "customWatts": null,
         "customDutyFactor": null,
-        "surgeWatts": 1300
+        "surgeWatts": null
       }
     },
     "trip": {
@@ -250,6 +252,11 @@
       "inverterOnHours": 0,
       "shoreAmps": 20,
       "roofSolarMax": 800,
+      "batteryTempCapacityPct": null,
+      "chargeEfficiencyPct": null,
+      "chargeMaxTempF": 122,
+      "powerLoadsDuringLockout": false,
+      "inverterSurgeWatts": null,
       "schedule": [
         {
           "solarFactor": 1,

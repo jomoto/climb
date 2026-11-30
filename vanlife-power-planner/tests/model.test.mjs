@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLoadProfile, simulateTrip, sizeBatteryForTrip, pickSize, temperatureCapacity, solarProfile, validateSettings } from '../model.js';
+import { buildLoadProfile, simulateTrip, sizeBatteryForTrip, timeToReserveWithoutCharging, pickSize, temperatureCapacity, solarProfile, validateSettings } from '../model.js';
 
 const config = {
   batteryAh: 100, nominalVoltage: 12.8, chargeVoltage: 14.2, chemistry: 'lifepo4', dod: 0.9,
@@ -25,6 +25,26 @@ test('inverter idle time is the union of separate AC schedules', () => {
   const profile = buildLoadProfile([load({ powerPath: 'ac', startHour: 8 }), load({ id: 'second', powerPath: 'ac', startHour: 18 })], { inverterEfficiency: 1, inverterIdleWatts: 10 });
   close(profile.dailyWh, 176);
 });
+test('short AC loads and explicit inverter on-time are combined by exact overlap', () => {
+  const profile = buildLoadProfile([
+    load({ watts: 100, powerPath: 'ac', startHour: 0.125, hours: 0.25 }),
+    load({ watts: 80, powerPath: 'ac', startHour: 0.5, hours: 0.125 })
+  ], { inverterEfficiency: 0.8, inverterIdleWatts: 8, inverterOnHours: 0.25 });
+  close(profile.dailyWh, (25 + 10) / 0.8 + (0.375 + 0.125) * 8);
+  assert.equal(profile.peakAcWatts, 100);
+});
+test('measured power can exceed nameplate, while zero use adds no running draw or self-draw', () => {
+  const measured = load({ watts: 20, surgeWatts: 100, measuredWh: 30.25, hours: 0.5, powerPath: 'ac' });
+  const off = load({ watts: 500, powerPath: 'ac', hours: 24, measuredWh: 0 });
+  const profile = buildLoadProfile([measured, off], { inverterEfficiency: 0.8, inverterIdleWatts: 8 });
+  close(profile.dailyWh, 30.25 / 0.8 + 4);
+  close(profile.continuousAcWatts, 60.5);
+  close(profile.peakAcWatts, 100);
+  close(profile.peakBatteryWatts, 133);
+  close(buildLoadProfile([load({ dutyFactor: 0, powerPath: 'ac' })]).dailyWh, 0);
+  const spread = buildLoadProfile([{ ...measured, hours: 0, powerPath: 'dc' }]);
+  spread.hourlyWh.forEach(wh => close(wh, 30.25 / 24));
+});
 test('peak sizing follows overlap and quantities, independent of average duty', () => {
   const a = load({ watts: 100, surgeWatts: 300, quantity: 2, dutyFactor: 0.2, powerPath: 'ac', startHour: 8 });
   const b = load({ id: 'b', watts: 500, powerPath: 'ac', startHour: 18 });
@@ -35,6 +55,7 @@ test('battery tier overflow never returns an undersized component', () => {
   assert.deepEqual(pickSize(5000, [600, 2000, 4000]), { value: 5000, required: 5000, exceeds: true });
   assert.equal(pickSize(140.2, [100, 200]).value, 200);
   assert.equal(pickSize(0, [100, 200]).value, 0);
+  assert.equal(pickSize(19.1, [19.5, 20]).value, 19.5);
 });
 test('temperature curve is continuous through freezing', () => {
   close(temperatureCapacity(32), 0.8);
@@ -53,6 +74,17 @@ test('driving on a later day cannot rescue an earlier reserve failure', () => {
   const trip = simulateTrip({ ...config, alternatorWatts: 700 }, profile, schedule);
   assert.ok(trip.firstReserveHour < 48);
 });
+test('late charging in the same hour cannot cover an earlier load retroactively', () => {
+  const profile = buildLoadProfile([load({ watts: 400, hours: 0.25, startHour: 10, powerPath: 'dc' })]);
+  const system = { ...config, batteryAh: 10, startSocPct: 50, alternatorWatts: 400, chargeEfficiency: 1 };
+  const trip = simulateTrip(system, profile, days(1, { driveStartHour: 10.75, driveHours: 0.25 }));
+  close(trip.firstReserveHour, 10 + (64 - 25.6) / 400);
+  close(trip.daily[0].directWh, 0);
+  close(trip.daily[0].depletedWh, 36);
+  close(trip.storedWh, 100);
+  assert.equal(trip.passes, false);
+  assert.ok(trip.samples.some(sample => sample.hour === 10.16 && sample.socPct === 0));
+});
 test('charging events crossing midnight carry forward, never backward to departure', () => {
   const profile = buildLoadProfile([]);
   const schedule = days(2); schedule[0].driveHours = 2; schedule[0].driveStartHour = 23;
@@ -60,23 +92,76 @@ test('charging events crossing midnight carry forward, never backward to departu
   close(trip.daily[0].alternatorWh, 100); close(trip.daily[1].alternatorWh, 100);
   close(trip.samples[1].socPct, 90);
 });
+test('overlapping drive windows never count the same charger twice', () => {
+  const schedule = days(2, { driveHours: 2, driveStartHour: 23.5 });
+  schedule[1].driveStartHour = 0.25;
+  const trip = simulateTrip({ ...config, alternatorWatts: 100 }, buildLoadProfile([]), schedule);
+  close(trip.daily[0].alternatorWh, 50);
+  close(trip.daily[1].alternatorWh, 225);
+});
 test('cold charging lockout prevents modeled solar, alternator, and shore recharge', () => {
   const trip = simulateTrip({ ...config, batteryTempF: 32, solarWatts: 500, alternatorWatts: 700, shoreAmps: 30 }, buildLoadProfile([load()]), days(1, { driveHours: 2, shoreHours: 4 }));
   assert.equal(trip.chargeAllowed, false);
   assert.equal(trip.daily[0].solarWh + trip.daily[0].alternatorWh + trip.daily[0].shoreWh, 0);
+});
+test('temperature lockout can allow direct source power without storing energy', () => {
+  const profile = buildLoadProfile([load({ watts: 100, hours: 1, startHour: 10 })]);
+  const schedule = days(1, { driveHours: 1 });
+  const system = { ...config, batteryTempF: 123, chargeMaxTempF: 122, alternatorWatts: 200, maxDischargeAmps: 0 };
+  const locked = simulateTrip(system, profile, schedule);
+  close(locked.daily[0].alternatorWh, 0);
+  close(locked.unservedWh, 100);
+  const direct = simulateTrip({ ...system, powerLoadsDuringLockout: true }, profile, schedule);
+  close(direct.daily[0].directWh, 100);
+  close(direct.daily[0].acceptedWh, 0);
+  close(direct.daily[0].curtailedWh, 100);
+  assert.equal(direct.chargeAllowed, false);
+  assert.equal(direct.passes, true);
+  assert.equal(simulateTrip({ ...system, batteryTempF: 122 }, profile, schedule).chargeAllowed, true);
+});
+test('battery temperature capacity, health, charge voltage, and efficiency are separate factors', () => {
+  const system = { ...config, chemistry: 'agm', batteryTempCapacityPct: 60, healthPct: 90,
+    chargeVoltage: 14.4, startSocPct: 0, shoreAmps: 10, maxChargeAmps: 5 };
+  const trip = simulateTrip(system, buildLoadProfile([]), days(1, { shoreHours: 0.5 }));
+  close(trip.capacityWh, 100 * 12.8 * 0.6 * 0.9);
+  close(trip.daily[0].shoreWh, 10 * 14.4 * 0.5);
+  close(trip.daily[0].acceptedWh, 5 * 14.4 * 0.5 * 0.85);
+  close(trip.chargeLossWh, 5 * 14.4 * 0.5 * 0.15);
+});
+test('discharge current caps battery output after concurrent generation is applied', () => {
+  const system = { ...config, maxDischargeAmps: 5, alternatorWatts: 50 };
+  const profile = buildLoadProfile([load({ watts: 200, startHour: 10, hours: 0.5 })]);
+  const schedule = days(1, { driveHours: 0.25 });
+  const trip = simulateTrip(system, profile, schedule);
+  close(trip.daily[0].directWh, 12.5);
+  close(trip.daily[0].currentLimitedWh, 55.5);
+  close(trip.daily[0].depletedWh, 0);
+  close(trip.daily[0].netWh, -32);
+  assert.equal(trip.passes, false);
+  assert.deepEqual(sizeBatteryForTrip(system, profile, schedule), { value: null, possible: false });
 });
 test('full batteries clip generation and current limits cap charge acceptance', () => {
   const trip = simulateTrip({ ...config, batteryAh: 10, startSocPct: 100, solarWatts: 1000 }, buildLoadProfile([]), days(1));
   assert.ok(trip.curtailedWh > 0); close(trip.storedWh, trip.capacityWh);
   assert.ok(trip.samples.every(sample => sample.socPct <= 100));
   const limited = simulateTrip({ ...config, startSocPct: 0, alternatorWatts: 1000, maxChargeAmps: 1 }, buildLoadProfile([]), days(1, { driveHours: 1 }));
-  close(limited.daily[0].acceptedWh, 14.2 * 0.98);
+  close(limited.daily[0].acceptedWh, 14.2 * 0.92);
 });
 test('MPPT output limit is applied and no MPPT means no solar', () => {
   const profile = buildLoadProfile([]);
   assert.equal(simulateTrip({ ...config, solarWatts: 500, solarChargerAmps: 0 }, profile, days(1)).daily[0].solarWh, 0);
   const trip = simulateTrip({ ...config, solarWatts: 5000, solarChargerAmps: 1 }, profile, days(1));
-  assert.ok(trip.daily[0].solarWh <= 14.2 * 12);
+  close(trip.daily[0].solarWh, 14.2 * 12);
+  assert.ok(trip.daily[0].controllerClippedWh > 0);
+});
+test('short daylight conserves the irradiance integral and caps solar by available time and output', () => {
+  close(solarProfile(720, 0.2).reduce((a, b) => a + b), 720);
+  const profile = buildLoadProfile([]);
+  const system = { ...config, solarWatts: 300, sunHours: 4, daylightHours: 0.2 };
+  const trip = simulateTrip(system, profile, days(1));
+  close(trip.daily[0].solarWh, 300 * 0.75 * 0.2);
+  close(trip.daily[0].panelClippedWh, 300 * 0.75 * (4 - 0.2));
+  close(simulateTrip({ ...system, daylightHours: 0 }, profile, days(1)).daily[0].solarWh, 0);
 });
 test('zero irradiation and zero loads are valid', () => {
   assert.ok(solarProfile(0).every(value => value === 0));
@@ -91,6 +176,19 @@ test('chemistry reserve floors and starting state are included', () => {
   assert.equal(trip.reservePct, 50);
   assert.deepEqual(sizeBatteryForTrip({ ...config, startSocPct: 20 }, buildLoadProfile([load()]), days()), { value: null, possible: false });
 });
+test('battery sizing is exact at whole-Ah boundaries and can start at reserve with direct power', () => {
+  const system = { ...config, nominalVoltage: 10, startSocPct: 90, reservePct: 20 };
+  const profile = buildLoadProfile([load({ watts: 70, startHour: 10, hours: 10 })]);
+  assert.deepEqual(sizeBatteryForTrip(system, profile, days(1)), { value: 100, possible: true });
+  assert.equal(simulateTrip({ ...system, batteryAh: 99 }, profile, days(1)).passes, false);
+  const direct = { ...system, chemistry: 'nmc', dod: 0.85, reservePct: 10, startSocPct: 15, alternatorWatts: 70 };
+  assert.deepEqual(sizeBatteryForTrip(direct, profile, days(1, { driveHours: 10 })), { value: 0, possible: true });
+});
+test('the no-charge runway follows the schedule instead of averaging away idle hours', () => {
+  const profile = buildLoadProfile([load({ watts: 100, hours: 1, startHour: 21.25 })]);
+  close(timeToReserveWithoutCharging(profile, 25), 21.5);
+  close(timeToReserveWithoutCharging(profile, 200), 46.25);
+});
 test('equivalent energy at 12.8 and 25.6 V gives equivalent no-charge runtime', () => {
   const profile = buildLoadProfile([load()]);
   const a = simulateTrip(config, profile, days());
@@ -99,7 +197,8 @@ test('equivalent energy at 12.8 and 25.6 V gives equivalent no-charge runtime', 
 });
 test('energy is conserved across varied charge, weather, and battery conditions', () => {
   for (let i = 0; i < 50; i++) {
-    const system = { ...config, batteryAh: 20 + i * 7, solarWatts: i * 30, alternatorWatts: i * 10, startSocPct: i * 2, maxChargeAmps: i };
+    const system = { ...config, batteryAh: 20 + i * 7, solarWatts: i * 30, alternatorWatts: i * 10,
+      startSocPct: i * 2, maxChargeAmps: i, maxDischargeAmps: i, daylightHours: 5.2 + i / 5 };
     const profile = buildLoadProfile([load({ watts: 100 + i, hours: 8 })]);
     const trip = simulateTrip(system, profile, days(3, { solarFactor: i / 50, driveHours: 1.25 }));
     const generated = trip.daily.reduce((sum, day) => sum + day.solarWh + day.alternatorWh + day.shoreWh, 0);

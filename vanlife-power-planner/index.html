@@ -3,57 +3,61 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Van Build Power Planner</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
+    <title>Vanlife Power Planner</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <meta name="description" content="Plan your van's power system with scheduled appliances, daily driving and weather scenarios, and an hourly battery reserve simulation." />
-    <link rel="stylesheet" href="styles.css?v=20261003" />
-    <script type="module" src="app.js?v=20261003"></script>
+    <meta name="description" content="Plan your van's power system with timed appliances, driving and weather scenarios, and a battery reserve simulation." />
+    <link rel="stylesheet" href="../assets/fonts/typography.css" />
+    <link rel="stylesheet" href="styles.css?v=20261130-design" />
+    <script type="module" src="app.js?v=20261130-design"></script>
   </head>
   <body>
-    <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false">
-      Dark Mode
-    </button>
-
-    <div class="background-orb orb-a"></div>
-    <div class="background-orb orb-b"></div>
-    <div class="background-orb orb-c"></div>
+    <a class="skip-link" href="#planner-controls">Skip to planner</a>
+    <header class="masthead">
+      <div class="layout masthead-inner">
+        <a class="site-home" href="../index.html">Shino Jomoto</a>
+        <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false">Dark mode</button>
+      </div>
+    </header>
 
     <main class="layout">
       <header class="hero">
-        <nav class="tool-site-nav" aria-label="Site">
-          <a href="../index.html">Shino Jomoto</a>
-        </nav>
-        <p class="kicker">van build tool</p>
-        <h1>Van Build Power Planner</h1>
+        <h1>Vanlife power planner</h1>
         <p class="subtitle">
-          Build your energy budget, test your actual components, and see how your battery holds
-          up through a trip. Try cloudy days and nights without driving before choosing equipment.
+          Work out what you’ll use, when you’ll recharge, and how much battery you’ll have left each day.
         </p>
       </header>
 
+      <nav class="planner-nav" aria-label="Planner sections">
+        <div class="planner-links">
+          <a href="#appliances">Appliances</a>
+          <a href="#charging">Charging</a>
+          <a href="#battery">Battery</a>
+          <a href="#trip">Trip</a>
+          <a href="#save-plan">Save &amp; share</a>
+        </div>
+        <a class="results-link" href="#results">
+          <span>Daily use</span>
+          <strong id="navDailyUse">0 Wh/day</strong>
+          <span class="results-link-label">Results <span aria-hidden="true">→</span></span>
+        </a>
+      </nav>
+
       <div class="app-grid">
-        <section class="panel controls-panel">
-          <section class="panel-section" data-mobile-step>
-            <button class="mobile-step-toggle" type="button" aria-expanded="true">
-              <span class="mobile-step-number">01</span><span>Power Profile</span><span class="mobile-step-icon" aria-hidden="true">−</span>
-            </button>
-            <div class="section-title-row">
-              <h2>Power Profile</h2>
-              <div class="presets" id="presets">
-                <button class="preset-btn active" data-preset="weekender">Weekender</button>
-                <button class="preset-btn" data-preset="remote">Remote Work</button>
-                <button class="preset-btn" data-preset="fulltime">Full-Time</button>
+        <div class="controls-panel" id="planner-controls" tabindex="-1">
+          <section class="panel-section" id="appliances" aria-labelledby="appliances-title">
+            <h2 id="appliances-title">Appliances</h2>
+            <div class="preset-row">
+              <div class="presets" id="presets" role="group" aria-label="Starting profile">
+                <button class="preset-btn active" type="button" data-preset="weekender" aria-pressed="true">Weekender</button>
+                <button class="preset-btn" type="button" data-preset="remote" aria-pressed="false">Remote work</button>
+                <button class="preset-btn" type="button" data-preset="fulltime" aria-pressed="false">Full-time</button>
               </div>
+              <p id="presetStatus" class="settings-status" aria-live="polite"></p>
             </div>
-            <p class="section-copy">Select what you use. Sliders represent average daily use.</p>
-            <p id="presetStatus" class="settings-status" aria-live="polite">Weekender starting point.</p>
+            <div class="appliance-columns" aria-hidden="true">
+              <span>Appliance</span><span>Watts</span><span>In use</span>
+            </div>
             <div class="loads-grid" id="loadsGrid"></div>
             <form id="addLoadForm" class="custom-load-form">
               <label>Appliance name<input id="customLoadName" maxlength="80" required placeholder="Water pump, CPAP, e-bike…" /></label>
@@ -61,21 +65,15 @@
             </form>
           </section>
 
-          <section class="panel-section" data-mobile-step>
-            <button class="mobile-step-toggle" type="button" aria-expanded="true">
-              <span class="mobile-step-number">02</span><span>Solar + Driving Input</span><span class="mobile-step-icon" aria-hidden="true">−</span>
-            </button>
-            <h2>Solar + Driving Input</h2>
-            <p class="section-copy">
-              Charging is modeled from panel wattage, sun exposure, and alternator power while driving.
-            </p>
+          <section class="panel-section" id="charging" aria-labelledby="charging-title">
+            <h2 id="charging-title">Charging</h2>
 
             <div class="recharge-block">
               <div class="block-header">
                 <h3>Solar</h3>
-                <div class="segmented" id="solarToggle">
-                  <button type="button" class="seg-btn active" data-choice="yes">Yes</button>
-                  <button type="button" class="seg-btn" data-choice="no">No</button>
+                <div class="segmented" id="solarToggle" role="group" aria-label="Solar charging">
+                  <button type="button" class="seg-btn active" data-choice="yes">On</button>
+                  <button type="button" class="seg-btn" data-choice="no">Off</button>
                 </div>
               </div>
               <div id="solarControls" class="control-stack">
@@ -83,27 +81,29 @@
                   <span>Total panel power</span>
                   <output id="solarWattsValue">300 W</output>
                 </label>
-                <input type="range" id="solarWatts" min="100" max="1800" step="25" value="300" />
+                <input type="range" id="solarWatts" min="0" max="1800" step="25" value="300" />
 
                 <label class="field-row" for="solarEfficiency">
                   <span>Solar system efficiency</span>
                   <output id="solarEfficiencyValue">75%</output>
                 </label>
-                <input type="range" id="solarEfficiency" min="55" max="95" step="1" value="75" />
-                <div class="block-header top-gap">
-                  <h3>Sun Exposure</h3>
+                <input type="range" id="solarEfficiency" min="1" max="100" step="1" value="75" />
+                <div class="block-header">
+                  <span>Sun exposure</span>
+                  <div class="segmented" id="exposureToggle" role="group" aria-label="Sun exposure">
+                    <button type="button" class="seg-btn active" data-exposure="full">Full</button>
+                    <button type="button" class="seg-btn" data-exposure="partial">Partial</button>
+                    <button type="button" class="seg-btn" data-exposure="minimal">Minimal</button>
+                  </div>
                 </div>
-                <div class="segmented" id="exposureToggle">
-                  <button type="button" class="seg-btn active" data-exposure="full">Full</button>
-                  <button type="button" class="seg-btn" data-exposure="partial">Partial</button>
-                  <button type="button" class="seg-btn" data-exposure="minimal">Minimal</button>
-                </div>
-                <p class="exposure-hint" id="exposureHint">Shading/obstruction override. Applied on top of PVWatts data when precision mode is on.</p>
+                <label class="field-row" for="baseSunHours"><span>Manual peak sun-hours per day</span>
+                  <input id="baseSunHours" class="exact-input" type="number" min="0" max="12" step="any" required value="4.8" />
+                </label>
 
                 <div class="solar-precision">
                   <div class="solar-precision-header">
-                    <span>Use historical monthly solar data (PVWatts)?</span>
-                    <div class="segmented" id="solarPrecisionToggle">
+                    <span>Historical solar data (PVWatts)</span>
+                    <div class="segmented" id="solarPrecisionToggle" role="group" aria-label="Use historical solar data">
                       <button id="solarPrecisionYes" type="button" class="seg-btn" data-choice="yes">Yes</button>
                       <button id="solarPrecisionNo" type="button" class="seg-btn active" data-choice="no">No</button>
                     </div>
@@ -135,7 +135,7 @@
                 </div>
 
                 <p class="sun-hours-readout">
-                  Equivalent peak sun-hours/day: <strong id="estimatedSunHours">0.0 hr</strong>
+                  <span>Effective peak sun-hours per day</span> <strong id="estimatedSunHours">0 h</strong>
                 </p>
                 <p id="sunHoursSource" class="sun-hours-source">Manual assumption (4.8 sun-hr/day baseline).</p>
               </div>
@@ -143,10 +143,10 @@
 
             <div class="recharge-block">
               <div class="block-header">
-                <h3>Alternator Charging</h3>
-                <div class="segmented" id="alternatorToggle">
-                  <button type="button" class="seg-btn active" data-choice="yes">Yes</button>
-                  <button type="button" class="seg-btn" data-choice="no">No</button>
+                <h3>Alternator</h3>
+                <div class="segmented" id="alternatorToggle" role="group" aria-label="Alternator charging">
+                  <button type="button" class="seg-btn active" data-choice="yes">On</button>
+                  <button type="button" class="seg-btn" data-choice="no">Off</button>
                 </div>
               </div>
               <div id="alternatorControls" class="control-stack">
@@ -154,10 +154,10 @@
                   <span>DC-DC output power</span>
                   <output id="altPowerValue">700 W</output>
                 </label>
-                <input type="range" id="altPower" min="200" max="3000" step="50" value="700" />
+                <input type="range" id="altPower" min="0" max="3000" step="50" value="700" />
 
                 <label class="field-row" for="driveHoursDay">
-                  <span>Drive hours each day</span>
+                  <span>Set driving hours for every trip day</span>
                   <output id="driveHoursDayValue">1.0 hr</output>
                 </label>
                 <input type="range" id="driveHoursDay" min="0" max="10" step="0.25" value="1" />
@@ -165,12 +165,8 @@
             </div>
           </section>
 
-          <section class="panel-section" data-mobile-step>
-            <button class="mobile-step-toggle" type="button" aria-expanded="true">
-              <span class="mobile-step-number">03</span><span>Battery Setup</span><span class="mobile-step-icon" aria-hidden="true">−</span>
-            </button>
-            <h2>Battery Setup</h2>
-            <p class="section-copy">Set reserve autonomy and test your planned battery bank.</p>
+          <section class="panel-section" id="battery" aria-labelledby="battery-title">
+            <h2 id="battery-title">Battery</h2>
 
             <div class="control-stack">
               <label class="field-row" for="autonomyDays">
@@ -191,10 +187,10 @@
               </label>
 
               <label class="select-field" for="batteryVoltage">
-                <span>Bank Voltage</span>
+                <span>Bank voltage preset</span>
                 <select id="batteryVoltage">
-                  <option value="12" selected>12V</option>
-                  <option value="24">24V</option>
+                  <option value="12" selected>12 V</option>
+                  <option value="24">24 V</option>
                 </select>
               </label>
             </div>
@@ -210,48 +206,54 @@
             <button id="syncInstalled" class="ghost-btn" type="button">Set planned bank to recommendation</button>
           </section>
 
-          <section class="panel-section" data-mobile-step>
-            <button class="mobile-step-toggle" type="button" aria-expanded="true">
-              <span class="mobile-step-number">04</span><span>Your Trip</span><span class="mobile-step-icon" aria-hidden="true">−</span>
-            </button>
-            <h2>Your Trip</h2>
-            <p class="section-copy">Each day starts at midnight. Driving and shore charging happen only on the days you enter. Solar percentages are stress-test assumptions relative to the selected monthly baseline.</p>
+          <section class="panel-section" id="trip" aria-labelledby="trip-title">
+            <h2 id="trip-title">Trip schedule</h2>
+            <p class="section-copy">Enter times in decimal hours (18.5 = 6:30 p.m.). Solar percentages scale the peak sun-hours in Charging. The daylight window is centered on noon.</p>
             <div class="planning-fields">
-              <label>Trip length (days)<input id="tripDays" type="number" min="1" max="30" value="7" /></label>
-              <label>Starting battery charge (%)<input id="startSocPct" type="number" min="0" max="100" value="90" /></label>
-              <label>Minimum reserve (%)<input id="reservePct" type="number" min="0" max="99" value="20" /></label>
-              <label>Daylight window (hours)<input id="daylightHours" type="number" min="1" max="24" step="0.5" value="12" /></label>
+              <label>Trip length (days)<input id="tripDays" type="number" min="1" max="30" required value="7" /></label>
+              <label>Starting battery charge (%)<input id="startSocPct" type="number" min="0" max="100" step="any" required value="90" /></label>
+              <label>Minimum reserve (%)<input id="reservePct" type="number" min="0" max="99" step="any" required value="20" /></label>
+              <label>Daylight window (hours)<input id="daylightHours" type="number" min="0" max="24" step="any" required value="12" /></label>
             </div>
             <div class="button-row trip-scenarios">
               <button class="ghost-btn compact-btn" id="cloudyScenario" type="button">3 cloudy days, no driving</button>
               <button class="ghost-btn compact-btn" id="resetSchedule" type="button">Reset daily schedule</button>
             </div>
-            <div id="tripSchedule" class="schedule-scroll"></div>
+            <div id="tripSchedule" class="schedule-scroll" role="region" aria-label="Daily charging schedule" tabindex="0"></div>
             <details class="advanced-settings">
               <summary>Battery &amp; charging details</summary>
-              <p class="section-copy">Use your battery and charger specifications. Temperature is the battery's actual temperature, independent of the weather around the fridge. Capacity uses a generic temperature curve; AGM discharge-rate effects and charge taper are not modeled.</p>
+              <p class="section-copy">Use your battery and charger specifications. Enter actual battery temperature, independent of the fridge's ambient temperature. Leave temperature capacity blank to use the generic curve.</p>
               <div class="planning-fields">
-                <label>Battery temperature (°F)<input id="batteryTempF" type="number" min="-40" max="130" value="77" /></label>
-                <label>Remaining battery health (%)<input id="healthPct" type="number" min="10" max="100" value="100" /></label>
-                <label>Battery nominal voltage (V)<input id="nominalVoltage" type="number" min="1" max="60" step="0.1" value="12.8" /></label>
-                <label>Charging voltage (V)<input id="chargeVoltage" type="number" min="1" max="60" step="0.1" value="14.2" /></label>
-                <label>Maximum battery charge (A)<input id="maxChargeAmps" type="number" min="0" max="1000" value="100" /></label>
-                <label>Battery/BMS discharge limit (A)<input id="maxDischargeAmps" type="number" min="0" max="2000" value="200" /></label>
-                <label>Lithium charge cutoff (°F)<input id="chargeCutoffF" type="number" min="-40" max="130" value="41" /></label>
-                <label>Inverter on from midnight (hours)<input id="inverterOnHours" type="number" min="0" max="24" step="0.5" value="0" /></label>
-                <label>Shore charger output (A)<input id="shoreAmps" type="number" min="0" max="200" value="20" /></label>
-                <label>Solar space limit (W)<input id="roofSolarMax" type="number" min="0" max="20000" value="800" /></label>
+                <label>Battery temperature (°F)<input id="batteryTempF" type="number" min="-40" max="130" step="any" required value="77" /></label>
+                <label>Remaining battery health (%)<input id="healthPct" type="number" min="10" max="100" step="any" required value="100" /></label>
+                <label>Capacity at this temperature (%)<input id="batteryTempCapacityPct" type="number" min="0" max="100" step="any" placeholder="Use temperature curve" /></label>
+                <label>Charge-to-use energy efficiency (%)<input id="chargeEfficiencyPct" type="number" min="1" max="100" step="any" /></label>
+                <label>Battery nominal voltage (V)<input id="nominalVoltage" type="number" min="1" max="60" step="any" required value="12.8" /></label>
+                <label>Charging voltage (V)<input id="chargeVoltage" type="number" min="1" max="60" step="any" required value="14.2" /></label>
+                <label>Battery charge current limit (A DC)<input id="maxChargeAmps" type="number" min="0" max="1000" step="any" required value="100" /></label>
+                <label>Battery discharge current limit (A DC)<input id="maxDischargeAmps" type="number" min="0" max="2000" step="any" required value="200" /></label>
+                <label>Minimum lithium charge temperature (°F)<input id="chargeCutoffF" type="number" min="-40" max="130" step="any" required value="41" /></label>
+                <label>Maximum charge temperature (°F)<input id="chargeMaxTempF" type="number" min="-40" max="130" step="any" placeholder="No upper cutoff" value="122" /></label>
+                <label>Shore charger output (A DC)<input id="shoreAmps" type="number" min="0" max="200" step="any" required value="20" /></label>
+                <label>Solar space limit (W)<input id="roofSolarMax" type="number" min="0" max="20000" step="any" required value="800" /></label>
               </div>
-              <p class="section-copy">Inverter standby also follows scheduled AC use. Enter 24 to leave it on all day. Solar space limit is a planning constraint; verify panel dimensions and roof obstructions.</p>
+              <label class="checkbox-field"><input id="powerLoadsDuringLockout" type="checkbox" /> Charging sources can power loads during a battery temperature lockout</label>
+            </details>
+            <details class="advanced-settings">
+              <summary>Inverter &amp; DC conversion</summary>
+              <div class="planning-fields">
+                <label>Inverter conversion efficiency (%)<input id="inverterEfficiencyPct" type="number" min="1" max="100" step="any" required value="92" /></label>
+                <label>Inverter self-draw when on (W DC)<input id="inverterIdleWatts" type="number" min="0" max="1000" step="any" required value="8" /></label>
+                <label>Extra inverter on-time from midnight (hours)<input id="inverterOnHours" type="number" min="0" max="24" step="any" required value="0" /></label>
+                <label>Inverter surge rating (W AC)<input id="inverterSurgeWatts" type="number" min="0" max="30000" step="any" placeholder="Use continuous rating" /></label>
+                <label>USB / DC converter efficiency (%)<input id="dcEfficiencyPct" type="number" min="1" max="100" step="any" required value="95" /></label>
+              </div>
+              <p class="section-copy">The inverter also turns on for scheduled AC use. The model adds self-draw to conversion losses whenever it is on. Set self-draw to zero if your entered efficiency already includes it.</p>
             </details>
           </section>
 
-          <section class="panel-section" data-mobile-step>
-            <button class="mobile-step-toggle" type="button" aria-expanded="true">
-              <span class="mobile-step-number">05</span><span>Save &amp; Share</span><span class="mobile-step-icon" aria-hidden="true">−</span>
-            </button>
-            <h2>Save &amp; Share</h2>
-            <p class="section-copy">Your plan saves automatically in this browser. Export or share the complete plan, including custom appliances and daily schedules. API keys are excluded.</p>
+          <section class="panel-section" id="save-plan" aria-labelledby="save-title">
+            <h2 id="save-title">Save &amp; share</h2>
 
             <div class="button-row">
               <button id="downloadSettings" class="ghost-btn" type="button">Export plan</button>
@@ -260,64 +262,56 @@
               <button id="sharePlan" class="ghost-btn" type="button">Copy share link</button>
               <button id="printPlan" class="ghost-btn" type="button">Print report</button>
             </div>
-            <input id="shareLink" class="hidden" readonly aria-label="Shareable plan URL" />
+            <input id="shareLink" class="hidden" type="text" readonly aria-label="Shareable plan URL" />
             <p id="settingsStatus" class="settings-status" role="status">Plan saves in this browser.</p>
           </section>
-        </section>
+        </div>
 
-        <aside class="panel results-panel" id="results">
-          <h2>Your Power Plan</h2>
-          <p id="dataQuality" class="data-quality"></p>
+        <aside class="results-panel" id="results" aria-labelledby="results-title" tabindex="-1">
+          <div class="results-heading">
+            <h2 id="results-title">Results</h2>
+            <a class="back-to-inputs" href="#planner-controls">Back to inputs</a>
+          </div>
 
           <section class="trip-result" aria-labelledby="tripResultTitle">
-            <h3 id="tripResultTitle">Trip result</h3>
+            <h3 id="tripResultTitle">Battery charge</h3>
             <p id="tripVerdict" role="status"></p>
             <p id="tripAdvice"></p>
-            <svg id="batteryChart" viewBox="0 0 560 190" role="img" aria-label="Hourly battery charge during your trip"></svg>
-            <p id="chartSummary" class="assumption-note"></p>
-            <details><summary>Daily energy and battery charge</summary><div id="dailyResults" class="schedule-scroll"></div></details>
+            <svg id="batteryChart" viewBox="0 0 560 190" role="img" aria-label="Battery charge during your trip"></svg>
+            <dl id="chartSummary" class="chart-summary"></dl>
+            <details class="daily-table">
+              <summary>Daily energy table</summary>
+              <div id="dailyResults" class="schedule-scroll" role="region" aria-label="Daily energy table" tabindex="0"></div>
+            </details>
           </section>
 
-          <section class="consumption-hero">
-            <p>Likely Daily Energy Usage</p>
-            <h3 id="dailyUseBig">0 Wh/day</h3>
-            <span id="dailyUseAh">0 Ah/day @ 12V</span>
-            <small id="usagePersona">Select your loads to build an energy profile.</small>
+          <div id="systemWarnings" class="system-warnings hidden"></div>
+          <p id="dataQuality" class="data-quality"></p>
+
+          <section class="result-section daily-energy" aria-labelledby="daily-energy-title">
+            <h3 id="daily-energy-title">Daily energy</h3>
+            <div class="consumption-hero">
+              <p id="dailyUseBig">0 Wh/day</p>
+              <p id="dailyUseAh" class="assumption-note">0 Ah/day at 12 V nominal</p>
+            </div>
+            <dl class="result-ledger">
+              <div><dt>Average generation available</dt><dd id="dailyRecharge">0 Wh/day</dd></div>
+              <div><dt>Average battery change</dt><dd id="netFromBattery">0 Wh/day</dd></div>
+            </dl>
           </section>
 
-          <div class="stat-grid">
-            <article class="stat-card">
-              <p>Avg. available recharge</p>
-              <h3 id="dailyRecharge">0 Wh</h3>
-            </article>
-            <article class="stat-card">
-              <p>Avg. energy balance</p>
-              <h3 id="netFromBattery">0 Wh</h3>
-            </article>
-            <article class="stat-card">
-              <p>Reserve target</p>
-              <h3 id="autonomyTarget">0 days</h3>
-            </article>
-          </div>
+          <section class="result-section" aria-labelledby="battery-sizing-title">
+            <h3 id="battery-sizing-title">Minimum battery size</h3>
+            <dl class="result-ledger">
+              <div><dt>Reserve without recharge <span id="autonomyTarget"></span><small id="recNoChargeWh"></small></dt><dd id="recNoChargeAh">0 Ah</dd></div>
+              <div><dt>With this trip’s charging schedule<small id="recRechargeWh"></small></dt><dd id="recRechargeAh">0 Ah</dd></div>
+            </dl>
+          </section>
 
-          <div class="recommend-grid">
-            <article class="recommend-card">
-              <p>Minimum bank: reserve days, no recharge</p>
-              <h3 id="recNoChargeAh">0 Ah</h3>
-              <span id="recNoChargeWh">0 Wh total</span>
-            </article>
-            <article class="recommend-card">
-              <p>Minimum bank: this trip's schedule</p>
-              <h3 id="recRechargeAh">0 Ah</h3>
-              <span id="recRechargeWh">0 Wh total</span>
-            </article>
-          </div>
-
-          <section class="components-card">
-            <h3>Components being tested</h3>
-            <p class="assumption-note">Input setup uses the battery, solar, and DC-DC values you entered. Custom components override those values throughout the simulation.</p>
+          <section class="result-section" aria-labelledby="equipment-title">
+            <h3 id="equipment-title">Equipment</h3>
             <div class="components-toolbar">
-              <div class="segmented" id="componentModeToggle">
+              <div class="segmented" id="componentModeToggle" role="group" aria-label="Equipment setup">
                 <button type="button" class="seg-btn active" data-mode="auto">Input setup</button>
                 <button type="button" class="seg-btn" data-mode="manual">Custom components</button>
               </div>
@@ -325,122 +319,100 @@
             </div>
             <div id="manualComponentControls" class="manual-controls hidden">
               <label class="select-field" for="manualBatteryAh">
-                <span>Battery Bank</span>
+                <span>Battery bank</span>
                 <select id="manualBatteryAh"></select>
               </label>
               <label class="select-field" for="manualSolarWatts">
-                <span>Solar Panels</span>
+                <span>Solar panels</span>
                 <select id="manualSolarWatts"></select>
               </label>
               <label class="select-field" for="manualSolarChargerAmps">
-                <span>Solar Charger</span>
+                <span>Solar controller</span>
                 <select id="manualSolarChargerAmps"></select>
               </label>
               <label class="select-field" for="manualAlternatorWatts">
-                <span>Alternator Charge</span>
+                <span>DC-DC charger</span>
                 <select id="manualAlternatorWatts"></select>
               </label>
               <label class="select-field" for="manualShoreAmps">
-                <span>Shore Charger</span>
+                <span>Shore charger</span>
                 <select id="manualShoreAmps"></select>
               </label>
               <label class="select-field" for="manualInverterWatts">
-                <span>Inverter</span>
+                <span>Inverter continuous output</span>
                 <select id="manualInverterWatts"></select>
               </label>
             </div>
             <div class="component-grid">
               <article class="component-item">
-                <p>Battery Bank <span id="componentBatteryMode" class="mode-pill">Auto</span></p>
+                <p>Battery bank <span id="componentBatteryMode" class="component-mode"></span></p>
                 <strong id="componentBattery">0 Ah</strong>
-                <span id="componentBatteryNote">Based on your autonomy target.</span>
+                <span id="componentBatteryNote"></span>
               </article>
               <article class="component-item">
-                <p>Solar Panels <span id="componentSolarMode" class="mode-pill">Auto</span></p>
+                <p>Solar panels <span id="componentSolarMode" class="component-mode"></span></p>
                 <strong id="componentSolar">0 W</strong>
-                <span id="componentSolarNote">To offset your average daily load.</span>
+                <span id="componentSolarNote"></span>
               </article>
               <article class="component-item">
-                <p>Solar Charger <span id="componentSolarChargerMode" class="mode-pill">Auto</span></p>
+                <p>Solar controller <span id="componentSolarChargerMode" class="component-mode"></span></p>
                 <strong id="componentSolarCharger">0 A MPPT</strong>
-                <span id="componentSolarChargerNote">Estimated controller size.</span>
+                <span id="componentSolarChargerNote"></span>
               </article>
               <article class="component-item">
-                <p>Alternator Charge <span id="componentAlternatorMode" class="mode-pill">Auto</span></p>
+                <p>DC-DC charger <span id="componentAlternatorMode" class="component-mode"></span></p>
                 <strong id="componentAlternator">0 W DC-DC</strong>
-                <span id="componentAlternatorNote">Based on your driving pattern.</span>
+                <span id="componentAlternatorNote"></span>
               </article>
               <article class="component-item">
-                <p>Shore Charger <span id="componentShoreMode" class="mode-pill">Auto</span></p>
+                <p>Shore charger <span id="componentShoreMode" class="component-mode"></span></p>
                 <strong id="componentShore">0 A</strong>
-                <span id="componentShoreNote">Typical overnight recharge target.</span>
+                <span id="componentShoreNote"></span>
               </article>
               <article class="component-item">
-                <p>Inverter <span id="componentInverterMode" class="mode-pill">Auto</span></p>
+                <p>Inverter <span id="componentInverterMode" class="component-mode"></span></p>
                 <strong id="componentInverter">0 W</strong>
-                <span id="componentInverterNote">Estimated AC headroom.</span>
+                <span id="componentInverterNote"></span>
               </article>
             </div>
           </section>
 
-          <section class="components-card">
-            <h3>Suggested changes</h3>
+          <section class="result-section" aria-labelledby="suggested-title">
+            <h3 id="suggested-title">Suggested sizes</h3>
             <p id="suggestedSystem" class="assumption-note"></p>
-            <button id="applySuggested" class="ghost-btn" type="button">Apply suggested sizes</button>
+            <button id="applySuggested" class="primary-btn" type="button">Apply suggested sizes</button>
           </section>
 
-          <section class="runway-card">
-            <h3>Battery Runway</h3>
-            <div class="runway-metrics">
-              <div>
-                <p>No recharge</p>
-                <strong id="runtimeNoCharge">0 days</strong>
-              </div>
-              <div>
-                <p>Trip reserve reached</p>
-                <strong id="runtimeWithRecharge">0 days</strong>
-              </div>
-            </div>
-            <p id="runwayText" class="runway-text"></p>
+          <section class="result-section" aria-labelledby="runway-title">
+            <h3 id="runway-title">Battery runway</h3>
+            <dl class="result-ledger">
+              <div><dt>Time to reserve without recharge</dt><dd id="runtimeNoCharge">0 days</dd></div>
+              <div><dt>First trip reserve breach</dt><dd id="runtimeWithRecharge">0 days</dd></div>
+            </dl>
+            <p id="runwayText" class="assumption-note"></p>
           </section>
 
-          <section class="draws-card">
-            <h3>Biggest Daily Energy Draws</h3>
+          <section class="result-section" aria-labelledby="breakdown-title">
+            <h3 id="breakdown-title">Daily use by appliance</h3>
             <div id="breakdown" class="breakdown"></div>
           </section>
 
-          <div id="systemWarnings" class="system-warnings hidden"></div>
-
-          <p class="fine-print">
-            Planning estimates only. Real systems vary with weather, temperature, shading, wiring,
-            and charger/inverter behavior.
-          </p>
-          <p class="sizing-footnote">
-            Hourly planning estimate with average power within each hour and a smooth daylight solar curve.
-            Weather percentages are scenarios, not forecasts or probabilities. Battery sizing assumes
-            the entered charge-current limit remains available. Confirm surge ratings, panel voltage,
-            alternator compatibility, wiring, and manufacturer charging limits before buying components.
-          </p>
+          <details class="model-notes">
+            <summary>Model assumptions</summary>
+            <p class="assumption-note">Loads use average power over their scheduled duty cycles. Solar follows a smooth daylight curve and the weather scenario entered for each day. Battery sizing holds the entered current limits fixed.</p>
+            <p class="assumption-note">Use your equipment’s surge, voltage, wiring, and charging specifications when planning an installation.</p>
+          </details>
         </aside>
       </div>
     </main>
 
-    <a class="mobile-live-summary" href="#results" aria-label="View live results">
-      <span>Daily use</span>
-      <strong id="mobileDailyUse">0 Wh/day</strong>
-      <span>Results ↑</span>
-    </a>
-
     <div id="mapModal" class="map-modal hidden" aria-hidden="true">
       <div class="map-dialog" role="dialog" aria-modal="true" aria-labelledby="mapDialogTitle">
         <div class="map-header">
-          <h3 id="mapDialogTitle">Pin Your Likely Camp Spot</h3>
+          <h3 id="mapDialogTitle">Pin your camp location</h3>
           <button id="closeMapModal" type="button" class="ghost-btn compact-btn">Close</button>
         </div>
-        <p id="mapDialogCopy" class="map-copy">
-          Pick your month in the fridge card, then click where you will spend most time. This
-          helps estimate likely fridge draw more accurately than city-level assumptions.
-        </p>
+        <p id="mapDialogCopy" class="map-copy">Choose a location to estimate outdoor temperatures for the selected month.</p>
         <div id="precisionMap" class="precision-map"></div>
         <p id="mapSelectionLabel" class="map-selection">No location pinned yet.</p>
       </div>
