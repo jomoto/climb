@@ -34,7 +34,7 @@ iframe {
 }
 
 .home {
-    --nav-hover: #dddddd;
+    --nav-hover: #fff0cf;
     min-height: 100vh;
     min-height: 100svh;
     overflow-x: hidden;
@@ -58,9 +58,10 @@ iframe {
     inset: 0;
     z-index: -1;
     background:
+        linear-gradient(to top, var(--bg) 144px, transparent 256px),
         linear-gradient(rgba(221, 221, 221, 0.045) 1px, transparent 1px),
         linear-gradient(90deg, rgba(221, 221, 221, 0.045) 1px, transparent 1px);
-    background-size: 72px 72px;
+    background-size: 100% 100%, 72px 72px, 72px 72px;
     mask-image: linear-gradient(to right, transparent, black 42%, black 100%);
     pointer-events: none;
 }
@@ -132,10 +133,10 @@ iframe {
 }
 
 .home-nav {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    border-top: 1px solid var(--paper-rule);
-    border-bottom: 1px solid var(--paper-rule);
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    column-gap: clamp(22px, 4vw, 64px);
 }
 
 .nav-item {
@@ -144,17 +145,12 @@ iframe {
     align-items: center;
     justify-content: center;
     gap: 0.4em;
-    padding: 8px clamp(10px, 1.4vw, 20px);
-    border-right: 1px solid var(--paper-rule);
+    padding: 8px 10px;
     font-family: "Franklin Gothic Medium", "Franklin Gothic", "ITC Franklin Gothic", "Arial Narrow", Arial, sans-serif;
     font-size: clamp(1rem, 1.7vw, 1.28rem);
     text-align: center;
     text-wrap: balance;
-    transition: background 200ms ease, color 200ms ease;
-}
-
-.nav-item:last-child {
-    border-right: 0;
+    transition: color 180ms ease;
 }
 
 .external-link-mark {
@@ -164,7 +160,6 @@ iframe {
 
 .nav-item:hover {
     color: var(--nav-hover);
-    background: rgba(221, 221, 221, 0.06);
 }
 
 .home a:focus-visible,
@@ -361,11 +356,12 @@ iframe {
 /* Shared deep teal and light gray palette. */
 .home,
 .climbing {
+    --bg: #02242e;
     --ink: #dddddd;
     --ink-muted: #afbec2;
     --accent-strong: #dddddd;
     --paper-rule: rgba(221, 221, 221, 0.25);
-    background: #02242e;
+    background: var(--bg);
 }
 
 .climbing .climbing-map {
@@ -591,15 +587,11 @@ body.about {
 
 @media (max-width: 760px) {
     .home-nav {
+        display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .nav-item:nth-child(even) {
-        border-right: 0;
-    }
-
-    .nav-item:nth-child(-n + 2) {
-        border-bottom: 1px solid var(--paper-rule);
+        column-gap: 0;
+        width: min(100%, 460px);
+        justify-self: center;
     }
 
     .climbing .site-header {
