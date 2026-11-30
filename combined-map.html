@@ -8,6 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+    <link rel="stylesheet" href="assets/photo-viewer.css">
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <title>Climbing photo map</title>
@@ -117,6 +118,20 @@
             color: var(--ink);
         }
 
+        .photo-open {
+            display: block;
+            width: 100%;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            cursor: zoom-in;
+        }
+
+        .photo-open:focus-visible {
+            outline: 3px solid #3b6798;
+            outline-offset: -3px;
+        }
+
         .photo-popup img {
             display: block;
             width: 100%;
@@ -201,7 +216,9 @@
 </head>
 <body>
     <div id="combined-map" aria-label="Interactive map of climbing photographs"></div>
-    <script>
+    <script type="module">
+    import { showPhotoViewer } from './assets/photo-viewer.js';
+
     (function () {
         'use strict';
 
@@ -372,9 +389,16 @@
             openPhotoEntry(photoTour[photoTourIndex]);
         }
 
-        function connectPhotoNavigation(marker) {
-            var popupElement = marker.getPopup().getElement();
+        function connectPhotoPopup(entry) {
+            var popupElement = entry.marker.getPopup().getElement();
             if (!popupElement) return;
+
+            var photoButton = popupElement.querySelector('.photo-open');
+            photoButton.setAttribute('aria-label', 'Enlarge photograph: ' + entry.title);
+            photoButton.onclick = function (event) {
+                event.stopPropagation();
+                showPhotoViewer(entry, photoButton);
+            };
 
             var previousButton = popupElement.querySelector('.photo-prev');
             var nextButton = popupElement.querySelector('.photo-next');
@@ -401,15 +425,15 @@
 
             var filename = String(row.photo_filename || '');
             var thumbnail = filename.replace(/(\.\w+)$/, '-thumb$1');
-            var title = escapeHtml(row.title || 'Untitled photograph');
-            var imageUrl = PHOTO_BASE_URL + '/' + encodePath(thumbnail);
+            var title = row.title || 'Untitled photograph';
+            var thumbnailUrl = PHOTO_BASE_URL + '/' + encodePath(thumbnail);
             var fullUrl = PHOTO_BASE_URL + '/' + encodePath(filename);
             var popup = '<article class="map-popup photo-popup">' +
-                '<a href="' + fullUrl + '" target="_blank" rel="noreferrer">' +
-                '<img src="' + imageUrl + '" alt="' + title + '">' +
-                '</a>' +
+                '<button class="photo-open" type="button" aria-haspopup="dialog">' +
+                '<img src="' + thumbnailUrl + '" alt="">' +
+                '</button>' +
                 '<div class="popup-body">' +
-                '<h3 class="popup-title">' + title + '</h3>' +
+                '<h3 class="popup-title">' + escapeHtml(title) + '</h3>' +
                 '</div>' +
                 '<div class="photo-nav" role="group" aria-label="Nearby photographs">' +
                 '<button class="photo-prev" type="button" aria-label="Show previous photograph">← Previous</button>' +
@@ -420,6 +444,9 @@
             var entry = {
                 id: photoEntries.length,
                 filename: filename,
+                title: title,
+                fullUrl: fullUrl,
+                thumbnailUrl: thumbnailUrl,
                 marker: marker,
                 latitude: latitude,
                 longitude: longitude
@@ -433,7 +460,7 @@
                     photoTour = [entry];
                     photoTourIndex = 0;
                 }
-                connectPhotoNavigation(marker);
+                connectPhotoPopup(entry);
             });
             photoEntries.push(entry);
             photoLayer.addLayer(marker);
