@@ -44,7 +44,9 @@ figcaption{display:flex;justify-content:flex-end;padding-top:clamp(7px,1vw,14px)
 dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #819389;color:var(--ink);background:var(--paper);padding:26px;box-shadow:8px 10px 0 #173d3f3d}dialog::backdrop{background:#183d40a3}
 .dialogtop{display:flex;justify-content:space-between;align-items:center;gap:12px}.close{border:1px solid #879b8c;border-radius:50%;background:transparent;height:36px;width:36px;font:1.25rem/1 var(--mono)}#cardDialog{background:repeating-linear-gradient(130deg,#a7523e 0 10px,#f4ead1 10px 20px,#355f61 20px 30px,#f4ead1 30px 42px);padding:7px;width:min(92vw,540px)}.cardpaper{background:#faf1d9;padding:clamp(18px,4vw,36px);min-height:255px}.postmark{font:.75rem var(--mono);letter-spacing:.12em;text-transform:uppercase}.hand{white-space:pre-wrap;overflow-wrap:anywhere;font:400 clamp(1.125rem,2.4vw,1.375rem)/1.5 system-ui,sans-serif;margin:28px 0 19px}.signature{margin:0 0 16px;font:italic 1.4rem var(--serif)}.reply{font:.92rem var(--mono);color:var(--accent)}
 @media(max-width:800px){header{height:64px}.spread{grid-template-columns:1fr;gap:24px}main{padding-top:25px}h1{font-size:clamp(2rem,5.8vw,3rem)}h1 br{display:none}.place{margin-bottom:7px}.greeting{margin:8px 0 0}#status{min-height:0;margin-top:8px;max-width:none}.intro .action{margin-top:14px}.print{max-width:640px;margin:auto}}
-@media(max-width:480px){header{height:auto;flex-wrap:wrap;padding-block:12px}nav{font-size:.78rem}main{padding-top:20px}.place{font-size:.72rem}.spread{gap:16px}.print{padding:7px}.art{min-height:0}}
+@media(max-width:800px){header{height:auto;flex-direction:column;align-items:flex-start;gap:12px;padding-block:14px}nav{width:100%;justify-content:space-between;gap:12px;font-size:.78rem}}
+@media(max-width:560px){nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}nav a{justify-self:start;padding:6px 0;text-wrap:balance}}
+@media(max-width:480px){main{padding-top:20px}.place{font-size:.72rem}.spread{gap:16px}.print{padding:7px}.art{min-height:0}}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:lift .18s ease-out}@keyframes lift{from{transform:translateY(8px);opacity:.7}}}
 
 .noscript{color:var(--dim)}
@@ -70,7 +72,8 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
     <nav aria-label="Primary">
         <a aria-current="page" href="ltpo.html">Low Tide Post Office</a>
         <a href="climbing.html">Climbing</a>
-        <a href="projects.html">Projects</a>
+        <a href="https://cragmaps.com/">CragMaps <span aria-hidden="true">↗</span></a>
+        <a href="vanlife-power-planner/">Van Build Power Planner</a>
     </nav>
 </header>
 <div class="page">

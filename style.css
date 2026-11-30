@@ -133,7 +133,7 @@ iframe {
 
 .home-nav {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     border-top: 1px solid var(--paper-rule);
     border-bottom: 1px solid var(--paper-rule);
 }
@@ -143,12 +143,13 @@ iframe {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 14px;
-    padding: 0 20px;
-    position: relative;
+    gap: 0.4em;
+    padding: 8px clamp(10px, 1.4vw, 20px);
     border-right: 1px solid var(--paper-rule);
     font-family: "Franklin Gothic Medium", "Franklin Gothic", "ITC Franklin Gothic", "Arial Narrow", Arial, sans-serif;
     font-size: clamp(1rem, 1.7vw, 1.28rem);
+    text-align: center;
+    text-wrap: balance;
     transition: background 200ms ease, color 200ms ease;
 }
 
@@ -156,11 +157,9 @@ iframe {
     border-right: 0;
 }
 
-.nav-item span {
+.external-link-mark {
     color: var(--ink-muted);
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 0.58rem;
-    letter-spacing: 0.12em;
+    font-size: 0.8em;
 }
 
 .nav-item:hover {
@@ -173,6 +172,10 @@ iframe {
 .scrubber-handle:focus-visible {
     outline: 2px solid var(--accent-strong);
     outline-offset: 5px;
+}
+
+.home .nav-item:focus-visible {
+    outline-offset: -4px;
 }
 
 /* ── Shared site navigation ── */
@@ -350,35 +353,13 @@ iframe {
     text-underline-offset: 4px;
 }
 
-/* ── Projects ── */
-
-.projects,
 .climbing {
-    --ink: #191a17;
-    --ink-muted: #50514b;
-    --accent-strong: #536e73;
-    --paper-rule: rgba(25, 26, 23, 0.25);
-    min-height: 100vh;
-    background: #d5d2cb;
-    color: var(--ink);
     font-family: "IBM Plex Mono", monospace;
     isolation: isolate;
 }
 
-.projects::before,
-.climbing::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0.16;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)'/%3E%3C/svg%3E");
-}
-
 /* Shared deep teal and light gray palette. */
 .home,
-.projects,
 .climbing {
     --ink: #dddddd;
     --ink-muted: #afbec2;
@@ -387,18 +368,13 @@ iframe {
     background: #02242e;
 }
 
-.projects::before,
-.climbing::before {
-    content: none;
-}
-
 .climbing .climbing-map {
     background: #02242e;
     border-color: var(--paper-rule);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 }
 
-:is(.projects, .climbing) .site-header {
+.climbing .site-header {
     min-height: 88px;
     padding: 24px 4vw;
     flex-direction: row;
@@ -409,7 +385,7 @@ iframe {
     -webkit-backdrop-filter: none;
 }
 
-:is(.projects, .climbing) .site-brand {
+.climbing .site-brand {
     font-family: Georgia, "Times New Roman", serif;
     font-size: 1.65rem;
     font-weight: 700;
@@ -417,146 +393,29 @@ iframe {
     text-transform: none;
 }
 
-:is(.projects, .climbing) .site-nav {
+.climbing .site-nav {
     width: auto;
-    gap: 32px;
+    gap: clamp(12px, 3vw, 32px);
     font-size: 0.8rem;
     letter-spacing: -0.015em;
     text-transform: none;
     color: var(--ink);
 }
 
-:is(.projects, .climbing) .site-nav a {
+.climbing .site-nav a {
     min-height: 36px;
     padding: 8px 0;
 }
 
-:is(.projects, .climbing) .site-nav a:hover,
-:is(.projects, .climbing) .site-nav a[aria-current="page"] {
+.climbing .site-nav a:hover,
+.climbing .site-nav a[aria-current="page"] {
     border-bottom-color: var(--ink);
 }
 
-.projects-shell {
-    width: min(100%, 1160px);
-    margin: 0 auto;
-    padding: 34px 46px 24px;
-}
-
-.projects-header {
-    margin-bottom: 40px;
-}
-
-.projects-header h1 {
-    margin: 0;
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 2rem;
-    font-weight: 400;
-    letter-spacing: -0.04em;
-    line-height: 1.2;
-}
-
-.projects-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 66px;
-}
-
-.project {
-    min-width: 0;
-}
-
-.project--cragmaps {
-    --print-angle: -2deg;
-}
-
-.project--vanlife {
-    --print-angle: 1.5deg;
-    padding-top: 38px;
-}
-
-.project-print {
-    display: block;
-    padding: 13px 13px 0;
-    position: relative;
-    border: 1px solid var(--paper-rule);
-    background: #02242e;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-    transform: rotate(var(--print-angle));
-    transition: transform 200ms ease, box-shadow 200ms ease;
-}
-
-.project-print img {
-    display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 16 / 9;
-    object-fit: cover;
-    border: 1px solid var(--paper-rule);
-}
-
-.project-print-caption {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 15px 2px;
-    font-size: 0.65rem;
-    color: var(--ink-muted);
-}
-
-.project-print-caption > span {
-    font-size: 1rem;
-    line-height: 1;
-    color: var(--ink);
-}
-
-.project-print:hover {
-    transform: translateY(-4px) rotate(0deg);
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
-}
-
-.project-copy {
-    padding: 34px 4px 0;
-}
-
-.project h2 {
-    margin: 0 0 14px;
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 1.5rem;
-    font-weight: 400;
-    letter-spacing: -0.04em;
-    line-height: 1.15;
-}
-
-.project h2 a {
-    text-decoration-thickness: 1px;
-    text-underline-offset: 5px;
-}
-
-.project h2 a:hover {
-    text-decoration-line: underline;
-}
-
-.project-description {
-    max-width: 440px;
-    margin: 0;
-    font-size: 0.82rem;
-    line-height: 1.8;
-    letter-spacing: -0.025em;
-    color: var(--ink-muted);
-}
-
-.projects-shell a:focus-visible,
 .climbing-shell a:focus-visible,
-:is(.projects, .climbing) .site-header a:focus-visible {
-    outline: 2px solid #536e73;
+.climbing .site-header a:focus-visible {
+    outline: 2px solid var(--accent-strong);
     outline-offset: 6px;
-}
-
-:is(.projects, .climbing) main a:focus-visible,
-:is(.projects, .climbing) .site-header a:focus-visible {
-    outline-color: var(--accent-strong);
 }
 
 /* ── About ── */
@@ -670,7 +529,6 @@ body.about {
 
     .nav-item {
         min-height: 56px;
-        padding: 0 14px;
         font-size: 1rem;
     }
 
@@ -707,14 +565,6 @@ body.about {
         padding-top: 30px;
     }
 
-    .projects-shell {
-        padding: 30px 30px 24px;
-    }
-
-    .projects-list {
-        gap: 40px;
-    }
-
     .about-text {
         padding: 0 10vw;
         min-height: 0;
@@ -739,6 +589,37 @@ body.about {
     }
 }
 
+@media (max-width: 760px) {
+    .home-nav {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .nav-item:nth-child(even) {
+        border-right: 0;
+    }
+
+    .nav-item:nth-child(-n + 2) {
+        border-bottom: 1px solid var(--paper-rule);
+    }
+
+    .climbing .site-header {
+        padding: 22px 24px 14px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 14px;
+    }
+
+    .climbing .site-brand {
+        font-size: 1.5rem;
+    }
+
+    .climbing .site-nav {
+        width: 100%;
+        gap: 12px;
+        font-size: 0.75rem;
+    }
+}
+
 @media (max-width: 640px) {
     .climbing-shell {
         padding: 24px 24px 32px;
@@ -752,79 +633,26 @@ body.about {
     .climbing-map {
         padding: 6px;
     }
+}
 
-    :is(.projects, .climbing) .site-header {
-        padding: 22px 24px 14px;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 14px;
+@media (max-width: 540px) {
+    .climbing .site-nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px 12px;
     }
 
-    :is(.projects, .climbing) .site-brand {
-        font-size: 1.5rem;
+    .climbing .site-nav a {
+        justify-self: start;
+        text-wrap: balance;
     }
-
-    :is(.projects, .climbing) .site-nav {
-        width: 100%;
-        gap: 12px;
-        font-size: 0.75rem;
-    }
-
-    .projects-shell {
-        padding: 24px 28px;
-    }
-
-    .projects-header {
-        margin-bottom: 32px;
-    }
-
-    .projects-header h1 {
-        font-size: 1.65rem;
-    }
-
-    .projects-list {
-        grid-template-columns: 1fr;
-        gap: 48px;
-    }
-
-    .project--vanlife {
-        padding-top: 0;
-    }
-
-    .project-print {
-        padding: 9px 9px 0;
-    }
-
-    .project-print-caption {
-        padding: 12px 2px;
-        font-size: 0.6rem;
-    }
-
-    .project-copy {
-        padding-top: 26px;
-    }
-
-    .project h2 {
-        font-size: 1.4rem;
-        margin-bottom: 12px;
-    }
-
-    .project-description {
-        font-size: 0.78rem;
-    }
-
 }
 
 @media (prefers-reduced-motion: reduce) {
     .nav-item,
     .site-nav a,
     .about-text,
-    .scrubber-handle,
-    .project-print {
+    .scrubber-handle {
         transition: none;
-    }
-
-    .project-print:hover {
-        transform: rotate(var(--print-angle));
     }
 }
