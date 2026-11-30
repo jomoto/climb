@@ -94,7 +94,7 @@ dialog{max-height:88svh;overflow:auto;width:min(92vw,480px);border:1px solid #81
                     </div>
                     <figcaption>
                         <span id="guestCount" hidden></span>
-                        <a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9414290" id="reading">NOAA · Torpedo Wharf</a>
+                        <span id="reading"><a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9414290" title="NOAA station 9414290">NOAA · Torpedo Wharf</a><span id="readingLevel" hidden></span></span>
                     </figcaption>
                 </div>
                 <div id="moreCards" role="group" aria-label="Stranger postcards" hidden>
@@ -446,8 +446,10 @@ function update() {
     $('status').textContent = note;
     const known = hasReading();
     $('reading').hidden = manual;
-    $('reading').textContent = known ? 'Torpedo Wharf · ' + observed.height + ' ft' : 'NOAA · Torpedo Wharf';
-    $('reading').title = known ? 'NOAA station 9414290 · Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : 'NOAA station 9414290';
+    const level = $('readingLevel');
+    level.hidden = !known;
+    level.textContent = known ? ' · ' + observed.height + ' ft' : '';
+    level.title = known ? 'Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : '';
     const sceneDescription = envelopeAvailable
         ? 'A cream envelope rests beneath a wooden step leading into the Bay.'
         : 'A red envelope corner peeks out beneath a wooden step leading into the Bay.';
