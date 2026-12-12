@@ -56,10 +56,10 @@ h1{font:500 clamp(52px,5.15vw,79px)/.92 var(--book);letter-spacing:-.065em}
 #source:before{content:"";height:7px;width:7px;background:#487b75;border-radius:50%}
 #address{font-style:italic;font-family:var(--book);font-size:17px;letter-spacing:-.01em}
 .actions{grid-column:1;margin-top:21px;min-height:159px}
-#note{color:var(--dim);font:18px/1.35 var(--book);max-width:34ch;text-wrap:pretty}
+#note{color:var(--dim);font:18px/1.35 var(--book);max-width:38ch;text-wrap:pretty;white-space:pre-line}
 .cta{margin-top:19px;padding:13px 19px;min-height:46px;gap:12px;background:var(--ink);color:var(--paper);justify-content:center;border-radius:3px;font:14px var(--mono)}
 .cta:hover{background:#265758}
-.tools{margin-top:13px;gap:6px;display:block}
+.tools{margin-top:18px;gap:6px;display:block}
 .tools label{justify-content:space-between;gap:12px;flex:1}
 #tide{width:100%;flex:1;min-width:0;height:38px;cursor:grab;accent-color:var(--ink);margin:0}
 #tide:active{cursor:grabbing}
@@ -67,7 +67,7 @@ h1{font:500 clamp(52px,5.15vw,79px)/.92 var(--book);letter-spacing:-.065em}
 .choices{gap:10px 17px;flex-wrap:wrap;margin-top:12px}
 .choices .cta{margin-top:0}
 #manualAction{min-width:182px}#tease{font:italic 21px/1.2 var(--book);margin-bottom:4px}
-#status{color:var(--dim);font:12px/1.5 var(--mono);margin:13px 0 0;max-width:38ch}
+#status{font:13px/1.5 var(--mono);margin-top:7px;text-wrap:balance}
 .mail{margin-top:clamp(42px,8vh,110px);border-block:1px solid var(--line);padding-block:24px;justify-content:space-between;flex-wrap:wrap;gap:18px 40px}
 .envelopeRow{gap:18px}.mailIcon{width:66px;height:53px;flex:none}
 #write{display:block;font:500 25px/1.2 var(--book);letter-spacing:-.025em;text-align:left}
@@ -111,14 +111,14 @@ h1{font-size:clamp(31px,9.4vw,55px);line-height:1.02}h1 br{display:none}
 .mail{margin-top:24px;gap:16px;padding-block:19px}
 .envelopeRow{gap:12px}.mailIcon{width:52px;height:44px}
 #write{font-size:22px}.small{font-size:12px}.foot{margin-left:64px}
-.tools{margin-top:10px}.choices{margin-top:8px}
-#status{margin-top:12px}.link{min-height:39px}
+.choices{margin-top:8px}
+.link{min-height:39px}
 }
 @media(max-width:430px){body>header,main{width:90vw}
 #address{font:11px var(--mono)}.meta{font-size:11px}.actions>.cta{width:100%}#other{margin-top:7px}#message{font-size:24px}
 .signoff svg{width:91px}.mail{align-items:start}#write{font-size:21px}.foot{font-size:12px}
 }
-@media(max-width:360px){.meta{padding:7px 0 0}.mailIcon{width:41px}.foot{margin-left:53px}#write{font-size:20px}.small{font-size:11px}}
+@media(max-width:360px){.meta{padding:7px 0 0}.mailIcon{width:41px}.foot{margin-left:53px}#write{font-size:20px}.small{font-size:11px}#note{font-size:17px}#status{font-size:12px}}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:open .18s ease-out}@keyframes open{from{opacity:.2;transform:translateY(5px)}}}
 button:disabled{cursor:wait;opacity:.65}
 #reach::before{content:"";height:20px;width:22px;background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23f5efe1' stroke-width='1.45'%3E%3Crect x='1.5' y='2.5' width='21' height='15' rx='1'/%3E%3Cpath d='m2 3 10 8L22 3M2 17l7-8m13 8-7-8'/%3E%3C/svg%3E")}
@@ -170,18 +170,18 @@ button:disabled{cursor:wait;opacity:.65}
  </figure>
  <section class="actions" aria-label="Find a postcard">
   <p id="note" role="status"></p>
+  <p id="status" hidden></p>
   <noscript>Turn on JavaScript to check the tide and open the postcards.</noscript>
   <button id="reach" class="cta" disabled>Checking the bay…</button>
   <button class="link" id="manualMode" hidden>Change the tide yourself</button>
   <div id="tools" class="tools" hidden>
    <p id="tease">Fine. Change the tide yourself.</p>
-   <label><span>High</span><input id="tide" type="range" min="0" max="100" value="0" aria-label="Move the tide from high to low"><span>Low</span></label>
+   <label><span>High</span><input id="tide" type="range" min="0" max="100" value="0" aria-label="Move the tide from high to low" aria-describedby="note status"><span>Low</span></label>
    <div class="choices">
     <button class="cta" id="manualAction" hidden>Open the postcard</button>
     <button id="liveMode" class="link">Back to the bay</button>
    </div>
   </div>
-  <p id="status" hidden></p>
   <button class="link" id="retryTide" hidden>Retry the tide reading</button>
   <button class="link" id="other" hidden></button>
  </section>
@@ -592,13 +592,15 @@ function update() {
     $('source').title = !manual && measured ? 'Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : '';
     let hint = '';
     if (manual) {
-        note = ready ? (selected === shino ? 'You can reach my postcard now.' : 'You can reach the postcard now.')
-            : 'The ' + step + ' step is underwater.';
+        note = 'The ' + step + (ready
+            ? ' step is above water.\nYou can read the postcard now.'
+            : ' step is underwater.\nThe tide is too high to read the postcard.');
         $('tease').textContent = ready ? 'There it is.' : 'Fine. Change the tide yourself.';
         $('manualAction').hidden = !ready;
         $('tide').setAttribute('aria-valuetext', $('tide').value + '% toward low tide, ' +
             (ready ? 'postcard in reach' : 'postcard underwater'));
         if (next) hint = 'Next predicted low · ' + pacific.format(next.time);
+        else if (!ready) hint = checkingForecast ? 'Checking the next low tide…' : 'Next low tide unavailable';
     } else if (ready) {
         reach.textContent = 'Open the postcard';
         note = 'The water’s low. Look under the ' + step + ' step.';
@@ -614,7 +616,7 @@ function update() {
     // Announce a change in reachability only once while dragging the slider.
     if ($('note').textContent !== note) $('note').textContent = note;
     $('status').hidden = !hint;
-    $('status').textContent = hint;
+    if ($('status').textContent !== hint) $('status').textContent = hint;
     const description = shino.available ? 'A cream envelope rests beneath the fourth step.'
         : 'A red envelope corner peeks out beneath the fourth step.';
     canvas.setAttribute('aria-label', 'Five wooden steps lead into the bay. ' + description +

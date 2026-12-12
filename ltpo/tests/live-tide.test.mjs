@@ -184,12 +184,23 @@ test('a submerged visitor card stays selected and entering manual mode preserves
   assert.match(get('guestTargets').children[0]['aria-label'], /Check/);
 });
 
+test('the underwater explanation and next low precede the invitation to move the tide', async () => {
+  const { get } = await visit({ height: 5 });
+  get('reach').click();
+  assert.match(get('note').textContent, /fourth step is underwater\.\s+The tide is too high to read the postcard/);
+  assert.equal(get('status').hidden, false);
+  assert.match(get('status').textContent, /Next predicted low · Sun, 8:49 AM PST/);
+  assert.equal(get('tease').textContent, 'Fine. Change the tide yourself.');
+  assert.match(html, /id="note"[^>]*><\/p>\s*<p id="status"[^>]*>[\s\S]*?id="tease"[\s\S]*?id="tide"/);
+});
+
 test('the open button follows the slider as the postcard emerges and submerges again', async () => {
   const { get } = await visit({ height: 5 });
   get('reach').click();
   assert.equal(get('manualAction').hidden, true);
   get('tide').value = '90';
   get('tide').input();
+  assert.match(get('note').textContent, /You can read the postcard now/);
   assert.equal(get('manualAction').hidden, false);
   get('tide').value = '10';
   get('tide').input();
@@ -201,6 +212,7 @@ test('manual tide works when both NOAA requests are unavailable', async () => {
   const { get } = await visit({ table: [] });
   assert.equal(get('reach').textContent, 'Change the tide');
   get('reach').click();
+  assert.equal(get('status').textContent, 'Next low tide unavailable');
   get('tide').value = '100';
   get('tide').input();
   get('manualAction').click();
