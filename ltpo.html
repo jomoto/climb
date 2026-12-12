@@ -177,7 +177,7 @@ button:disabled{cursor:wait;opacity:.65}
    <p id="tease">Fine. Change the tide yourself.</p>
    <label><span>High</span><input id="tide" type="range" min="0" max="100" value="0" aria-label="Move the tide from high to low"><span>Low</span></label>
    <div class="choices">
-    <button class="cta" id="manualAction">Lower it for me</button>
+    <button class="cta" id="manualAction" hidden>Open the postcard</button>
     <button id="liveMode" class="link">Back to the bay</button>
    </div>
   </div>
@@ -595,7 +595,7 @@ function update() {
         note = ready ? (selected === shino ? 'You can reach my postcard now.' : 'You can reach the postcard now.')
             : 'The ' + step + ' step is underwater.';
         $('tease').textContent = ready ? 'There it is.' : 'Fine. Change the tide yourself.';
-        $('manualAction').textContent = ready ? 'Open the postcard' : 'Lower it for me';
+        $('manualAction').hidden = !ready;
         $('tide').setAttribute('aria-valuetext', $('tide').value + '% toward low tide, ' +
             (ready ? 'postcard in reach' : 'postcard underwater'));
         if (next) hint = 'Next predicted low · ' + pacific.format(next.time);
@@ -736,13 +736,7 @@ function moveTide() {
 
 $('manualMode').addEventListener('click', enterManual);
 $('tide').addEventListener('input', moveTide);
-$('manualAction').addEventListener('click', () => {
-    if (selected.available) reachForCard(selected);
-    else {
-        $('tide').value = '100';
-        moveTide();
-    }
-});
+$('manualAction').addEventListener('click', () => reachForCard(selected));
 $('liveMode').addEventListener('click', () => {
     manual = false;
     selected = shino;

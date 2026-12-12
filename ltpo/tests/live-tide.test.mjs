@@ -171,9 +171,10 @@ test('a submerged visitor card stays selected and entering manual mode preserves
   assert.equal(get('visitors').open, false);
   assert.match(get('note').textContent, /fifth step/);
   assert.match(get('letterTarget')['aria-label'], /Open/);
-  assert.equal(get('manualAction').textContent, 'Lower it for me');
-  get('manualAction').click();
-  assert.equal(get('manualAction').textContent, 'Open the postcard');
+  assert.equal(get('manualAction').hidden, true);
+  get('tide').value = '100';
+  get('tide').input();
+  assert.equal(get('manualAction').hidden, false);
   get('manualAction').click();
   assert.equal(get('message').textContent, 'hello');
   get('closeCard').click();
@@ -181,6 +182,19 @@ test('a submerged visitor card stays selected and entering manual mode preserves
   assert.equal(get('tools').hidden, true);
   assert.equal(get('reach').textContent, 'Open the postcard');
   assert.match(get('guestTargets').children[0]['aria-label'], /Check/);
+});
+
+test('the open button follows the slider as the postcard emerges and submerges again', async () => {
+  const { get } = await visit({ height: 5 });
+  get('reach').click();
+  assert.equal(get('manualAction').hidden, true);
+  get('tide').value = '90';
+  get('tide').input();
+  assert.equal(get('manualAction').hidden, false);
+  get('tide').value = '10';
+  get('tide').input();
+  assert.equal(get('manualAction').hidden, true);
+  assert.equal(get('cardDialog').open, false);
 });
 
 test('manual tide works when both NOAA requests are unavailable', async () => {
