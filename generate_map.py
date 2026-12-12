@@ -2,6 +2,7 @@ import csv
 import re
 
 import folium
+from branca.element import Element
 from folium.plugins import MarkerCluster
 
 
@@ -204,6 +205,10 @@ with open(CSV_FILE_PATH, newline="", encoding="utf-8") as csv_file:
 
 center_location = [37.5, -119.5]
 mymap = folium.Map(location=center_location, zoom_start=6)
+mymap.get_root().header.add_child(Element(
+    '<link rel="canonical" href="https://shinojomoto.com/map">\n'
+    '<script defer src="/assets/clean-url.js"></script>'
+))
 print("Map initialized.")
 
 for location, markers in location_dict.items():

@@ -8,10 +8,14 @@ Run the JavaScript syntax checks and destination-data regression tests with:
 npm run validate
 ```
 
-## Preview the climbing map
+## Preview the site
 
-Run `python3 -m http.server 8000 --bind 127.0.0.1` in this directory and open
-[the climbing page](http://127.0.0.1:8000/climbing.html). No build step is needed.
+Run `python3 scripts/preview.py` in this directory and open
+[the homepage](http://127.0.0.1:8000/) or [the climbing page](http://127.0.0.1:8000/climbing).
+The preview serves the same clean URLs as GitHub Pages. Link to `/climbing` and
+`/ltpo` without a trailing slash and to directory pages such as `/where2climb/`
+with one. Keep the underlying HTML filenames for existing bookmarks.
+
 The map uses MapLibre GL JS, OpenFreeMap tiles and Mapzen elevation data. Search
 and the photo list also work without WebGL. The selected photo is stored in
 `?photo=` using the original filename. Existing links to `combined-map.html`

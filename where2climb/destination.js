@@ -100,7 +100,7 @@ if (!destination) {
     <section class="detail-hero">
       <h1>Destination not found</h1>
       <p>This guide entry could not be loaded.</p>
-      <a class="back-link" href="./index.html">Return to map</a>
+      <a class="back-link" href="./">Return to map</a>
     </section>
   `;
 } else {
@@ -282,7 +282,7 @@ if (!destination) {
       backParams.set("zoom", backZoom);
     }
 
-    backToMap.href = `./index.html?${backParams.toString()}`;
+    backToMap.href = `./?${backParams.toString()}`;
   }
 
   function updateMetadata() {
@@ -291,7 +291,7 @@ if (!destination) {
     const stylePhrase =
       resolvedStyle === "boulder" ? "bouldering" : `${humanStyle(resolvedStyle).toLowerCase()} climbing`;
     const description = destination.tldr || `Plan a climbing trip to ${destination.name}: best months, ${stylePhrase}, grades, classic routes, and travel logistics.`;
-    const canonicalUrl = `https://shinojomoto.com/where2climb/destination.html?id=${encodeURIComponent(
+    const canonicalUrl = `https://shinojomoto.com/where2climb/destination?id=${encodeURIComponent(
       destination.id
     )}`;
 

@@ -624,13 +624,13 @@ function destinationParams(destination) {
 }
 
 function destinationHref(destination) {
-  return `./destination.html?${destinationParams(destination).toString()}`;
+  return `./destination?${destinationParams(destination).toString()}`;
 }
 
 function navigateToDestination(destination) {
   const nextParams = destinationParams(destination);
   persistBackState(destination.id, nextParams, map.getCenter());
-  window.location.href = `./destination.html?${nextParams.toString()}`;
+  window.location.href = `./destination?${nextParams.toString()}`;
 }
 
 function persistBackState(destinationId, destinationParamsValue, center) {

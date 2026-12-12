@@ -3,7 +3,7 @@
 > Personal website of Shino Jomoto — climber, adventurer, burrito enthusiast.
 
 ## Low Tide Post Office
-- [Low Tide Post Office](https://shinojomoto.com/ltpo.html) lets visitors open a postcard around low tide in San Francisco Bay.
+- [Low Tide Post Office](https://shinojomoto.com/ltpo) lets visitors open a postcard around low tide in San Francisco Bay.
 
 ## Climbing
-- [Climbing](https://shinojomoto.com/climbing.html): Interactive maps and photo map of climbing adventures around the world — Yosemite, Patagonia, Japan, Croatia, Switzerland, Jordan, Oman, Thailand, and many more locations. Includes trip reports for routes like The Nose, The Salathe, and Astroman on El Capitan.
+- [Climbing](https://shinojomoto.com/climbing): Interactive maps and photo map of climbing adventures around the world — Yosemite, Patagonia, Japan, Croatia, Switzerland, Jordan, Oman, Thailand, and many more locations. Includes trip reports for routes like The Nose, The Salathe, and Astroman on El Capitan.
