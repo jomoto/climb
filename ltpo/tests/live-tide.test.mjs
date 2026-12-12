@@ -96,6 +96,20 @@ test('a visitor can delete an earlier postcard without discarding their newer pr
   assert.equal(get('writeResult').textContent, 'Your postcard was removed.');
 });
 
+test('the only email link is inside Shino’s postcard and never appears on visitor cards', async () => {
+  const dialog = html.match(/<dialog id="cardDialog"[\s\S]*?<\/dialog>/)[0];
+  assert.match(dialog, /id="reply" href="mailto:/);
+  assert.doesNotMatch(html.replace(dialog, ''), /mailto:/);
+  const { get } = await visit({ height: -1 });
+  get('letterTarget').click();
+  assert.equal(get('cardDialog').open, true);
+  assert.equal(get('reply').hidden, false);
+  get('closeCard').click();
+  get('guestTargets').children[0].click();
+  assert.equal(get('cardDialog').open, true);
+  assert.equal(get('reply').hidden, true);
+});
+
 test('a new visitor can open the exposed fourth step after the predicted window ends', async () => {
   const { get } = await visit({ height: 0.641 });
   assert.equal(get('reach').textContent, 'Open the postcard');

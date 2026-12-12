@@ -34,7 +34,7 @@ a{color:inherit;text-underline-offset:4px}a:hover,.link:hover{color:var(--red)}
 button:focus-visible,a:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #a8442e;outline-offset:4px}
 h1,h2,p,figure{margin:0}
 body>header,main{width:min(1270px,89vw);margin:auto}
-body>header,nav,.tools,.mail,.meta,.envelopeRow,.cta,.tools label,.choices{display:flex;align-items:center;gap:16px}
+body>header,nav,.tools,.meta,.envelopeRow,.cta,.tools label,.choices{display:flex;align-items:center;gap:16px}
 body>header{min-height:80px;justify-content:space-between;border-bottom:1px solid var(--line);position:relative;z-index:2}
 body>header a{text-decoration:none}.brand{font:600 26px/1 var(--book);letter-spacing:-.045em}
 nav{gap:clamp(16px,2.5vw,42px);font:13px var(--nav)}nav [aria-current],nav a:hover{text-decoration:underline;text-underline-offset:6px}
@@ -42,7 +42,7 @@ nav{gap:clamp(16px,2.5vw,42px);font:13px var(--nav)}nav [aria-current],nav a:hov
 main{padding-top:clamp(42px,8vh,108px);padding-bottom:32px}
 .spread{display:grid;grid-template-columns:minmax(330px,.88fr) minmax(0,1.75fr);grid-template-rows:auto auto;column-gap:clamp(30px,5vw,80px);align-items:start}
 .headline{align-self:end}
-.place,.meta,.small,.tools,.stamp,.link,.foot{font:13px/1.5 var(--mono)}
+.place,.meta,.small,.tools,.stamp,.link,#reply{font:13px/1.5 var(--mono)}
 .place{display:flex;gap:10px;align-items:center;font-size:12px;text-transform:uppercase;letter-spacing:.11em;color:var(--dim);margin-bottom:19px}
 .place:before{content:"";width:25px;height:2px;background:var(--red)}
 h1{font:500 clamp(52px,5.15vw,79px)/.92 var(--book);letter-spacing:-.065em}
@@ -68,14 +68,14 @@ h1{font:500 clamp(52px,5.15vw,79px)/.92 var(--book);letter-spacing:-.065em}
 .choices .cta{margin-top:0}
 #manualAction{min-width:182px}#tease{font:italic 21px/1.2 var(--book);margin-bottom:4px}
 #status{font:13px/1.5 var(--mono);margin-top:7px;text-wrap:balance}
-.mail{margin-top:clamp(42px,8vh,110px);border-block:1px solid var(--line);padding-block:24px;justify-content:space-between;flex-wrap:wrap;gap:18px 40px}
+.mail{margin-top:clamp(42px,8vh,110px);border-block:1px solid var(--line);padding-block:24px}
 .envelopeRow{gap:18px}.mailIcon{width:66px;height:53px;flex:none}
 #write{display:block;font:500 25px/1.2 var(--book);letter-spacing:-.025em;text-align:left}
 #write:hover{text-decoration:underline;text-underline-offset:5px}
 #write .arrow{color:var(--red);font-size:20px}
 .small{font-size:12px;color:var(--dim);margin-top:5px}
 #other{margin-top:12px;font-size:14px;color:var(--ink)}
-.foot{margin-left:auto;color:var(--red);font-size:13px}
+#reply{color:var(--red)}
 dialog{color:var(--ink);width:min(550px,93vw);max-height:90svh;overflow:auto;border:1px solid #849082;background:repeating-linear-gradient(130deg,#a7523e 0 10px,#f4ead1 10px 20px,#355f61 20px 30px,#f4ead1 30px 42px);padding:7px;box-shadow:4px 12px 38px #041c2145}
 dialog::backdrop{background:#123536a6}
 dialog article,dialog form{padding:clamp(18px,4vw,34px);background:#fff6de}
@@ -108,23 +108,22 @@ h1{font-size:clamp(31px,9.4vw,55px);line-height:1.02}h1 br{display:none}
 .meta{font-size:11px;padding-top:8px}
 #address{font-size:15px}.actions{margin:0;min-height:0;width:100%}
 #note{max-width:100%;font-size:18px}.cta{margin-top:14px}
-.mail{margin-top:24px;gap:16px;padding-block:19px}
+.mail{margin-top:24px;padding-block:19px}
 .envelopeRow{gap:12px}.mailIcon{width:52px;height:44px}
-#write{font-size:22px}.small{font-size:12px}.foot{margin-left:64px}
+#write{font-size:22px}.small{font-size:12px}
 .choices{margin-top:8px}
 .link{min-height:39px}
 }
 @media(max-width:430px){body>header,main{width:90vw}
 #address{font:11px var(--mono)}.meta{font-size:11px}.actions>.cta{width:100%}#other{margin-top:7px}#message{font-size:24px}
-.signoff svg{width:91px}.mail{align-items:start}#write{font-size:21px}.foot{font-size:12px}
+.signoff svg{width:91px}#write{font-size:21px}#reply{font-size:12px}
 }
-@media(max-width:360px){.meta{padding:7px 0 0}.mailIcon{width:41px}.foot{margin-left:53px}#write{font-size:20px}.small{font-size:11px}#note{font-size:17px}#status{font-size:12px}}
+@media(max-width:360px){.meta{padding:7px 0 0}.mailIcon{width:41px}#write{font-size:20px}.small{font-size:11px}#note{font-size:17px}#status{font-size:12px}}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:open .18s ease-out}@keyframes open{from{opacity:.2;transform:translateY(5px)}}}
 button:disabled{cursor:wait;opacity:.65}
 #reach::before{content:"";height:20px;width:22px;background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23f5efe1' stroke-width='1.45'%3E%3Crect x='1.5' y='2.5' width='21' height='15' rx='1'/%3E%3Cpath d='m2 3 10 8L22 3M2 17l7-8m13 8-7-8'/%3E%3C/svg%3E")}
 #address{text-decoration:none}#address:hover{text-decoration:underline}
 #manualMode,#retryTide{display:block}
-#reply{margin:0}
 #byline,#privateByline{max-width:24ch}
 #message.visitor{font:21px/1.45 var(--book)}
 #writeResult,#loadError,#postcardControls,#moreCards{font:13px/1.5 var(--mono);margin-top:18px}
@@ -200,7 +199,6 @@ button:disabled{cursor:wait;opacity:.65}
   </svg>
   <div><button id="write"><span id="writeLabel">Leave a public postcard</span> <span class="arrow" aria-hidden="true">↗</span></button><p class="small">Anyone here can read it.</p></div>
  </div>
- <a class="foot" href="mailto:shino.jomoto@gmail.com?subject=Low%20Tide%20Post%20Office">Email Shino privately ↗</a>
 </section>
 <p id="writeResult" role="status" tabindex="-1" hidden></p>
 <div id="postcardControls" hidden>
@@ -227,7 +225,7 @@ button:disabled{cursor:wait;opacity:.65}
    <text x="82" y="68" text-anchor="middle" fill="currentColor" stroke="none" font-family="monospace" font-size="8">S F</text></g>
   </svg>
   </div>
-  <a class="foot" id="reply" href="mailto:shino.jomoto@gmail.com?subject=Low%20Tide%20Post%20Office">Email Shino privately ↗</a>
+  <a id="reply" href="mailto:shino.jomoto@gmail.com?subject=Low%20Tide%20Post%20Office" hidden>Email Shino privately ↗</a>
  </article>
 </dialog>
 <dialog id="editor" aria-labelledby="editTitle">
@@ -718,6 +716,7 @@ function reachForCard(slot) {
     $('message').textContent = card.message;
     $('message').classList.toggle('visitor', !fromShino);
     $('signature').hidden = !fromShino;
+    $('reply').hidden = !fromShino;
     $('privateByline').hidden = !privateCard;
     $('byline').hidden = fromShino || privateCard;
     if (!fromShino && !privateCard) {
