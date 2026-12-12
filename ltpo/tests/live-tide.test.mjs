@@ -19,7 +19,8 @@ async function visit({ height, now = '2026-11-29T05:53:00Z', table = predictions
   const timers = new Map();
   function element() {
     return {
-      style: {}, open: false, getContext: () => null,
+      style: {}, open: false, value: '', getContext: () => null,
+      classList: { toggle() {} }, append() {}, focus() {}, scrollIntoView() {}, setCustomValidity() {},
       setAttribute(name, value) { this[name] = value; },
       addEventListener(name, fn) { this[name] = fn; },
       replaceChildren(...children) { this.children = children; },
@@ -30,15 +31,16 @@ async function visit({ height, now = '2026-11-29T05:53:00Z', table = predictions
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
   }
-  get('tide').max = '360';
+  get('draft').maxLength = 500;
+  const window = { ...element(), confirm: () => true };
   const observedAt = new Date(clock).toISOString().slice(0, 16).replace('T', ' ');
   const guest = { id: 'public-guest', message: 'hello', createdAt: clock };
   vm.runInNewContext(code, {
     Date: class extends Date { static now() { return clock; } },
-    window: { ...element(), confirm: () => true },
+    window,
     document: { ...element(), getElementById: get, createElement: element },
     localStorage: {
-      length: storage.size,
+      get length() { return storage.size; },
       key: index => [...storage.keys()][index],
       getItem: key => storage.get(key) ?? (collected && key.startsWith('low-tide-post-office:collected:') ? 'yes' : null),
       removeItem: key => storage.delete(key)
@@ -62,7 +64,7 @@ async function visit({ height, now = '2026-11-29T05:53:00Z', table = predictions
     }
   });
   await setImmediate();
-  return { get, advanceTo(iso) {
+  return { get, window, advanceTo(iso) {
     clock = Date.parse(iso);
     for (const [id, { at, fn }] of [...timers]) {
       if (at > clock) continue;
@@ -148,4 +150,78 @@ test('an open postcard closes when its latest reading expires outside the window
   assert.equal(get('cardDialog').open, true);
   advanceTo('2026-11-29T06:08:00Z');
   assert.equal(get('cardDialog').open, false);
+});
+
+test('only a future low is advertised, including across a minimum in manual mode', async () => {
+  const { get, advanceTo } = await visit({ height: 5, now: '2026-11-29T04:29:00Z' });
+  get('reach').click();
+  assert.equal(get('tools').hidden, false);
+  assert.match(get('status').textContent, /Sat, 8:30 PM PST/);
+  advanceTo('2026-11-29T04:30:00Z');
+  assert.match(get('status').textContent, /Sun, 8:49 AM PST/);
+  advanceTo('2026-11-29T04:50:00Z');
+  assert.match(get('status').textContent, /Sun, 8:49 AM PST/);
+});
+
+test('a submerged visitor card stays selected and entering manual mode preserves the waterline', async () => {
+  const { get } = await visit({ height: 0.641 });
+  get('other').click();
+  assert.equal(get('visitors').open, true);
+  get('tray').children[1].click();
+  assert.equal(get('visitors').open, false);
+  assert.match(get('note').textContent, /fifth step/);
+  assert.match(get('letterTarget')['aria-label'], /Open/);
+  assert.equal(get('manualAction').textContent, 'Lower it for me');
+  get('manualAction').click();
+  assert.equal(get('manualAction').textContent, 'Open the postcard');
+  get('manualAction').click();
+  assert.equal(get('message').textContent, 'hello');
+  get('closeCard').click();
+  get('liveMode').click();
+  assert.equal(get('tools').hidden, true);
+  assert.equal(get('reach').textContent, 'Open the postcard');
+  assert.match(get('guestTargets').children[0]['aria-label'], /Check/);
+});
+
+test('manual tide works when both NOAA requests are unavailable', async () => {
+  const { get } = await visit({ table: [] });
+  assert.equal(get('reach').textContent, 'Change the tide');
+  get('reach').click();
+  get('tide').value = '100';
+  get('tide').input();
+  get('manualAction').click();
+  assert.equal(get('cardDialog').open, true);
+  assert.match(get('message').textContent, /when someone repeats a story/);
+});
+
+test('closing and resuming keeps a draft until it is explicitly discarded', async () => {
+  const { get } = await visit({ height: 5 });
+  get('write').click();
+  get('draft').value = 'hello';
+  get('draft').input();
+  get('closeEditor').click();
+  assert.equal(get('writeLabel').textContent, 'Continue your draft');
+  get('write').click();
+  assert.equal(get('draft').value, 'hello');
+  assert.equal(get('count').textContent, '5 / 500');
+  get('discard').click();
+  assert.equal(get('editor').open, false);
+  get('write').click();
+  assert.equal(get('draft').value, '');
+  assert.equal(get('count').textContent, '0 / 500');
+});
+
+test('delete controls follow other tabs without errors on unrelated storage events', async () => {
+  const storage = new Map();
+  const { window, get } = await visit({ height: 1, storage });
+  const id = 'public-00000000-0000-4000-8000-000000000003';
+  const key = 'ltpo:private-delete:' + id;
+  window.storage({ key: 'other-site-setting' });
+  storage.set(key, '#delete=' + id + '.' + 'c'.repeat(64));
+  window.storage({ key });
+  assert.equal(get('postcardControls').hidden, false);
+  assert.equal(get('ownedPostcards').value, id);
+  storage.clear();
+  window.storage({ key: null });
+  assert.equal(get('postcardControls').hidden, true);
 });
