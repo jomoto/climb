@@ -1,4 +1,4 @@
-async function renderPhoto(canvas, url) {
+export async function renderPhoto(canvas, url) {
     const image = canvas.ownerDocument.createElement('img');
     image.referrerPolicy = 'no-referrer';
     image.src = url;

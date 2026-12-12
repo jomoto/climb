@@ -8,6 +8,15 @@ Run the JavaScript syntax checks and destination-data regression tests with:
 npm run validate
 ```
 
+## Preview the climbing map
+
+Run `python3 -m http.server 8000 --bind 127.0.0.1` in this directory and open
+[the climbing page](http://127.0.0.1:8000/climbing.html). No build step is needed.
+The map uses MapLibre GL JS, OpenFreeMap tiles and Mapzen elevation data. Search
+and the photo list also work without WebGL. The selected photo is stored in
+`?photo=` using the original filename. Existing links to `combined-map.html`
+redirect to the climbing page.
+
 ## Add photos to the climbing map
 
 For a new trip, place the original photos in one folder and run:
@@ -32,7 +41,10 @@ scripts/add-photos --input-dir "/path/to/new-trip" --publish
 
 The script creates a compressed `name.jpg`, a `name-thumb.jpg` for the map card,
 uploads both without overwriting existing files, and appends the matching pin to
-`photos.csv`. After that, publish the website so the new pins appear online.
+`photos.csv`. To include a place and country in search and the country filter,
+add the filename without `.jpg` to its group in `assets/photo-places.js`.
+That step is optional. Photos without labels still appear automatically.
+Run `npm run validate` and publish the website so the new pins appear online.
 
 The public files do not include the date or GPS metadata from the original
 photos. GPS is retained separately in `photos.csv` for the map pins. To audit

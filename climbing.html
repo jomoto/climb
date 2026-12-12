@@ -3,11 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="assets/climbing-icon.svg" type="image/svg+xml">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261130">
+    <link rel="stylesheet" href="style.css?v=20261212">
     <link rel="stylesheet" href="assets/photo-viewer.css?v=20261130canvas">
+    <link rel="preconnect" href="https://tiles.openfreemap.org">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
+    <link rel="stylesheet" href="assets/climbing-map.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
+    <script type="module" src="assets/climbing.js"></script>
     <title>Climbing — Shino Jomoto</title>
     <meta name="description" content="Shino Jomoto's climbing adventures around the world — maps, trip reports, and photos from Yosemite, Patagonia, Japan, and beyond.">
     <meta name="author" content="Shino Jomoto">
@@ -22,29 +28,89 @@
         <a class="site-brand" href="index.html">Shino Jomoto</a>
         <nav class="site-nav" aria-label="Primary">
             <a href="ltpo.html">Low Tide Post Office</a>
-            <a href="climbing.html?v=20261130canvas" aria-current="page">Climbing</a>
+            <a href="climbing.html" aria-current="page">Climbing</a>
             <a href="https://cragmaps.com/">CragMaps <span class="external-link-mark" aria-hidden="true">↗</span></a>
             <a href="vanlife-power-planner/">Van Build Power Planner</a>
         </nav>
     </header>
     <main class="climbing-shell">
-        <header class="climbing-header">
-            <h1>Climbing</h1>
-        </header>
-        <section class="climbing-atlas" aria-labelledby="atlas-title">
-            <div class="climbing-atlas-heading">
-                <h2 id="atlas-title">Around the World</h2>
-                <a href="combined-map.html?v=20261130canvas&amp;photo=salathe_headwall.jpg" target="climbing-atlas-map">Start with the Salathé</a>
+        <section class="atlas" aria-labelledby="atlas-title">
+            <div class="map-frame">
+                <div id="photo-map" role="region" aria-label="Map of climbing photographs"></div>
+                <button type="button" class="all-photos" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
+                    All photos
+                </button>
+                <div class="map-status" role="status">Loading map…</div>
             </div>
-            <div class="climbing-map">
-                <iframe name="climbing-atlas-map" title="Map of climbing photographs" src="combined-map.html?v=20261130canvas" data-photo-viewer-host loading="eager"></iframe>
+            <div class="photo-panel">
+                <header class="panel-heading">
+                    <h1 id="atlas-title">Climbing</h1>
+                    <p id="photo-count" role="status">Loading photos…</p>
+                    <svg class="summits" viewBox="0 0 184 86" fill="none" aria-hidden="true">
+                        <circle cx="136" cy="27" r="14" fill="#f3df95"/>
+                        <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                            <path fill="#285054" d="m0 81 25-18 8 2 14-17 7 1 11-16 9 11 10-8 12-23 5-3 11 24 6 1 6 13 15 13 12-10 6 2 10-13 18 26v21H0Z"/>
+                            <path d="m23 80 33-20 9-27-3 26 12-15m-27 4-5 14 9-8m2 28 27-30 4-16 2 7 10-30-3 25 5-5 3-23 2 26 7 16-1 5 15 15m-12-38 4 13 8 8m-57 24 19-26 2-8 2 4-6 17 12-17-5 16m9-28-3 31 7-14 3 12m30-4 13-12-9 14 16-12 10-13-3 18 11 13"/>
+                            <path fill="#123b41" d="m0 86 25-10 12-1 18-8 23 10 9-4 15 5 22-13 6 1 18-9 9 7 13-4 15 12v15Z"/>
+                        </g>
+                    </svg>
+                </header>
+                <div class="browse">
+                    <div class="filters">
+                        <label class="photo-search">
+                            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                            <input type="search" id="find-photo" aria-label="Search climbs or places" placeholder="Search climbs or places" autocomplete="off" disabled>
+                            <kbd>/</kbd>
+                        </label>
+                        <div class="filter-row">
+                            <label class="countries">
+                                <select id="country" aria-label="Filter by country" disabled>
+                                    <option value="">Worldwide</option>
+                                </select>
+                                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                            </label>
+                            <button class="shuffle" type="button" disabled>
+                                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2q3 0 5-3m4-6q2-3 5-3h2m-3-3 3 3-3 3"/></svg>
+                                Surprise me
+                            </button>
+                        </div>
+                    </div>
+                    <div class="results">
+                        <p class="results-status" role="status" hidden></p>
+                        <ul class="photo-list" aria-label="Climbing photographs"></ul>
+                        <button class="more-photos" type="button" hidden>Show more photos</button>
+                    </div>
+                </div>
+                <article class="photo-detail" hidden>
+                    <div class="detail-actions">
+                        <button class="back-list" type="button">← Back to photos</button>
+                        <button class="share-photo" type="button">
+                            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 1 0-7-7L11.5 5M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 1 0 7 7l1.5-1.5"/></svg>
+                            <span aria-live="polite">Copy link</span>
+                        </button>
+                    </div>
+                    <button class="photo-open" type="button" aria-haspopup="dialog">
+                        <canvas aria-hidden="true"></canvas>
+                        <span class="photo-open-label">View photo ↗</span>
+                    </button>
+                    <div class="caption" aria-live="polite">
+                        <h2></h2>
+                        <p></p>
+                    </div>
+                    <div class="photo-nav" role="group" aria-label="Nearby photographs">
+                        <button class="previous" type="button">← Previous</button>
+                        <button class="next" type="button">Next photo →</button>
+                    </div>
+                </article>
             </div>
+            <noscript>Turn on JavaScript to explore the photo map, or read a trip report below.</noscript>
         </section>
         <aside class="climbing-reports" aria-labelledby="reports-title">
             <h2 id="reports-title">Trip Reports</h2>
             <ul>
                 <li><a href="http://www.supertopo.com/tr/How-I-Learned-to-Climb-the-NIAD-in-3-Days-and-2-Nights/t11056n.html" target="_blank" rel="noreferrer">The Nose</a></li>
-                <li><a href="http://www.supertopo.com/tr/A-Laywomans-Account-of-a-Not-Too-Soggy-Siege-on-the-Salathe-with-Some-Spaniards/t11039n.html" target="_blank" rel="noreferrer">The Salathe</a></li>
+                <li><a href="http://www.supertopo.com/tr/A-Laywomans-Account-of-a-Not-Too-Soggy-Siege-on-the-Salathe-with-Some-Spaniards/t11039n.html" target="_blank" rel="noreferrer">The Salathé</a></li>
                 <li><a href="http://www.supertopo.com/tr/A-Laywomans-Account-of-Astroman/t11015n.html" target="_blank" rel="noreferrer">Astroman</a></li>
                 <li><a href="http://www.supertopo.com/climbers-forum/1533364/If-you-like-finger-cracks-you-need-to-climb-the-Crucifix" target="_blank" rel="noreferrer">The Crucifix</a></li>
             </ul>

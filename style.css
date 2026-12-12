@@ -236,20 +236,6 @@ iframe {
     border-bottom-color: var(--accent-strong);
 }
 
-.climbing-shell {
-    width: min(100%, 1280px);
-    margin: 0 auto;
-    padding: 34px 4vw 40px;
-}
-
-.climbing-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    margin-bottom: 20px;
-}
-
-.climbing-header h1,
 .climbing-reports h2 {
     font-family: Georgia, "Times New Roman", serif;
     font-size: 1.5rem;
@@ -266,58 +252,13 @@ iframe {
     color: var(--ink-muted);
 }
 
-.climbing-atlas {
-    margin-bottom: 24px;
-}
-
-.climbing-atlas-heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 4px 16px;
-    margin-bottom: 14px;
-}
-
-.climbing-atlas-heading h2 {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 0.72rem;
-    font-weight: 400;
-    letter-spacing: 0.035em;
-    line-height: 1.5;
-    margin: 0;
-    color: var(--ink-muted);
-}
-
-.climbing-atlas-heading a {
-    font-size: 0.8rem;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-.climbing-map {
-    /* Leave the report heading visible beneath the map on the first screen. */
-    height: clamp(260px, calc(100svh - 310px), 660px);
-    padding: 9px;
-    overflow: hidden;
-    box-shadow: 1px 2px 0 #a5a298, 6px 12px 18px rgba(37, 35, 29, 0.12);
-    border: 1px solid #8d8b82;
-    background: #ece9e1;
-}
-
-.climbing-map iframe {
-    display: block;
-    width: 100%;
-    height: 100%;
-}
-
 .climbing-reports {
     display: grid;
     grid-template-columns: minmax(160px, 0.28fr) 1fr;
     align-items: center;
     gap: 32px;
     border-top: 1px solid var(--paper-rule);
-    padding: 20px 0 0;
+    padding: 26px 4vw;
 }
 
 .climbing-reports ul {
@@ -364,15 +305,9 @@ iframe {
     background: var(--bg);
 }
 
-.climbing .climbing-map {
-    background: #02242e;
-    border-color: var(--paper-rule);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-}
-
 .climbing .site-header {
-    min-height: 88px;
-    padding: 24px 4vw;
+    min-height: 76px;
+    padding: 16px 4vw;
     flex-direction: row;
     align-items: center;
     background: transparent;
@@ -557,10 +492,6 @@ body.about {
         font-size: 0.62rem;
     }
 
-    .climbing-shell {
-        padding-top: 30px;
-    }
-
     .about-text {
         padding: 0 10vw;
         min-height: 0;
@@ -613,17 +544,8 @@ body.about {
 }
 
 @media (max-width: 640px) {
-    .climbing-shell {
-        padding: 24px 24px 32px;
-    }
-
-    .climbing-header h1,
     .climbing-reports h2 {
         font-size: 1.4rem;
-    }
-
-    .climbing-map {
-        padding: 6px;
     }
 }
 
