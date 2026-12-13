@@ -41,6 +41,12 @@ export const MIN_FRIDGE_TEMP_F = -100;
 export const MAX_FRIDGE_TEMP_F = 150;
 export const LATEST_START_HOUR = 23.9999;
 export const MAX_BANK_AH = 20000;
+export const MAX_CHARGER_WATTS = 20000;
+// Renogy RBC40D1U-G2, manual §§6.3 and 10.2 and US product specifications.
+// 90% is a planning assumption for boost conversion, not a guaranteed output.
+export const RENOGY_40 = Object.freeze({
+  amps: 40, outputWatts: 584, inputWatts: 600, efficiency: 0.90
+});
 export const STORAGE_EFFICIENCY_PCT = { lifepo4: 92, agm: 85, nmc: 95 };
 const HOURS_PER_DAY = 24;
 const EPSILON = 1e-7;
@@ -237,8 +243,22 @@ export function sizeBackup(config, profile, days, usableWhPerAh) {
   return high;
 }
 
+// The label can specify a current or a power rating. A second watt rating
+// caps the output even when the selected charging voltage would imply more.
+export function chargerOutput(charger, chargeVoltage) {
+  const amps = charger.outputAmps ?? Number((charger.powerWatts / chargeVoltage).toPrecision(15));
+  const watts = charger.outputAmps == null ? charger.powerWatts : Number((amps * chargeVoltage).toPrecision(15));
+  const inputCap = charger.example === 'renogy40' ? RENOGY_40.inputWatts * RENOGY_40.efficiency : Infinity;
+  return { amps, watts, outputWatts: Math.min(watts, charger.maxOutputWatts ?? Infinity, inputCap) };
+}
+
+export function availableDriveWatts(config) {
+  return Math.min(config.alternatorWatts, (config.vehicleMaxWatts ?? Infinity) * (config.alternatorEfficiency ?? 1));
+}
+
 export function prepareTrip(config, profile, days) {
   const sourcesEnabled = canCharge(config) || config.powerLoadsDuringLockout;
+  const driveWatts = availableDriveWatts(config);
   const panelWatts = config.solarWatts * config.solarEfficiency;
   const controllerWatts = config.solarChargerAmps * config.chargeVoltage;
   const daylight = config.daylightHours ?? 12;
@@ -247,7 +267,6 @@ export function prepareTrip(config, profile, days) {
   const loadWindows = loadSegments.map(({ start, end }) => [start, end]);
   return days.map((day, index) => {
     const daySolarWh = sourcesEnabled && daylight > 0 ? panelWatts * config.sunHours * day.solarFactor : 0;
-    const driveWatts = Math.min(config.alternatorWatts, (config.vehicleMaxWatts ?? Infinity) * (config.alternatorEfficiency ?? 1));
     const driving = sourcesEnabled && driveWatts > 0 ? sourceWindows(days, index, 'drive', 10) : [];
     const shore = sourcesEnabled && config.shoreAmps > 0 ? sourceWindows(days, index, 'shore', 18) : [];
     const solar = daySolarWh > 0 ? sunWindow : [];
@@ -402,6 +421,65 @@ export function simulateTrip(config, profile, days, flow = prepareTrip(config, p
   return runTrip(config, flow, true);
 }
 
+// An initially full battery can coast through a short trip. To see if a
+// schedule can repeat, try the lowest starting charge that serves every
+// load and maintains reserve. Starting higher can only reduce the net gain
+// (less room to charge, more taper). Include any overnight drive carry-in.
+function canRepeat(config, flow) {
+  const reserve = Math.max(config.reservePct, 100 - config.dod * 100);
+  const passes = startSocPct => runTrip({ ...config, startSocPct }, flow);
+  if (passes(reserve)) return true;
+  let low = reserve, high = 100;
+  for (let i = 0; i < 18; i++) {
+    const mid = (low + high) / 2;
+    if (passes(mid)) high = mid;
+    else low = mid;
+  }
+  const cycle = runTrip({ ...config, startSocPct: high }, flow, true);
+  return cycle.passes && cycle.storedWh + EPSILON >= cycle.startWh;
+}
+
+export function drivingSchedule(days, minutes) {
+  return days.map(day => ({ ...day, shoreHours: 0, driveHours: minutes / 60 }));
+}
+
+export function drivingTrial(config, profile, days, minutes) {
+  const system = { ...config, solarWatts: 0, shoreAmps: 0 };
+  const schedule = drivingSchedule(days, minutes);
+  const flow = prepareTrip(system, profile, schedule);
+  const trip = simulateTrip(system, profile, schedule, flow);
+  const current = currentDemand(flow, system.nominalVoltage);
+  const overCurrent = current.running > system.maxDischargeAmps + EPSILON ||
+    current.peak > (system.batterySurgeAmps ?? system.maxDischargeAmps) + EPSILON ||
+    (current.peak > system.maxDischargeAmps && system.surgeRatingSeconds != null && system.startupSeconds > system.surgeRatingSeconds);
+  return { trip, overCurrent, passes: trip.passes && !overCurrent && trip.dischargeAllowed };
+}
+
+// Search whole five-minute increments using the same load windows, charger
+// limits and battery model as the main forecast. Longer drives contain the
+// windows of shorter drives, so a passing schedule bounds the search.
+export function drivingTargets(config, profile, days) {
+  const system = { ...config, solarWatts: 0, shoreAmps: 0 };
+  const search = (passes, min = 0) => {
+    let low = min / 5, high = 24 * 12;
+    if (!passes(high * 5)) return null;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (passes(mid * 5)) high = mid;
+      else low = mid + 1;
+    }
+    return low * 5;
+  };
+  const tripMinutes = search(minutes => drivingTrial(system, profile, days, minutes).passes);
+  if (tripMinutes == null) return { tripMinutes, dailyMinutes: null };
+  const dailyMinutes = search(minutes => {
+    const schedule = drivingSchedule(days, minutes);
+    const flow = prepareTrip(system, profile, [schedule.at(-1), ...schedule]).slice(1);
+    return canRepeat(system, flow);
+  }, tripMinutes);
+  return { tripMinutes, dailyMinutes };
+}
+
 export function sizeBatteryForTrip(config, profile, days, maxAh = MAX_BANK_AH, flow = prepareTrip(config, profile, days)) {
   const passes = batteryAh => runTrip({ ...config, batteryAh }, flow);
   if (passes(0)) return { value: 0, possible: true };
@@ -454,7 +532,7 @@ export function validateSettings(payload) {
   }
   const rules = {
     solar: { watts: [0, 20000], efficiencyPct: [1, 100], averageTempF: [MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F] },
-    alternator: { powerWatts: [0, 20000], driveHoursDay: [0, 24] },
+    alternator: { powerWatts: [0, MAX_CHARGER_WATTS], outputAmps: [0, MAX_CHARGER_WATTS], maxOutputWatts: [0, MAX_CHARGER_WATTS], driveHoursDay: [0, 24] },
     fridge: { averageTempF: [MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F], nightTempF: [MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F] },
     battery: { autonomyDays: [1, 30], installedAh: [1, MAX_BANK_AH], voltage: [12, 24] },
     trip: { days: [1, 30], startSocPct: [0, 100], reservePct: [0, 99], batteryTempF: [-40, 130], healthPct: [10, 100], nominalVoltage: [1, 60], chargeVoltage: [1, 60], maxChargeAmps: [0, 1000], maxDischargeAmps: [0, 2000], chargeCutoffF: [-40, 130], daylightHours: [0, 24], inverterOnHours: [0, 24], shoreAmps: [0, 200], roofSolarMax: [0, 20000] }
@@ -463,6 +541,15 @@ export function validateSettings(payload) {
     if (payload.defaults?.[section]?.[key] != null) finite(payload.defaults[section][key], ...bounds, `${section}.${key}`);
   }
   const trip = payload.defaults?.trip;
+  const charger = payload.defaults?.alternator;
+  if (charger?.example !== undefined && (charger.example !== 'renogy40' ||
+      ![10, 20, 30, 40].includes(charger.outputAmps) || charger.maxOutputWatts !== RENOGY_40.outputWatts)) {
+    throw new Error('Check the example charger rating and power limit.');
+  }
+  const amps = payload.defaults?.alternator?.outputAmps;
+  if (amps != null && trip?.chargeVoltage != null && amps * trip.chargeVoltage > MAX_CHARGER_WATTS + EPSILON) {
+    throw new Error(`DC-DC output at the selected charging voltage exceeds ${MAX_CHARGER_WATTS} W.`);
+  }
   const optionalTripNumbers = {
     batteryTempCapacityPct: [0, 100], chargeMaxTempF: [-40, 130],
     chargeEfficiencyPct: [1, 100], inverterSurgeWatts: [0, 30000],

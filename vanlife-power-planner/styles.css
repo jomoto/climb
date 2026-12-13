@@ -671,6 +671,61 @@ button:disabled:hover { background: transparent; }
 
 .recharge-block > .block-header { margin-bottom: 0.65rem; }
 
+.drive-guide {
+  margin: .95rem 0 1.25rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.drive-guide > summary {
+  gap: .85rem;
+  padding: .85rem 1rem;
+  border-radius: inherit;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.drive-guide[open] > summary { border-radius: 10px 10px 0 0; }
+.drive-guide > summary::before { order: 1; margin-left: auto; }
+.drive-guide > summary .icon { width: 1.65rem; height: 1.65rem; color: var(--accent); }
+.drive-guide > summary small { display: block; margin-top: .16rem; color: var(--muted); font-size: .87rem; font-weight: 400; }
+.drive-guide-body { padding: 1rem 1.2rem 1.15rem; font-size: .93rem; }
+.drive-options { display: flex; flex-wrap: wrap; gap: .55rem .8rem; margin: .8rem 0 .4rem; }
+.drive-options label { flex: 2 1 14rem; min-width: 0; font-size: .87rem; font-weight: 600; }
+.drive-options label + label { flex: 1 1 8rem; }
+.drive-options select { display: block; margin-top: .2rem; font-weight: 450; }
+.drive-goal { margin: 1rem 0; padding-top: .9rem; border-top: 1px solid var(--rule); }
+.drive-goal strong { font: 650 1.48rem/1.25 var(--display-face); letter-spacing: -.03em; color: var(--accent); }
+.drive-goal p + p { margin-top: .22rem; }
+.drive-guide .field-row output { display: block; color: var(--accent); }
+.drive-track { position: relative; margin: .25rem 0 0; }
+#previewDrive { display: block; position: relative; z-index: 1; }
+#driveMarker {
+  position: absolute; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 3px; height: 1.1rem;
+  background: var(--accent); border-radius: 2px;
+  pointer-events: none;
+}
+.drive-scale, .drive-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.drive-scale { justify-content: space-between; color: var(--muted); font-size: .8rem; }
+.drive-scale .text-btn { margin: 0; color: var(--accent); }
+.drive-outcome { padding: .75rem .9rem; margin: .6rem 0; border-radius: var(--radius); background: var(--accent-soft); }
+.drive-outcome.caution { background: var(--warning-soft); }
+.drive-outcome > strong { display: block; font-size: .8rem; color: var(--accent); margin-bottom: .25rem; }
+.drive-outcome.caution > strong { color: var(--warning); }
+#driveOutcome { font-weight: 600; line-height: 1.35; }
+#driveCharge { font-size: .88rem; margin-top: .23rem; }
+#driveAssumptions { margin: .15rem 0 .45rem; }
+.drive-actions { margin-top: .68rem; }
+.drive-actions [hidden] { display: none; }
+@media screen and (max-width: 480px) {
+  .drive-guide-body, .drive-guide > summary { padding: .85rem; }
+  .drive-guide > summary { gap: .65rem; }
+  .drive-actions button, .drive-scale button, #driveAssumptions summary { min-height: 2.55rem; }
+}
+
 .field-row { font-weight: 650; font-size: 0.9rem; }
 
 .field-row output { display: none; }
@@ -684,6 +739,19 @@ button:disabled:hover { background: transparent; }
 }
 
 .field-row .exact-input { width: 6.2rem; }
+
+.charger-heading .seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.charger-conversion { margin-top: -.5rem; }
+.charger-help { margin: -.4rem 0 .3rem; color: var(--muted); font-size: .88rem; }
+.charger-help summary { width: fit-content; font-size: inherit; font-weight: 500; }
+.charger-help p { max-width: 62ch; margin-bottom: .55rem; }
+.charger-help .field-row { margin-bottom: .55rem; color: var(--ink); }
+.drive-estimate { margin-top: -.5rem; }
+#driveEstimate { color: var(--accent); font-weight: 600; font-size: .94rem; }
+.drive-estimate .assumption-note { margin-top: .2rem; }
+.drive-estimate a { display: inline-block; }
+#ownDriveGuide { color: var(--accent); font-weight: 500; margin-top: .35rem; }
+#driveHoursDayExact, #altPowerExact { min-height: 2.325rem; }
 
 .sun-hours-readout { padding-top: 0.45rem; color: var(--ink); font-size: 0.9rem; }
 .sun-hours-readout strong { color: var(--accent); }
@@ -1214,6 +1282,8 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
   .load-runtime { gap: .45rem; grid-template-columns: auto minmax(0,1fr) 4.1rem; }
 }
 @media screen and (max-width: 365px) {
+  .charger-heading .segmented { width: 100%; }
+  .charger-heading .seg-btn { flex: 1; }
   .site-home .icon { display: none; }
   .masthead-inner a, .theme-toggle { font-size: .8125rem; }
   .masthead-inner, .tools { gap: .5rem; }

@@ -113,7 +113,7 @@
     },
     "alternator": {
       "enabled": true,
-      "powerWatts": 700,
+      "outputAmps": 50,
       "driveHoursDay": 0.8
     },
     "fridge": {

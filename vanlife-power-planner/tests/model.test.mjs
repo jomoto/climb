@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backupDemand, sizeBackup, daylightForMonth, prepareTrip, currentDemand, buildLoadProfile, simulateTrip, sizeBatteryForTrip, timeToReserveWithoutCharging, pickSize, temperatureCapacity, solarProfile, validateSettings } from '../model.js';
+import { backupDemand, sizeBackup, daylightForMonth, chargerOutput, prepareTrip, currentDemand, buildLoadProfile, simulateTrip, sizeBatteryForTrip, timeToReserveWithoutCharging, pickSize, temperatureCapacity, solarProfile, validateSettings, drivingTrial, drivingTargets } from '../model.js';
 
 const config = {
   batteryAh: 100, nominalVoltage: 12.8, chargeVoltage: 14.2, chemistry: 'lifepo4', dod: 0.9,
@@ -11,6 +11,55 @@ const config = {
 const days = (n = 7, overrides = {}) => Array.from({ length: n }, () => ({ solarFactor: 1, driveHours: 0, driveStartHour: 10, shoreHours: 0, shoreStartHour: 18, ...overrides }));
 const load = (overrides = {}) => ({ id: 'light', name: 'Light', enabled: true, watts: 12, hours: 4, startHour: 18, powerPath: 'dc', ...overrides });
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`);
+
+test('DC-DC charger ratings use charging voltage, with independent power and battery current limits', () => {
+  for (const [outputAmps, watts] of [[0,0], [20,284], [30,426], [40,568], [50,710], [60,852]]) {
+    assert.equal(chargerOutput({outputAmps}, 14.2).outputWatts, watts);
+    close(chargerOutput({powerWatts: watts}, 14.2).amps, outputAmps);
+  }
+  const charger = {outputAmps:50, maxOutputWatts:700};
+  assert.equal(chargerOutput(charger, 13).outputWatts, 650);
+  const system = {...config, alternatorWatts:chargerOutput(charger, 14.2).outputWatts,
+    startSocPct:30, maxChargeAmps:10, chargeEfficiency:1, taperStartPct:100};
+  const result = simulateTrip(system, buildLoadProfile([], {inverterIdleWatts:0}), days(1, {driveHours:2}));
+  close(result.daily[0].alternatorWh, 1400);
+  close(result.storedWh - result.startWh, 284);
+  assert.throws(() => validateSettings({defaults:{alternator:{outputAmps:1000},trip:{chargeVoltage:28.4}}}), /DC-DC output/);
+});
+
+test('driving targets distinguish stored energy from the time needed to replenish a day', () => {
+  const system = { ...config, startSocPct:100, chargeEfficiency:1, taperStartPct:100,
+    alternatorWatts:100, solarWatts:2000, shoreAmps:100 };
+  const profile = buildLoadProfile([load({watts:20, hours:24})], {dcEfficiency:1, inverterIdleWatts:0});
+  const trip = days(1,{shoreHours:24});
+  // 480 Wh/day at 100 W takes 288 minutes, rounded up to the next five.
+  assert.deepEqual(drivingTargets(system,profile,trip), {tripMinutes:0, dailyMinutes:290});
+  const trial = drivingTrial(system,profile,trip,60);
+  close(trial.trip.daily[0].solarWh, 0);
+  close(trial.trip.daily[0].shoreWh, 0);
+  close(trial.trip.daily[0].alternatorWh, 100);
+  assert.equal(trip[0].shoreHours,24);
+  assert.equal(system.solarWatts,2000);
+  // An overnight drive includes its previous day's tail only in the repeated cycle.
+  const overnight = days(1,{driveStartHour:22});
+  assert.equal(drivingTargets(system,profile,overnight).dailyMinutes,290);
+  close(drivingTrial(system,profile,overnight,290).trip.daily[0].alternatorWh,200);
+  assert.equal(drivingTargets({...system,vehicleMaxWatts:100,alternatorEfficiency:.8},profile,trip).dailyMinutes,360);
+  assert.equal(drivingTargets({...system,chargeVoltage:10,maxChargeAmps:5},profile,trip).dailyMinutes,415);
+  assert.equal(drivingTargets({...system,chargeEfficiency:.5},profile,trip).dailyMinutes,480);
+});
+
+test('driving targets handle a deadline before departure, insufficient output and cold lockout', () => {
+  const profile = buildLoadProfile([load({watts:20,hours:24})], {dcEfficiency:1,inverterIdleWatts:0});
+  const system = {...config,alternatorWatts:100};
+  assert.deepEqual(drivingTargets({...system,startSocPct:21},profile,days(1)), {tripMinutes:null,dailyMinutes:null});
+  assert.deepEqual(drivingTargets({...system,alternatorWatts:10},profile,days(1)), {tripMinutes:0,dailyMinutes:null});
+  assert.equal(drivingTargets({...system,batteryTempF:25},profile,days(1)).dailyMinutes,null);
+  const targets = drivingTargets(system,profile,days(7));
+  assert.ok(targets.tripMinutes > 0 && targets.dailyMinutes > targets.tripMinutes);
+  assert.equal(drivingTrial(system,profile,days(7),targets.tripMinutes).passes,true);
+  assert.equal(drivingTrial(system,profile,days(7),targets.tripMinutes - 5).passes,false);
+});
 
 test('fractional runtime, quantity, duty, and a midnight-spanning load conserve energy', () => {
   const profile = buildLoadProfile([load({ watts: 80, hours: 2.25, quantity: 2, dutyFactor: 0.5, startHour: 23 })], { inverterIdleWatts: 0 });

@@ -13,8 +13,15 @@ server and open `/vanlife-power-planner/`.
    totals show device energy. Daily energy use also includes conversion losses
    and the inverter's own draw. The figures are rounded independently.
 2. **Charging** sets solar and driving inputs. Use the panel rating, exposure
-   and peak sun hours or choose historical sunlight by month. Set driving
-   hours for all days or edit individual days in Trip.
+   and peak sun hours or choose historical sunlight by month. Under While
+   driving, enter the DC-DC charger's output in amps or watts. If the label
+   lists both, enter amps and add the watt limit under “Where do I find this
+   number?” Set driving hours for all days or edit individual days in Trip.
+   Open **Can I skip solar?** to test driving alone with a Renogy 12 V 40 A
+   example or your own charger. Move the slider to compare your planned drive
+   with the time needed to replace daily use. **Use this setup** turns off
+   solar, clears hookup hours and sets the same drive duration every day.
+   It keeps your drive start times. **Undo** restores the previous plan.
 3. **Battery** sets the size to test, type, voltage and backup goal. Backup
    tests a stretch without any charging and does not change the trip schedule.
    The suggested battery is the smallest listed size that covers both goals
@@ -66,12 +73,28 @@ outputs. Sizing reuses that engine.
   month. Daylight is centered at local noon. A manual window overrides it.
   The fridge can follow the same location and month with a user-entered indoor
   temperature adjustment. The battery uses a separate pack temperature.
-- DC-DC watts and shore amps are output ratings. Enter available vehicle input
-  watts to cap output after conversion and enable testing larger DC-DC units.
+- The DC-DC charger uses output amps × charging voltage in Amps mode. In
+  Watts mode, changing the voltage changes the equivalent amps and holds
+  watts fixed. Switching units converts the rating before limits. A separate
+  charger watt limit can cap either input. The daily estimate averages the
+  scheduled output across the trip, before appliance use and storage losses.
+  The battery's charge current limit applies to surplus from all sources.
+  Enter available vehicle input watts to cap output after conversion and
+  enable testing larger DC-DC units. Shore amps are an output rating.
   The search tests actual driving windows, solar space and controller limits,
   then favors the smallest listed bank that passes both energy goals with
   the fewest changes to charging equipment. Fractional backup days include
   only the loads scheduled before the end of the last partial day.
+- The driving guide tests durations in five-minute increments. The trip
+  minimum can use stored energy above reserve at departure. The daily target
+  also checks whether the schedule can repeat without a net loss of charge.
+  It includes drives that cross midnight and allows for unused energy when
+  the battery is full. Both tests use the selected battery and appliances.
+- The Renogy example uses the selected 10, 20, 30 or 40 A setting at the
+  plan's charging voltage. The model applies the 584 W output rating and a
+  600 W input limit. With 90% assumed conversion efficiency, the maximum
+  modeled output is 540 W before battery losses. Lower available vehicle
+  power reduces that ceiling. Actual performance depends on the installation.
 - Battery capacity uses nominal voltage, health and an optional temperature
   override. The built-in estimates interpolate between LiFePO4, AGM or
   illustrative NMC data points. Verify NMC voltages and limits for the pack.
@@ -94,6 +117,9 @@ voltage sag, MPPT input voltage, alternator capacity, wire and fuse sizing.
 Historical weather failures are displayed prominently. Climate data is cached
 by location/year range so switching months can reuse the response. Invalid JSON
 is rejected before mutation, and version 1 settings remain importable.
+In `defaults.alternator`, `outputAmps` takes priority over the exported
+`powerWatts` equivalent. Plans with only `powerWatts` open in Watts mode.
+`maxOutputWatts` is optional.
 
 ## Sources
 
@@ -104,6 +130,8 @@ is rejected before mutation, and version 1 settings remain importable.
 - [Trojan AGM temperature and capacity](https://www.trojanbattery.com/trojan-aes-batteries/aes-agm-standard-agm-battery-maintenance)
 - [Victron battery capacity and Peukert’s law](https://www.victronenergy.com/media/pg/SmartShunt/en/battery-capacity-and-peukert-exponent.html)
 - [Victron DC-DC output and efficiency specifications](https://www.victronenergy.com/media/pg/Orion_XS_12-12-50A_DC-DC_battery_charger/en/technical-data.html)
+- [Renogy RBC40D1U output specifications](https://www.renogy.com/collections/dc-dc-battery-chargers/products/12v-40a-dc-to-dc-battery-charger)
+- [Renogy user manual, sections 6.3 and 10.2, current settings and input limit](https://www.renogy.com/cdn/shop/files/RBC40D1U-G2_20RBC20D1U-G1_E3_80_9012V_2020A40A_20Battery_20Charger_20EN_E3_80_91_UM_A3.pdf?v=15654249396075011949#page=29)
 - [Victron inverter continuous output, surge, and idle specifications](https://www.victronenergy.com/media/pg/Inverter_Smart_2k5_%26_4k_230V_-_new_models/en/technical-specifications.html)
 - [Starlink Mini specifications](https://www.starlink.com/public-files/specification_sheet_mini.pdf)
 - [Starlink Standard 4 specifications](https://starlink.com/public-files/specification_sheet_standard4.pdf)

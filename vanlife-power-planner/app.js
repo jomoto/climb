@@ -1,8 +1,9 @@
 import {
-  MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F, LATEST_START_HOUR, MAX_BANK_AH, STORAGE_EFFICIENCY_PCT,
-  pickSize, batteryCapacityFactor, buildLoadProfile, prepareTrip, simulateTrip,
+  MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F, LATEST_START_HOUR, MAX_BANK_AH, MAX_CHARGER_WATTS, STORAGE_EFFICIENCY_PCT,
+  RENOGY_40, drivingSchedule, drivingTrial, drivingTargets,
+  pickSize, batteryCapacityFactor, buildLoadProfile, chargerOutput, availableDriveWatts, prepareTrip, simulateTrip,
   sizeBatteryForTrip, backupCurrentLimited, backupDemand, backupRuntime, sizeBackup, currentDemand, canDischarge, daylightForMonth, validateSettings
-} from './model.js?v=20261212';
+} from './model.js?v=20261213-driving';
 
 const DEVICE_LIBRARY = [
   {
@@ -220,7 +221,7 @@ const PRESETS = {
     },
     alternator: {
       enabled: true,
-      powerWatts: 700,
+      outputAmps: 50,
       driveHoursDay: 0.8
     },
     autonomyDays: 2,
@@ -264,7 +265,7 @@ const PRESETS = {
     },
     alternator: {
       enabled: true,
-      powerWatts: 900,
+      outputAmps: 60,
       driveHoursDay: 0.6
     },
     autonomyDays: 3,
@@ -308,7 +309,7 @@ const PRESETS = {
     },
     alternator: {
       enabled: true,
-      powerWatts: 1200,
+      outputAmps: 80,
       driveHoursDay: 1
     },
     autonomyDays: 4,
@@ -412,7 +413,7 @@ const state = {
   },
   alternator: {
     enabled: true,
-    powerWatts: 700,
+    outputAmps: 50,
     driveHoursDay: 1
   },
   autonomyDays: 2,
@@ -448,6 +449,7 @@ const uiSetters = {};
 const manualSelectSetters = {};
 let setSolarToggleUi = () => {};
 let setAlternatorToggleUi = () => {};
+let setChargerUnitUi = () => {};
 let setExposureUi = () => {};
 let setComponentModeUi = () => {};
 let precisionMap = null;
@@ -473,6 +475,8 @@ let previewingShare = false;
 let scenarioBaseline = null;
 let activeScenario = '';
 let undoPlan = null;
+let drivingUndo = null;
+let drivePreview = null;
 let undoScenario = null;
 let inspectedHour = null;
 let invalidField = null;
@@ -1153,6 +1157,7 @@ function onSlide(input, step, change) {
     const tick = direction > 0 ? Math.floor(value / step + 1e-8) + 1 : Math.ceil(value / step - 1e-8) - 1;
     move(tick * step);
   });
+  return nextStep => { step = nextStep; };
 }
 
 function createLoadCard(device) {
@@ -1633,8 +1638,8 @@ function wireRange(inputId, outputId, formatter, onChange) {
 
   const number = document.createElement('input');
   number.type = 'number'; number.required = true; number.className = 'exact-input'; number.min = input.min;
-  const sliderMax = Number(input.max);
-  const exactMax = { installedAh: MAX_BANK_AH, solarWatts: 20000, altPower: 20000, driveHoursDay: 24, autonomyDays: 30 };
+  let sliderMax = Number(input.max);
+  const exactMax = { installedAh: MAX_BANK_AH, solarWatts: 20000, driveHoursDay: 24, autonomyDays: 30 };
   number.max = String(exactMax[inputId] ?? sliderMax);
   number.step = 'any'; number.id = `${inputId}Exact`;
   const step = inputId === 'installedAh' ? 10 : Number(input.step);
@@ -1645,7 +1650,12 @@ function wireRange(inputId, outputId, formatter, onChange) {
   controls.className = 'range-control';
   input.before(controls);
   controls.append(input, number);
-  const setValue = (value) => {
+  const setValue = (value, range) => {
+    if (range) {
+      sliderMax = range.max;
+      number.max = String(range.exactMax);
+      setStep(range.step);
+    }
     input.max = String(Math.max(sliderMax, value));
     input.value = String(value);
     if (document.activeElement !== number) number.value = String(value);
@@ -1659,7 +1669,7 @@ function wireRange(inputId, outputId, formatter, onChange) {
     onChange(value);
     calculate();
   });
-  onSlide(input, step, value => {
+  const setStep = onSlide(input, step, value => {
     number.value = String(value);
     output.textContent = formatter(value);
     paintRange(input, output.textContent);
@@ -1669,6 +1679,75 @@ function wireRange(inputId, outputId, formatter, onChange) {
 
   setValue(parseFloat(input.value));
   return setValue;
+}
+
+// Only the selected rating stays fixed when the charging voltage changes.
+function chargerUnit() {
+  return state.alternator.outputAmps == null ? 'W' : 'A';
+}
+
+function setChargerRating(unit, value) {
+  delete state.alternator.example;
+  const amps = unit === 'A';
+  delete state.alternator[amps ? 'powerWatts' : 'outputAmps'];
+  state.alternator[amps ? 'outputAmps' : 'powerWatts'] = value;
+}
+
+function syncChargerControls() {
+  const unit = chargerUnit();
+  const amps = unit === 'A';
+  const label = `DC-DC charger output in ${amps ? 'amps' : 'watts'}`;
+  const value = amps ? state.alternator.outputAmps : state.alternator.powerWatts;
+  setChargerUnitUi(unit);
+  const range = amps ? { max: 100, step: 5, exactMax: MAX_CHARGER_WATTS / state.trip.chargeVoltage }
+    : { max: 3000, step: 50, exactMax: MAX_CHARGER_WATTS };
+  const rounded = Number(formatValue(value));
+  uiSetters.altPower(rounded && rounded <= range.exactMax ? rounded : value, range);
+  byId('altPower').setAttribute('aria-label', label);
+  byId('altPowerExact').setAttribute('aria-label', label + ', exact value');
+  byId('altPowerUnit').textContent = unit;
+  byId('chargerMaxWatts').value = state.alternator.maxOutputWatts ?? '';
+}
+
+function changeChargerUnit(unit) {
+  if (unit === chargerUnit()) return;
+  const { amps, watts, outputWatts } = chargerOutput(state.alternator, state.trip.chargeVoltage);
+  // Convert the label rating, not the output after vehicle or charger limits.
+  setChargerRating(unit, unit === 'A' ? amps : state.alternator.example ? outputWatts : watts);
+  syncChargerControls();
+}
+
+function addRangeUnit(id, unit) {
+  const exact = byId(id + 'Exact');
+  const field = document.createElement('label');
+  field.className = 'unit-field';
+  const suffix = document.createElement('span');
+  suffix.id = id + 'Unit';
+  suffix.textContent = unit;
+  suffix.setAttribute('aria-hidden', 'true');
+  exact.before(field);
+  field.append(exact, suffix);
+}
+
+function wireChargerControls() {
+  uiSetters.altPower = wireRange('altPower', 'altPowerValue',
+    value => `${formatValue(value)} ${chargerUnit()}`, value => setChargerRating(chargerUnit(), value));
+  addRangeUnit('altPower', chargerUnit());
+  byId('altPowerExact').setAttribute('aria-describedby', 'chargerConversion');
+  for (const link of document.querySelectorAll('#charging a[href^="#"]')) {
+    link.addEventListener('click', () => {
+      const details = byId(link.hash.slice(1))?.closest('details');
+      if (details) details.open = true;
+    });
+  }
+  setChargerUnitUi = wireChoiceToggle('chargerUnit', 'data-unit', chargerUnit(), changeChargerUnit);
+  byId('chargerMaxWatts').addEventListener('input', ({ target }) => {
+    if (!target.checkValidity()) return;
+    delete state.alternator.example;
+    if (target.value === '') delete state.alternator.maxOutputWatts;
+    else state.alternator.maxOutputWatts = Number(target.value);
+    calculate();
+  });
 }
 
 function wireSolarPrecisionControls() {
@@ -1868,7 +1947,10 @@ function wireMapModal() {
 
 function refreshRechargeVisibility() {
   byId("solarControls").classList.toggle("hidden", !state.solar.enabled && resolveComponentValue('solarWatts', 0).value === 0);
-  byId("alternatorControls").classList.toggle("hidden", !state.alternator.enabled && resolveComponentValue('alternatorWatts', 0).value === 0);
+  const hideCharger = !state.alternator.enabled && resolveComponentValue('alternatorWatts', 0).value === 0;
+  const controls = byId('alternatorControls');
+  controls.classList.toggle('hidden', hideCharger);
+  controls.querySelectorAll('input').forEach(input => { input.disabled = hideCharger; });
   refreshSolarPrecisionUi();
 }
 
@@ -2053,7 +2135,8 @@ function buildSettingsPayload() {
           hasPinned: state.solarPrecision.hasPinned
         })
       },
-      alternator: cloneValue(state.alternator),
+      // Include equivalent watts for readers of older settings files.
+      alternator: { powerWatts: chargerOutput(state.alternator, state.trip.chargeVoltage).outputWatts, ...state.alternator },
       fridge: {
         averageTempF: state.fridgeAverageTempF,
         nightTempF: state.fridgeNightTempF,
@@ -2212,16 +2295,20 @@ function applySettingsFromPayload(payload) {
     if (payload.defaults.alternator && typeof payload.defaults.alternator === "object") {
       const alternator = payload.defaults.alternator;
       state.alternator.enabled = Boolean(alternator.enabled ?? state.alternator.enabled);
-      state.alternator.powerWatts = clamp(
-        Number(alternator.powerWatts ?? state.alternator.powerWatts),
-        0,
-        20000
-      );
+      if (alternator.outputAmps != null) setChargerRating('A', alternator.outputAmps);
+      else if (alternator.powerWatts != null) setChargerRating('W', alternator.powerWatts);
+      if (alternator.example === 'renogy40') state.alternator.example = alternator.example;
+      if (alternator.maxOutputWatts != null) state.alternator.maxOutputWatts = alternator.maxOutputWatts;
+      else if (alternator.powerWatts != null || alternator.outputAmps != null) delete state.alternator.maxOutputWatts;
       state.alternator.driveHoursDay = clamp(
         Number(alternator.driveHoursDay ?? state.alternator.driveHoursDay),
         0,
         24
       );
+      // Older files have one daily duration and no per-day schedule.
+      if (alternator.driveHoursDay != null && !payload.defaults.trip?.schedule) {
+        for (const day of state.trip.schedule) day.driveHours = state.alternator.driveHoursDay;
+      }
     }
 
     if (payload.defaults.battery && typeof payload.defaults.battery === "object") {
@@ -2286,8 +2373,8 @@ function applySettingsFromPayload(payload) {
   setExposureUi(state.solar.exposure);
   uiSetters.solarWatts(state.solar.watts);
   uiSetters.solarEfficiency(state.solar.efficiencyPct);
-  uiSetters.altPower(state.alternator.powerWatts);
-  uiSetters.driveHoursDay(state.alternator.driveHoursDay);
+  syncChargerControls();
+  uiSetters.driveHoursDay(Number(formatValue(state.alternator.driveHoursDay)));
   uiSetters.autonomyDays(state.autonomyDays);
   uiSetters.installedAh(state.installedAh);
 
@@ -2389,9 +2476,7 @@ function applyPreset(presetName) {
   resetFridgeClimateState();
   updateLoadCard("fridge");
 
-  state.alternator.enabled = preset.alternator.enabled;
-  state.alternator.powerWatts = preset.alternator.powerWatts;
-  state.alternator.driveHoursDay = preset.alternator.driveHoursDay;
+  state.alternator = cloneValue(preset.alternator);
 
   state.autonomyDays = preset.autonomyDays;
   setBatteryDefaults(preset.chemistry, preset.voltage);
@@ -2408,7 +2493,7 @@ function applyPreset(presetName) {
 
   uiSetters.solarWatts(state.solar.watts);
   uiSetters.solarEfficiency(state.solar.efficiencyPct);
-  uiSetters.altPower(state.alternator.powerWatts);
+  syncChargerControls();
   uiSetters.driveHoursDay(state.alternator.driveHoursDay);
   uiSetters.autonomyDays(state.autonomyDays);
   uiSetters.installedAh(state.installedAh);
@@ -2599,7 +2684,7 @@ function renderTripControls() {
   const wrap = byId('tripSchedule');
   wrap.innerHTML = `<table class="plan-table"><caption>Daily charging schedule</caption><thead><tr><th>Day</th><th>Solar %</th><th>Drive h</th><th>Start</th><th>Shore h</th><th>Start</th></tr></thead><tbody>${state.trip.schedule.slice(0, state.trip.days).map((day, index) => `<tr><th scope="row">${index + 1}</th>${[
     ['solarFactor', formatValue(day.solarFactor * 100, 8), 120, 'solar percent'],
-    ['driveHours', day.driveHours, 24, 'driving hours'],
+    ['driveHours', formatValue(day.driveHours, 4), 24, 'driving hours'],
     ['driveStartHour', day.driveStartHour, LATEST_START_HOUR, 'drive start hour'],
     ['shoreHours', day.shoreHours, 24, 'shore hours'],
     ['shoreStartHour', day.shoreStartHour, LATEST_START_HOUR, 'shore start hour']
@@ -2699,6 +2784,7 @@ function rememberPlan() {
 }
 
 function showUndo() {
+  byId('undoDriving').hidden = !undoPlan || undoPlan !== drivingUndo;
   byId('undoPanel').hidden = byId('undoSizes').hidden = !undoPlan;
   if (undoPlan) {
     const previous = undoPlan.defaults;
@@ -2718,7 +2804,7 @@ function wireScenarioControls() {
     state.trip.schedule = [];
     renderTripControls(); calculate(); showUndo();
   });
-  for (const id of ['undoPlan', 'undoSizes']) byId(id).addEventListener('click', () => {
+  for (const id of ['undoPlan', 'undoSizes', 'undoDriving']) byId(id).addEventListener('click', () => {
     if (!undoPlan) return;
     resetScenario();
     if (undoScenario) {
@@ -2789,6 +2875,14 @@ function pauseInvalid() {
   byId('results').classList.toggle('paused', invalid);
   for (const key of ['sharePlan', 'downloadSettings', 'printPlan', 'saveCopy']) byId(key).disabled = invalid;
   if (invalid) {
+    byId('driveTarget').textContent = 'Check your inputs';
+    for (const id of ['driveTargetWhy','driveTripMinimum','driveOutcome','driveCharge','driveMath','driveApplyNote']) byId(id).textContent = '';
+    byId('driveMarker').hidden = true;
+    byId('driveOutcome').parentElement.hidden = true;
+    byId('applyDriving').disabled = byId('matchDriving').disabled = byId('previewDrive').disabled = true;
+    byId('driveEstimate').textContent = 'Driving estimate paused until the inputs are valid.';
+    byId('driveNote').textContent = '';
+    byId('chargerConversion').textContent = '';
     const label = invalidField.getAttribute('aria-label') || invalidField.labels?.[0]?.textContent.trim() || 'Input';
     byId('issueText').textContent = 'Results paused. ' + (reason || label + ' — ' + invalidField.validationMessage);
     byId('shareLink').classList.add('hidden');
@@ -3074,7 +3168,10 @@ function makeSystem(profile) {
   const selected = {};
   selected.batteryAh = resolveComponentValue('batteryAh', state.installedAh);
   selected.solarWatts = resolveComponentValue('solarWatts', state.solar.enabled ? state.solar.watts : 0);
-  selected.alternatorWatts = resolveComponentValue('alternatorWatts', state.alternator.enabled ? state.alternator.powerWatts : 0);
+  const charger = chargerOutput(state.alternator, state.trip.chargeVoltage);
+  selected.alternatorWatts = resolveComponentValue('alternatorWatts', state.alternator.enabled ? charger.outputWatts : 0);
+  const usingExample = state.alternator.enabled && !selected.alternatorWatts.manual && state.alternator.example === 'renogy40';
+  if (usingExample && !renogyCompatible()) selected.alternatorWatts.value = 0;
   const controllerSize = sizeController(selected.solarWatts.value, state.trip.chargeVoltage);
   selected.solarChargerAmps = resolveComponentValue('solarChargerAmps', controllerSize.value);
   selected.shoreAmps = resolveComponentValue('shoreAmps', state.trip.shoreAmps);
@@ -3088,10 +3185,10 @@ function makeSystem(profile) {
   const config = { ...state.trip, batteryAh: selected.batteryAh.value, solarWatts: selected.solarWatts.value,
     solarChargerAmps: selected.solarChargerAmps.value, alternatorWatts: selected.alternatorWatts.value,
     shoreAmps: selected.shoreAmps.value, chemistry: state.chemistry, dod: CHEMISTRY[state.chemistry].dod,
-    daylightHours: effectiveDaylight(), alternatorEfficiency: state.assumptions.alternatorEfficiencyPct / 100,
+    daylightHours: effectiveDaylight(), alternatorEfficiency: usingExample ? RENOGY_40.efficiency : state.assumptions.alternatorEfficiencyPct / 100,
     sunHours: sun.adjustedHours, solarEfficiency: state.solar.efficiencyPct / 100,
     chargeEfficiency: (state.trip.chargeEfficiencyPct ?? STORAGE_EFFICIENCY_PCT[state.chemistry]) / 100 };
-  return { selected, config, sun, controllerSize, inverterSize };
+  return { selected, config, sun, controllerSize, inverterSize, usingExample };
 }
 
 function sumDays(trip, key) {
@@ -3170,8 +3267,10 @@ function setPlannedComponent(key, value) {
     state.solar.watts = value;
     uiSetters.solarWatts(value);
   } else if (key === 'alternatorWatts') {
-    state.alternator.powerWatts = value;
-    uiSetters.altPower(value);
+    // A suggested replacement has its own watt rating.
+    delete state.alternator.maxOutputWatts;
+    setChargerRating('W', value);
+    syncChargerControls();
   }
 }
 
@@ -3343,17 +3442,252 @@ function renderChart(trip) {
   byId('dailyResults').innerHTML = `<table class="plan-table"><caption>Daily energy at the battery bus</caption><thead><tr><th>Day</th>${columns.map(([, label]) => `<th>${label}</th>`).join('')}<th>End</th></tr></thead><tbody>${trip.daily.map(day => `<tr><th scope="row">${day.day}</th>${columns.map(([key]) => `<td>${formatEnergy(day[key])}</td>`).join('')}<td>${day.endSocPct.toFixed(1)}%</td></tr>`).join('')}</tbody></table><p class="assumption-note">Stored is energy accepted after charging losses. Unused is generating capacity the loads and battery could not take. Unmet is demand the system could not power.</p>`;
 }
 
+function renogyCompatible() {
+  const { nominalVoltage, chargeVoltage } = state.trip;
+  return state.voltage === 12 && ['lifepo4', 'agm'].includes(state.chemistry) &&
+    nominalVoltage >= 9 && nominalVoltage <= 16 && chargeVoltage >= 9 && chargeVoltage <= 16;
+}
+
+function driveTime(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const remaining = minutes % 60;
+  if (!hours) return `${remaining} min`;
+  return remaining ? `${hours} hr ${remaining} min` : `${hours} hr`;
+}
+
+// Keep this trial separate from both the saved settings and the main forecast.
+function buildDrivePreview(plan, example, amps) {
+  const { config, selected, profile } = plan;
+  const charger = example ? { enabled: true, example: 'renogy40', outputAmps: amps, maxOutputWatts: RENOGY_40.outputWatts }
+    : { ...state.alternator, enabled: true };
+  const useOverride = !example && selected.alternatorWatts.manual;
+  const renogy = !useOverride && charger.example === 'renogy40';
+  const system = { ...config, solarWatts: 0, shoreAmps: 0,
+    alternatorWatts: useOverride ? config.alternatorWatts : chargerOutput(charger, config.chargeVoltage).outputWatts,
+    alternatorEfficiency: renogy ? RENOGY_40.efficiency : config.alternatorEfficiency };
+  const days = state.trip.schedule.slice(0, state.trip.days);
+  const watts = availableDriveWatts(system);
+  const inverter = selected.inverterWatts.value;
+  let issue = '';
+  if (renogy && !renogyCompatible()) issue = 'This example needs a 12 V system with a compatible AGM or LiFePO₄ house battery.';
+  else if (renogy && charger.outputAmps > config.maxChargeAmps) issue = `Your battery accepts up to ${config.maxChargeAmps} A. ` +
+    (config.maxChargeAmps >= 10 ? 'Try a lower charge setting.' : 'This is below the lowest setting on the example charger.');
+  else if (config.chemistry === 'nmc' && !config.nmcVerified) issue = 'Check the pack limits under Battery & charging details in Trip.';
+  else if (!plan.trip.dischargeAllowed || !plan.trip.chargeAllowed) issue = 'Battery temperature is outside your operating limits. Check the temperature in Trip.';
+  else if (!profile.dailyWh) issue = 'Turn on the appliances you plan to use first.';
+  else if (config.startSocPct < plan.trip.reservePct) issue = 'The battery already starts below reserve. Check your starting charge in Trip.';
+  else if (!watts) issue = !system.alternatorWatts ? 'Enter a charger output in While driving or choose a different charger.' : 'No vehicle power is available. Check your vehicle input in Trip.';
+  else if (!config.maxChargeAmps) issue = 'The battery charge limit is zero. Check the battery settings in Trip.';
+  else if (profile.continuousAcWatts > inverter || profile.peakAcWatts > Math.max(inverter, config.inverterSurgeWatts ?? 0) ||
+      (!inverter && (profile.acEnergyWh || config.inverterOnHours))) issue = 'The inverter cannot power these appliances. Check Equipment first.';
+  else if (profile.peakAcWatts > inverter && config.surgeRatingSeconds != null && config.startupSeconds > config.surgeRatingSeconds) {
+    issue = 'Appliance startup lasts longer than the inverter surge rating. Check Equipment first.';
+  }
+  const targets = issue ? { dailyMinutes: null, tripMinutes: null } : drivingTargets(system, profile, days);
+  return { ...targets, charger, system, profile, days, watts, example, renogy, issue };
+}
+
+function refreshDriveGuide() {
+  if (!byId('driveGuide').open || !lastPlan || invalidField) return;
+  const source = byId('driveSource');
+  const compatible = renogyCompatible();
+  source.querySelector('[value="renogy"]').disabled = !compatible;
+  if (!compatible) source.value = 'own';
+  const example = source.value === 'renogy';
+  byId('exampleCurrentLabel').hidden = !example;
+  const amps = Number(byId('exampleCurrent').value);
+  const own = lastPlan.selected.alternatorWatts.manual ? lastPlan.config.alternatorWatts
+    : chargerOutput(state.alternator, state.trip.chargeVoltage).outputWatts;
+  byId('ownChargerOption').textContent = `My DC-DC charger · ${formatValue(own)} W`;
+  drivePreview = buildDrivePreview(lastPlan, example, amps);
+  const { system, profile, watts, days, dailyMinutes, tripMinutes, issue, renogy } = drivePreview;
+  const reserve = formatValue(lastPlan.trip.reservePct, 1);
+  byId('driveProduct').hidden = byId('renogySpecs').hidden = !renogy;
+  byId('driveSourceNote').textContent = !compatible
+    ? 'The Renogy example needs a 12 V van and a 12 V AGM or LiFePO₄ battery. Check your charger in While driving.'
+    : renogy ? '12 V example. Check your battery and alternator limits.'
+    : 'Uses the output in While driving or your Equipment override, even if driving is switched off.';
+  byId('driveTarget').textContent = issue ? 'Check the setup' : dailyMinutes == null ? 'Driving alone falls short'
+    : `About ${driveTime(dailyMinutes)} a day`;
+  byId('driveTargetWhy').textContent = issue || (dailyMinutes == null
+    ? 'Try reducing daily use, changing drive start times or adding another charging source.'
+    : `To replace your ${dailyEnergy(profile.dailyWh)} and keep a ${reserve}% reserve.`);
+  byId('driveTripMinimum').textContent = issue ? '' : tripMinutes == null
+    ? 'Even the longest drive in the model can’t keep this trip above reserve.'
+    : tripMinutes === dailyMinutes ? `This also covers your ${days.length}-day trip.`
+    : tripMinutes === 0 ? `Your starting charge alone can cover this ${days.length}-day trip.`
+    : `Starting at ${formatValue(system.startSocPct)}%, you could get through this ${days.length}-day trip on ${driveTime(tripMinutes)} a day by using stored charge.`;
+  const range = byId('previewDrive');
+  range.max = String(Math.ceil(Math.max(360, dailyMinutes ?? tripMinutes ?? 0, Number(range.value)) / 60) * 60);
+  range.disabled = Boolean(issue);
+  byId('driveScaleEnd').textContent = driveTime(Number(range.max));
+  byId('matchDriving').hidden = dailyMinutes == null;
+  byId('driveMarker').hidden = dailyMinutes == null;
+  if (dailyMinutes != null) {
+    const fraction = dailyMinutes / Number(range.max);
+    byId('driveMarker').style.left = `calc(${fraction * 100}% + ${(0.5 - fraction) * 1.18}rem)`;
+    byId('matchDriving').textContent = `Try ${driveTime(dailyMinutes)}`;
+  }
+  byId('matchDriving').disabled = false;
+  byId('driveMath').textContent = issue || `At ${formatValue(system.chargeVoltage)} V we model up to ${formatValue(watts, 1)} W while driving. The forecast powers appliances first and accounts for battery limits, charging losses and slower charging near full.`;
+  renderDriveTrial();
+}
+
+function matchesDrivingPlan({ charger, days, example }, minutes) {
+  if (state.solar.enabled || lastPlan.selected.solarWatts.manual || !state.alternator.enabled) return false;
+  if (example && (lastPlan.selected.alternatorWatts.manual || state.alternator.example !== charger.example ||
+      state.alternator.outputAmps !== charger.outputAmps)) return false;
+  return days.every(day => !day.shoreHours && Math.abs(day.driveHours * 60 - minutes) < 1e-7);
+}
+
+function renderDriveTrial() {
+  if (!drivePreview || invalidField) return;
+  const { system, profile, days, dailyMinutes, issue, example } = drivePreview;
+  const range = byId('previewDrive');
+  const minutes = Number(range.value);
+  const duration = driveTime(minutes);
+  paintRange(range, duration + ' per day');
+  byId('previewDuration').textContent = duration;
+  const outcome = byId('driveOutcome');
+  outcome.parentElement.hidden = Boolean(issue);
+  byId('applyDriving').disabled = Boolean(issue);
+  byId('driveApplyNote').textContent = '';
+  if (issue) return;
+  const trial = drivingTrial(system, profile, days, minutes);
+  const { trip } = trial;
+  const applied = matchesDrivingPlan(drivePreview, minutes);
+  byId('driveStatus').textContent = applied ? 'Driving only · In your plan' : 'Driving only · Preview';
+  const enough = trial.passes && dailyMinutes != null &&
+    (minutes >= dailyMinutes || trip.storedWh >= trip.startWh - 1e-7);
+  const more = dailyMinutes != null && minutes < dailyMinutes ? ` About ${driveTime(dailyMinutes - minutes)} more per day would cover daily use.` : '';
+  outcome.parentElement.classList.toggle('caution', !enough);
+  byId('applyDriving').disabled = trial.overCurrent || applied;
+  outcome.textContent = trial.overCurrent ? 'The battery can’t supply the peak demand at these times.'
+    : trip.hasUnservedLoad ? 'Some appliances run out of power.' + more
+    : !trip.passes ? `You dip below reserve on day ${Math.min(days.length, Math.floor(trip.firstReserveHour / 24) + 1)}.` + more
+    : enough ? 'This drive covers daily use and keeps your reserve.'
+    : 'This trip works, but you draw down stored charge.' + more;
+  const generation = dailyEnergy(sumDays(trip, 'alternatorWh') / days.length);
+  byId('driveCharge').textContent = `Charger output up to ${generation} · Lowest charge ${formatValue(trip.minimumSocPct, 1)}% · Trip end ${formatValue(trip.daily.at(-1).endSocPct, 1)}%`;
+  const caution = dailyMinutes > 360 ? 'That’s a lot of driving. Consider using less power or adding a hookup. ' : '';
+  byId('driveApplyNote').textContent = applied ? 'Your battery forecast already uses this setup.'
+    : trial.overCurrent ? 'Check simultaneous appliance use and battery limits before applying.'
+    : caution + `Apply ${duration} each day${example ? ' with the example charger' : ''} to update the forecast, turn off solar and clear hookup hours.`;
+}
+
+function applyDrivingPreview() {
+  if (!drivePreview || drivePreview.issue || invalidField || byId('applyDriving').disabled) return;
+  rememberPlan();
+  drivingUndo = undoPlan;
+  resetScenario();
+  const { charger, example } = drivePreview;
+  const minutes = Number(byId('previewDrive').value);
+  state.solar.enabled = false;
+  state.manualComponents.solarWatts = 'auto';
+  if (example) state.manualComponents.alternatorWatts = 'auto';
+  state.alternator = { ...charger, driveHoursDay: minutes / 60 };
+  state.trip.schedule = drivingSchedule(state.trip.schedule, minutes);
+  setSolarToggleUi(false);
+  setAlternatorToggleUi(true);
+  syncChargerControls();
+  uiSetters.driveHoursDay(Number(formatValue(state.alternator.driveHoursDay)));
+  buildManualSelectOptions();
+  renderTripControls();
+  calculate();
+  showUndo();
+}
+
+function wireDriveGuide() {
+  const range = byId('previewDrive');
+  const loadDriveTime = () => {
+    const minutes = Math.round(state.alternator.driveHoursDay * 60);
+    range.max = String(Math.max(360, minutes));
+    range.value = String(minutes);
+  };
+  byId('driveGuide').addEventListener('toggle', () => {
+    if (!drivePreview) {
+      loadDriveTime();
+      if (state.alternator.example === 'renogy40') byId('exampleCurrent').value = String(state.alternator.outputAmps);
+    }
+    refreshDriveGuide();
+  });
+  byId('ownDriveGuide').addEventListener('click', () => {
+    byId('driveSource').value = 'own';
+    loadDriveTime();
+    refreshDriveGuide();
+  });
+  for (const id of ['driveSource', 'exampleCurrent']) byId(id).addEventListener('change', refreshDriveGuide);
+  onSlide(range, 5, renderDriveTrial);
+  byId('matchDriving').addEventListener('click', () => {
+    if (drivePreview?.dailyMinutes == null) return;
+    range.value = String(drivePreview.dailyMinutes);
+    renderDriveTrial();
+  });
+  byId('applyDriving').addEventListener('click', applyDrivingPreview);
+}
+
+function renderDriveEstimate(config, schedule, trip, manual) {
+  const voltage = formatValue(config.chargeVoltage);
+  const { amps, watts, outputWatts } = chargerOutput(state.alternator, config.chargeVoltage);
+  const available = availableDriveWatts(config);
+  const fmt = value => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const equivalent = chargerUnit() === 'A' ? `${fmt(watts)} W` : `${fmt(amps)} A`;
+  let conversion = `At a charging voltage of ${voltage} V, that’s ${equivalent}.`;
+  const example = state.alternator.example === 'renogy40' && !manual;
+  byId('exampleNotice').hidden = !example;
+  byId('exampleNotice').textContent = example ? 'Renogy 12 V example. Editing the rating, unit or watt limit switches to a custom charger.' : '';
+  if (example) {
+    conversion = renogyCompatible() ? `At ${voltage} V, the modeled output is up to ${fmt(outputWatts)} W after the charger’s input limit.`
+      : 'This 12 V charger does not match your battery settings. Its output is paused.';
+  } else if (state.alternator.maxOutputWatts != null) {
+    conversion += outputWatts < watts
+      ? ` Your charger limits this to ${fmt(outputWatts)} W.`
+      : ` Your charger’s limit is ${fmt(state.alternator.maxOutputWatts)} W.`;
+  }
+  if (manual) conversion = `The charger selected in Equipment supplies up to ${fmt(config.alternatorWatts)} W (${fmt(config.alternatorWatts / config.chargeVoltage)} A at ${voltage} V).`;
+  if (available < config.alternatorWatts) {
+    conversion += ` Available vehicle power limits output to ${fmt(available)} W.`;
+  }
+  if (available > config.maxChargeAmps * config.chargeVoltage) {
+    conversion += ` Your battery accepts up to ${fmt(config.maxChargeAmps)} A from all sources combined.`;
+  }
+  byId('chargerConversion').textContent = conversion;
+
+  const hours = state.alternator.driveHoursDay;
+  const custom = schedule.some(day => day.driveHours !== hours);
+  const average = sumDays(trip, 'alternatorWh') / schedule.length;
+  const duration = hours > 1 && !Number.isInteger(hours) && Number.isInteger(hours * 60)
+    ? driveTime(hours * 60) : hours < 1
+    ? `${fmt(hours * 60)} ${hours * 60 === 1 ? 'minute' : 'minutes'}`
+    : `${fmt(hours)} ${hours === 1 ? 'hour' : 'hours'}`;
+  const energy = dailyEnergy(average).replace(' ', '\u00a0');
+  let estimate = custom
+    ? `Your driving schedule averages up to ${energy}.`
+    : `Up to ${energy} from ${duration} of driving.`;
+  if (!schedule.some(day => day.driveHours > 0)) {
+    estimate = 'No driving scheduled, so the charger adds 0 Wh/day.';
+  } else if (!trip.chargeAllowed && !config.powerLoadsDuringLockout) {
+    estimate = 'Driving adds 0 Wh/day at this battery temperature.';
+  } else if (available === 0) {
+    estimate = 'No charger output. Driving adds 0 Wh/day.';
+  }
+  byId('driveEstimate').textContent = estimate;
+  const note = average > 0 ? 'Before appliance use and battery losses.' : '';
+  byId('driveNote').textContent = custom ? `${note} Changing the hours here replaces each day’s driving hours.`.trim() : note;
+}
+
 function calculate() {
   if (!byId('tripVerdict')) return;
   byId('peukertExponent').disabled = state.chemistry !== 'agm';
   byId('chargeCutoffF').disabled = state.chemistry === 'agm';
+  if (chargerUnit() === 'A') byId('altPowerExact').max = String(MAX_CHARGER_WATTS / state.trip.chargeVoltage);
   if (pauseInvalid()) return;
   refreshPlanningInputs();
   ensureTripSchedule();
   refreshRechargeVisibility();
   const schedule = state.trip.schedule.slice(0, state.trip.days);
   const profile = makeLoadProfile();
-  const { selected, config, sun, controllerSize, inverterSize } = makeSystem(profile);
+  const { selected, config, sun, controllerSize, inverterSize, usingExample } = makeSystem(profile);
   const flow = prepareTrip(config, profile, schedule);
   const trip = simulateTrip(config, profile, schedule, flow);
   const tripMinimum = sizeBatteryForTrip(config, profile, schedule, MAX_BANK_AH, flow);
@@ -3375,6 +3709,8 @@ function calculate() {
   const balance = (trip.storedWh - trip.startWh) / schedule.length;
   const warnings = [];
   const faults = [];
+  if (usingExample && !renogyCompatible()) faults.push('The 12 V Renogy example does not match this battery setup. Choose a compatible DC-DC charger in While driving.');
+  if (usingExample && state.alternator.outputAmps > config.maxChargeAmps) faults.push('The Renogy setting exceeds your battery charge limit. Select a lower current in the driving preview.');
   const inverterWatts = selected.inverterWatts.value;
   const inverterPeak = Math.max(inverterWatts, config.inverterSurgeWatts ?? 0);
   if (inverterWatts === 0 && (profile.acEnergyWh > 0 || config.inverterOnHours > 0)) {
@@ -3440,9 +3776,7 @@ function calculate() {
   byId('dailyUseBig').textContent = dailyUse;
   byId('navDailyUse').textContent = dailyUse.replace('/day', '');
   byId('testedBattery').textContent = `Testing ${formatValue(config.batteryAh)} Ah · ${systemVoltage} V`;
-  byId('driveNote').textContent = schedule.some(day => day.driveHours !== state.alternator.driveHoursDay)
-    ? 'Your trip has different driving times. Moving this slider replaces them all.'
-    : `That’s ${Math.round(state.alternator.driveHoursDay * 60)} minutes a day. Change individual days in Trip.`;
+  renderDriveEstimate(config, schedule, trip, selected.alternatorWatts.manual);
   byId('capacityHelp').textContent = `Amp-hours (Ah) tell you how much charge the battery holds. Starting at ${formatValue(config.startSocPct)}%, you have ${formatEnergy(trip.capacityWh * usableFraction)} to use before reaching ${reserve}%.`;
   byId('reserveHelp').textContent = `The dashed line marks the ${reserve}% you want left for unexpected needs. ${trip.reservePct > config.reservePct
     ? 'Your battery type raises the minimum above the value you entered.'
@@ -3551,7 +3885,7 @@ function calculate() {
     ['batteryAh', 'Battery', `${selected.batteryAh.value} Ah @ ${nominalVoltage} V`, `${formatEnergy(trip.nominalWh)} nominal. ${formatEnergy(trip.capacityWh)} after temperature and health adjustments.`],
     ['solarWatts', 'Solar', config.solarWatts ? `${config.solarWatts} W` : 'No solar panels', `${formatValue(sun.adjustedHours)} peak sun-hours before each day’s weather percentage.`],
     ['solarChargerAmps', 'SolarCharger', config.solarChargerAmps ? `${config.solarChargerAmps} A MPPT` : 'No MPPT', `Modeled output limit ${formatValue(config.solarChargerAmps * config.chargeVoltage)} W at ${formatValue(config.chargeVoltage)} V. Confirm panel input voltage and current separately.`],
-    ['alternatorWatts', 'Alternator', config.alternatorWatts ? `${config.alternatorWatts} W DC-DC` : 'No DC-DC', `Battery-side output. At its rated output the charger draws about ${Math.ceil(config.alternatorWatts / (state.assumptions.alternatorEfficiencyPct / 100))} W from the vehicle.`],
+    ['alternatorWatts', 'Alternator', config.alternatorWatts ? `${formatValue(config.alternatorWatts)} W DC-DC` : 'No DC-DC', `Up to ${formatValue(config.alternatorWatts / config.chargeVoltage, 2)} A at ${formatValue(config.chargeVoltage)} V. This needs about ${Math.ceil(config.alternatorWatts / config.alternatorEfficiency)} W from the vehicle.`],
     ['shoreAmps', 'Shore', config.shoreAmps ? `${config.shoreAmps} A DC charger` : 'No shore charger', `Up to ${formatValue(config.shoreAmps * config.chargeVoltage)} W at the battery bus during scheduled shore time.`],
     ['inverterWatts', 'Inverter', inverterWatts ? `${inverterWatts} W continuous` : 'No inverter', `Scheduled AC demand: ${Math.ceil(profile.continuousAcWatts)} W running, ${Math.ceil(profile.peakAcWatts)} W with coincident startup peaks.`]
   ];
@@ -3569,6 +3903,7 @@ function calculate() {
   updateBreakdown(profile.entries);
   renderChart(trip);
   lastPlan = { profile, flow, selected, config, trip, tripMinimum, minimumBank, suggestion, faults, minimumAh, backupOK };
+  refreshDriveGuide();
   refreshInspection();
   if (!initializing && !applyingPreset && state.activePreset && JSON.stringify(buildSettingsPayload()) !== presetSignature) {
     showActivePreset(null);
@@ -3674,9 +4009,8 @@ async function init() {
     }
   );
 
-  uiSetters.altPower = wireRange("altPower", "altPowerValue", (v) => `${formatValue(v)} W`, (value) => {
-    state.alternator.powerWatts = value;
-  });
+  wireChargerControls();
+  wireDriveGuide();
 
   uiSetters.driveHoursDay = wireRange(
     "driveHoursDay",
@@ -3691,6 +4025,7 @@ async function init() {
       });
     }
   );
+  addRangeUnit('driveHoursDay', 'h');
 
   uiSetters.autonomyDays = wireRange(
     "autonomyDays",
@@ -3761,6 +4096,10 @@ async function init() {
   await loadInitialPlan();
   initializing = false;
   calculate();
+  if (location.hash === '#driveGuide') {
+    byId('driveGuide').open = true;
+    byId('driveGuide').scrollIntoView();
+  }
 }
 
 document.addEventListener("DOMContentLoaded", init);

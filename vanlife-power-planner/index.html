@@ -10,8 +10,8 @@
     <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <meta name="description" content="Plan your van's power system with timed appliances, driving and weather scenarios, and a battery reserve simulation." />
     <link rel="stylesheet" href="../assets/fonts/typography.css?v=20261213" />
-    <link rel="stylesheet" href="styles.css?v=20261213-theme" />
-    <script type="module" src="app.js?v=20261213-theme"></script>
+    <link rel="stylesheet" href="styles.css?v=20261213-driving" />
+    <script type="module" src="app.js?v=20261213-driving"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your daily energy use and show the battery forecast.</noscript>
@@ -132,7 +132,65 @@
 
           <section class="panel-section" id="charging" aria-labelledby="charging-title">
             <h2 id="charging-title">How will you recharge?</h2>
-            <p class="section-copy">Turn off any sources you won’t have. If you’ll plug in at a campsite, add those hours in <a href="#trip">Trip</a>.</p>
+            <p class="section-copy">Choose the sources you’ll use. Add campsite hookups in <a href="#trip">Trip</a>.</p>
+
+            <details id="driveGuide" class="drive-guide">
+              <summary>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3h3l3 4v4h-2m-4 0H8m-4 0H2v-1m14-7v4h6M10 6.5l-3 4h4l-3 4"/><circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="17.5" r="2"/></svg>
+                <span>Can I skip solar?<small>Find your daily driving time.</small></span>
+              </summary>
+              <div class="drive-guide-body">
+                <p>A DC-DC charger uses your van’s alternator to charge the battery that runs your appliances. See if driving alone can cover your needs without solar or campsite hookups.</p>
+                <div class="drive-options">
+                  <label>DC-DC charger
+                    <select id="driveSource">
+                      <option value="renogy">Renogy 12 V · 40 A</option>
+                      <option value="own" id="ownChargerOption">My DC-DC charger</option>
+                    </select>
+                  </label>
+                  <label id="exampleCurrentLabel">Charge setting
+                    <select id="exampleCurrent">
+                      <option value="40">40 A</option>
+                      <option value="30">30 A</option>
+                      <option value="20">20 A</option>
+                      <option value="10">10 A</option>
+                    </select>
+                  </label>
+                </div>
+                <p class="assumption-note"><span id="driveSourceNote"></span> <a id="driveProduct" href="https://www.renogy.com/collections/dc-dc-battery-chargers/products/12v-40a-dc-to-dc-battery-charger" target="_blank" rel="noopener">Renogy specs</a></p>
+                <div class="drive-goal">
+                  <strong id="driveTarget"></strong>
+                  <p id="driveTargetWhy"></p>
+                  <p id="driveTripMinimum" class="assumption-note"></p>
+                </div>
+                <div class="field-row">
+                  <label for="previewDrive">Your daily drive</label>
+                  <output id="previewDuration" for="previewDrive"></output>
+                </div>
+                <div class="drive-track">
+                  <input type="range" id="previewDrive" min="0" max="360" value="60" step="1" aria-describedby="driveOutcome" />
+                  <span id="driveMarker" aria-hidden="true"></span>
+                </div>
+                <div class="drive-scale"><span>Parked</span><button id="matchDriving" class="text-btn" type="button">Try the target</button><span id="driveScaleEnd">6 hr</span></div>
+                <div class="drive-outcome" aria-live="polite" aria-atomic="true">
+                  <strong id="driveStatus">Driving only · Preview</strong>
+                  <p id="driveOutcome"></p>
+                  <p id="driveCharge"></p>
+                </div>
+                <details class="charger-help" id="driveAssumptions">
+                  <summary>How this works &amp; what to check</summary>
+                  <p id="driveMath"></p>
+                  <p>We test one drive each day at the start times in Trip, in five-minute steps. The daily target keeps up if the trip repeats. A shorter drive may work once by drawing on stored charge. Your separate backup goal affects battery sizing.</p>
+                  <p id="renogySpecs">The Renogy RBC40D1U is a 12 V to 12 V charger rated up to 40 A and 584 W. We assume 90% conversion from the <a href="https://www.renogy.com/cdn/shop/files/RBC40D1U-G2_20RBC20D1U-G1_E3_80_9012V_2020A40A_20Battery_20Charger_20EN_E3_80_91_UM_A3.pdf?v=15654249396075011949#page=29" target="_blank" rel="noopener">manual’s 600 W input limit</a>, so we model at most 540 W. Heat and limited alternator capacity can reduce output.</p>
+                  <p>Check the battery charge limit, available alternator power and charger compatibility with a qualified installer. For a closer estimate, enter the <a href="#vehicleMaxWatts">power available from your van</a> or use your measured charger output in <a href="#while-driving">While driving</a>.</p>
+                </details>
+                <p class="assumption-note" id="driveApplyNote"></p>
+                <div class="drive-actions">
+                  <button class="primary-btn compact-btn" type="button" id="applyDriving">Use this setup</button>
+                  <button class="ghost-btn compact-btn" type="button" id="undoDriving" hidden>Undo</button>
+                </div>
+              </div>
+            </details>
 
             <div class="recharge-block">
               <div class="block-header">
@@ -214,7 +272,7 @@
               </div>
             </div>
 
-            <div class="recharge-block">
+            <div class="recharge-block" id="while-driving">
               <div class="block-header">
                 <h3>While driving</h3>
                 <div class="segmented" id="alternatorToggle" role="group" aria-label="Alternator charging">
@@ -224,19 +282,38 @@
               </div>
               <p id="altPowerOverride" class="override-note" hidden></p>
               <div id="alternatorControls" class="control-stack">
-                <p class="assumption-note">Use the output on your DC-DC charger. It transfers power from the van’s alternator to your battery.</p>
-                <label class="field-row" for="altPower">
-                  <span>Charger output (W)</span>
-                  <output id="altPowerValue">700 W</output>
-                </label>
-                <input type="range" id="altPower" min="0" max="3000" step="50" value="700" />
+                <p id="exampleNotice" class="assumption-note" hidden></p>
+                <div class="field-row charger-heading">
+                  <label for="altPower">DC-DC charger output</label>
+                  <div class="segmented" id="chargerUnit" role="group" aria-label="Charger output unit">
+                    <button type="button" class="seg-btn active" data-unit="A" aria-pressed="true">Amps (A)</button>
+                    <button type="button" class="seg-btn" data-unit="W" aria-pressed="false">Watts (W)</button>
+                  </div>
+                  <output id="altPowerValue" for="altPower">50 A</output>
+                </div>
+                <input type="range" id="altPower" min="0" max="100" step="5" value="50" aria-describedby="chargerConversion" />
+                <p class="assumption-note charger-conversion" id="chargerConversion"></p>
+                <details class="charger-help">
+                  <summary>Where do I find this number?</summary>
+                  <p>Look for <strong>Output</strong> or <strong>Charge current</strong> on the DC-DC charger that feeds your house battery. The alternator’s amp rating covers the whole van.</p>
+                  <p>For a label like <strong>50 A / 700 W</strong>, enter 50 in Amps above and 700 below. The planner uses the lower limit.</p>
+                  <label class="field-row" for="chargerMaxWatts">
+                    <span>Charger power limit (W)</span>
+                    <input class="exact-input" id="chargerMaxWatts" type="number" min="0" max="20000" step="any" placeholder="Optional" />
+                  </label>
+                  <p>Watts = amps × charging voltage. You can adjust the <a href="#chargeVoltage">charging voltage in Trip</a>.</p>
+                </details>
 
                 <label class="field-row" for="driveHoursDay">
                   <span>Hours of driving each day</span>
                   <output id="driveHoursDayValue">1.0 hr</output>
                 </label>
                 <input type="range" id="driveHoursDay" min="0" max="10" step="0.25" value="1" />
-                <p class="assumption-note" id="driveNote"></p>
+                <div class="drive-estimate">
+                  <p id="driveEstimate" aria-live="polite" aria-atomic="true"></p>
+                  <p class="assumption-note"><span id="driveNote"></span> <a href="#tripSchedule">Edit individual days in Trip</a></p>
+                  <a class="assumption-note" id="ownDriveGuide" href="#driveGuide">How much driving would I need without solar?</a>
+                </div>
               </div>
             </div>
           </section>

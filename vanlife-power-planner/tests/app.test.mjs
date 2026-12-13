@@ -84,7 +84,7 @@ test('gross generation can be unused while the battery net is zero', () => {
   const { run, element } = app();
   run(`Object.values(state.loads).forEach(load => load.enabled = false);
     state.solar.enabled = false;
-    state.alternator.powerWatts = 100; state.alternator.driveHoursDay = 0.5;
+    setChargerRating('W', 100); state.alternator.driveHoursDay = 0.5;
     state.trip.startSocPct = 100; calculate();`);
   assert.equal(element('dailyRecharge').textContent, '50 Wh/day');
   assert.equal(element('netFromBattery').textContent, '0 Wh/day');
@@ -110,6 +110,124 @@ test('battery voltage presets distinguish nominal energy and charger output volt
   assert.equal(run('lastPlan.trip.daily[0].shoreWh'), 288);
   assert.match(element('componentShoreNote').textContent, /576 W/);
 });
+test('the charger keeps the entered amps or watts fixed as the charging voltage changes', () => {
+  const {run, element} = app();
+  run("applyPreset('weekender'); state.trip.schedule = []; state.alternator.driveHoursDay = 2; calculate()");
+  assert.equal(run('chargerUnit()'), 'A');
+  assert.equal(run('lastPlan.config.alternatorWatts'), 710);
+  assert.match(element('chargerConversion').textContent, /14.2 V.*710 W/);
+  assert.match(element('driveEstimate').textContent, /1,420\sWh\/day.*2 hours/);
+  assert.equal(run('lastPlan.trip.daily[0].alternatorWh'), 1420);
+  run("setBatteryDefaults('lifepo4', 24); calculate()");
+  assert.equal(run('lastPlan.config.alternatorWatts'), 1420);
+  run("changeChargerUnit('W'); setBatteryDefaults('agm', 12); calculate()");
+  assert.equal(run('lastPlan.config.alternatorWatts'), 1420);
+  assert.match(element('chargerConversion').textContent, /14.4 V.*98.61 A/);
+  run("setChargerRating('W', 700); for (let i=0; i<10; i++) { changeChargerUnit('A'); changeChargerUnit('W'); } calculate()");
+  assert.equal(run('lastPlan.config.alternatorWatts'), 700);
+});
+test('the driving estimate reflects the charger cap, vehicle, schedule, overrides and temperature', () => {
+  const { run, element } = app();
+  run(`applyPreset('weekender'); state.trip.days=2; state.alternator.maxOutputWatts=700;
+    state.trip.schedule[0].driveHours=2; state.trip.schedule[1].driveHours=0; calculate()`);
+  assert.equal(run('lastPlan.config.alternatorWatts'), 700);
+  assert.match(element('driveEstimate').textContent, /schedule.*700\sWh\/day/);
+  assert.match(element('chargerConversion').textContent, /710 W.*700 W/);
+  run("changeChargerUnit('W'); changeChargerUnit('A'); state.trip.vehicleMaxWatts=500; calculate()");
+  assert.equal(run('state.alternator.outputAmps'), 50);
+  assert.equal(run('lastPlan.trip.daily[0].alternatorWh'), 880);
+  assert.match(element('driveEstimate').textContent, /440\sWh\/day/);
+  assert.match(element('chargerConversion').textContent, /vehicle.*440 W/);
+  run("state.componentMode='manual'; state.manualComponents.alternatorWatts='300'; calculate()");
+  assert.match(element('driveEstimate').textContent, /300\sWh\/day/);
+  run("state.trip.batteryTempF=25; calculate()");
+  assert.match(element('driveEstimate').textContent, /0 Wh\/day.*temperature/);
+  run("changeScenario('parked')");
+  assert.match(element('driveEstimate').textContent, /No driving.*0 Wh\/day/);
+});
+test('amp ratings and the optional watt ceiling survive sharing, restoration and charger replacement', () => {
+  const { run, plain } = app();
+  run(`applyPreset('weekender'); setChargerRating('A', 42.75); state.alternator.maxOutputWatts=600;
+    var original = buildSettingsPayload(); var shared = sharedPayload(false); setPlannedComponent('alternatorWatts',900); calculate()`);
+  assert.equal(run('lastPlan.config.alternatorWatts'), 900);
+  assert.equal(run('chargerUnit()'), 'W');
+  assert.equal(run('original.defaults.alternator.powerWatts'), 600);
+  for (const source of ['shared', 'original']) {
+    run(`applySettingsFromPayload(${source})`);
+    assert.equal(run('chargerUnit()'), 'A');
+    assert.equal(run('state.alternator.outputAmps'), 42.75);
+    assert.equal(run('lastPlan.config.alternatorWatts'), 600);
+  }
+  run("applySettingsFromPayload({version:2,defaults:{alternator:{powerWatts:700}}}); setBatteryDefaults('lifepo4',24); calculate()");
+  assert.equal(run('chargerUnit()'), 'W');
+  assert.equal(run('lastPlan.config.alternatorWatts'), 700);
+  assert.equal(run('state.alternator.maxOutputWatts'), undefined);
+  const before = plain('buildSettingsPayload()');
+  for (const bad of [{ outputAmps: -1 }, { outputAmps: '30' }, { maxOutputWatts: -1 }]) {
+    assert.throws(() => run(`applySettingsFromPayload({defaults:{alternator:${JSON.stringify(bad)}}})`));
+    assert.deepEqual(plain('buildSettingsPayload()'), before);
+  }
+});
+
+test('the Renogy preview leaves the plan intact until applied and matches the resulting forecast', () => {
+  const {run,plain,element} = app();
+  run(`applyPreset('weekender'); state.trip.schedule[0].shoreHours=2; state.componentMode='manual';
+    Object.assign(state.manualComponents,{solarWatts:'600', alternatorWatts:'900',batteryAh:'400'}); calculate();`);
+  const previous = plain('buildSettingsPayload()');
+  run('drivePreview=buildDrivePreview(lastPlan,true,40)');
+  assert.deepEqual(plain('buildSettingsPayload()'),previous);
+  assert.deepEqual(plain('[drivePreview.watts,drivePreview.tripMinutes,drivePreview.dailyMinutes]'),[540,35,95]);
+  const end = run('drivingTrial(drivePreview.system,drivePreview.profile,drivePreview.days,95).trip.storedWh');
+  element('previewDrive').value='95';
+  run('applyDrivingPreview()');
+  assert.equal(run('lastPlan.trip.storedWh'),end);
+  assert.equal(run('lastPlan.config.solarWatts'),0);
+  assert.equal(run('state.manualComponents.batteryAh'),'400');
+  assert.equal(run('lastPlan.config.alternatorEfficiency'),.9);
+  assert.equal(run('sumDays(lastPlan.trip,"shoreWh")'),0);
+  assert.equal(run('lastPlan.config.alternatorWatts'),540);
+  run("var driveFile=sharedPayload(false); applyPreset('remote'); applySettingsFromPayload(driveFile)");
+  assert.equal(run('lastPlan.trip.storedWh'),end);
+  assert.equal(run('state.alternator.example'),'renogy40');
+  assert.equal(run('matchesDrivingPlan(buildDrivePreview(lastPlan,true,40),95)'),true);
+  assert.equal(run('matchesDrivingPlan(buildDrivePreview(lastPlan,true,30),95)'),false);
+  assert.equal(run('matchesDrivingPlan(buildDrivePreview(lastPlan,true,40),90)'),false);
+  run('applySettingsFromPayload(undoPlan)');
+  assert.deepEqual(plain('buildSettingsPayload()'),previous);
+});
+
+test('a previously selected 12 V example stops charging when the battery changes to 24 V', () => {
+  const {run,element} = app();
+  element('previewDrive').value='95';
+  run(`applyPreset('weekender'); drivePreview=buildDrivePreview(lastPlan,true,40); applyDrivingPreview();
+    setBatteryDefaults('lifepo4',24); calculate();`);
+  assert.equal(run('lastPlan.config.alternatorWatts'),0);
+  assert.equal(run('sumDays(lastPlan.trip,"alternatorWh")'),0);
+  assert.match(element('tripAdvice').textContent,/12 V Renogy/);
+  assert.match(run('buildDrivePreview(lastPlan,false,40).issue'),/12 V/);
+  run("setBatteryDefaults('lifepo4',12); calculate()");
+  assert.equal(run('lastPlan.config.alternatorWatts'),540);
+});
+
+test('the driving comparison checks available input, charge settings, lockouts and battery compatibility', () => {
+  const {run} = app();
+  run("applyPreset('weekender')");
+  assert.equal(run('buildDrivePreview(lastPlan,true,20).watts'),284);
+  assert.equal(run('buildDrivePreview(lastPlan,false,40).watts'),710);
+  run('state.trip.vehicleMaxWatts=400; calculate()');
+  assert.equal(run('buildDrivePreview(lastPlan,true,40).watts'),360);
+  assert.equal(run('buildDrivePreview(lastPlan,false,40).watts'),352);
+  run('state.trip.maxChargeAmps=20; calculate()');
+  assert.match(run('buildDrivePreview(lastPlan,true,40).issue'),/20 A.*lower/);
+  run("changeScenario('winter')");
+  assert.match(run('buildDrivePreview(lastPlan,true,20).issue'),/temperature/);
+  run("changeScenario(''); setBatteryDefaults('lifepo4',24); calculate()");
+  assert.match(run('buildDrivePreview(lastPlan,true,20).issue'),/12 V/);
+  assert.equal(run('buildDrivePreview(lastPlan,false,40).issue'),'');
+  run("setBatteryDefaults('nmc',12); calculate()");
+  assert.equal(run('renogyCompatible()'),false);
+  assert.throws(()=>run("applySettingsFromPayload({defaults:{alternator:{example:'renogy40',outputAmps:90,maxOutputWatts:584}}})"));
+});
 test('custom watts, duty, custom appliances, manual sizes, and trip schedule survive export/import', () => {
   const { run, plain } = app();
   run(`state.loads.fridge.customWatts=55; state.loads.laptop.customWatts=120;
@@ -132,10 +250,14 @@ test('invalid settings are rejected without partially changing the active plan',
   assert.throws(() => run(`applySettingsFromPayload({assumptions:{ledWatts:30,fridgeDutyFactor:'bad'}});`));
   assert.deepEqual(plain('buildSettingsPayload()'), before);
 });
-test('legacy version 1 settings remain compatible', () => {
+test('legacy version 1 settings restore watts and daily driving hours over an existing schedule', () => {
   const { run } = app();
+  run("applyPreset('weekender'); state.trip.schedule[0].driveHours = 2;");
   const old = fs.readFileSync(new URL('./fixtures/v1-plan.json', import.meta.url), 'utf8');
   run(`applySettingsFromPayload(${old});`);
+  assert.equal(run('chargerUnit()'), 'W');
+  assert.equal(run('lastPlan.config.alternatorWatts'), 700);
+  assert.ok(run('lastPlan.trip.daily.every(day => day.alternatorWh === 700)'));
   assert.equal(run('state.installedAh'), 400);
   assert.equal(run('state.loads.laptop.hours'), 3);
 });
@@ -204,7 +326,7 @@ test('cloudy week sizes the retained bank for both targets and tests the propose
   const { run, plain } = app();
   run("applyPreset('weekender'); changeScenario('cloudy');");
   assert.deepEqual(plain('[lastPlan.minimumAh,lastPlan.tripMinimum.value,lastPlan.minimumBank.value]'), [174,214,300]);
-  assert.deepEqual(plain('[lastPlan.suggestion.battery.value,lastPlan.suggestion.solarWatts,lastPlan.suggestion.alternatorWatts]'), [200,400,700]);
+  assert.deepEqual(plain('[lastPlan.suggestion.battery.value,lastPlan.suggestion.solarWatts,lastPlan.suggestion.alternatorWatts]'), [200,400,710]);
   run("setPlannedComponent('batteryAh', lastPlan.minimumBank.value); calculate();");
   assert.ok(run('lastPlan.trip.passes && lastPlan.backupOK'));
 });
@@ -216,7 +338,7 @@ test('recommendations pass both goals across presets and do not upsize a redunda
     for (const scenario of ['sunny','cloudy','parked','winter']) {
       run("changeScenario('" + scenario + "')");
       assert.ok(run('lastPlan.suggestion.result.passes && lastPlan.suggestion.battery.value >= lastPlan.minimumAh'));
-      assert.equal(run('lastPlan.suggestion.alternatorWatts'), run('state.alternator.powerWatts'));
+      assert.equal(run('lastPlan.suggestion.alternatorWatts'), run('lastPlan.config.alternatorWatts'));
     }
   }
 });
@@ -252,7 +374,7 @@ test('anonymous sharing preserves estimated inputs without precise location, ele
 test('DC-DC upgrades use timed driving, respect input limits and stop at the first working tier', () => {
   const {run, plain} = app();
   run(`applyPreset('weekender'); state.solar.enabled = false; state.autonomyDays = 1;
-    state.alternator.powerWatts = 300;
+    setChargerRating('W', 300);
     state.trip.schedule.forEach(day => Object.assign(day, {driveHours: 1, driveStartHour: 11}));`);
   for (const [limit, bank, output] of [[null,400,300], [900,200,700], [1200,100,900], [4000,100,900]]) {
     run('state.trip.vehicleMaxWatts = ' + limit + '; calculate()');
