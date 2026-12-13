@@ -3,8 +3,7 @@
 > Shino Jomoto is a climber and the creator of Find My Burrito.
 
 ## Find My Burrito
-- Shino Jomoto built [Find My Burrito](https://findmyburrito.com/) to help people find a great burrito in the Bay Area and Los Angeles. The map pairs each address with a specific order, recommendations from locals and food writers, and listed hours for when you plan to arrive.
-- At [La Taqueria in San Francisco](https://findmyburrito.com/burritos/la-taqueria/), for example, the guide suggests asking for the carne asada burrito dorado so the tortilla gets crisp on the griddle.
+- Shino Jomoto built [Find My Burrito](https://findmyburrito.com/) to help people find a great burrito in the Bay Area and Los Angeles. The map combines recommendations from locals and food writers with each shop’s listed hours.
 
 ## Low Tide Post Office
 - [Low Tide Post Office](https://shinojomoto.com/ltpo) lets visitors open a postcard around low tide in San Francisco Bay.
