@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; background: #f7f2e5; color: #173d3f; font: 16px/1.5 system-ui, sans-serif; }
+    body { margin: 0; background: #f7f2e5; color: #173d3f; font: 16px/1.5 var(--site-font); }
     main { max-width: 42rem; margin: 6vh auto; padding: 0 1.25rem; }
     header, article { border-bottom: 1px solid #a3ada1; padding: 1.25rem 0; }
-    h1 { margin: 0; font: normal clamp(2rem, 5vw, 3rem)/1.1 Georgia, serif; }
+    h1 { margin: 0; font: normal clamp(2rem, 5vw, 3rem)/1.1 var(--site-font); }
     header p, time { color: #456360; font-size: .9rem; }
     header p { margin: .5rem 0 0; }
-    article p { margin: .6rem 0 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font: italic 1.45rem/1.4 Georgia, serif; }
+    article p { margin: .6rem 0 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font: italic 1.45rem/1.4 var(--site-font); }
     button { padding: .5rem .9rem; min-height: 42px; border: 1px solid #9b4c36; border-radius: 3px; background: transparent; color: #813721; cursor: pointer; font: inherit; }
     button + button { margin-left: .5rem; color: #173d3f; border-color: #89998d; }
     button:focus-visible, article:focus-visible { outline: 2px solid #235c5e; outline-offset: 3px; }
     button:disabled { opacity: .6; }
     #status { color: #456360; }
   </style>
+  <link rel="stylesheet" href="https://shinojomoto.com/assets/fonts/typography.css">
 </head>
 <body>
   <main>

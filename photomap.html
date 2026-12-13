@@ -53,7 +53,7 @@
         .marker-cluster div {
             background: #4A6B8A;
             color: #fff;
-            font-family: "Franklin Gothic Medium", "Franklin Gothic", Arial, sans-serif;
+            font-family: var(--heading-font);
             font-size: 0.8rem;
             font-weight: 400;
         }
@@ -117,7 +117,7 @@
         }
 
         .photo-popup .popup-title {
-            font-family: "Franklin Gothic Medium", "Franklin Gothic", "ITC Franklin Gothic", "Arial Narrow", Arial, sans-serif;
+            font-family: var(--heading-font);
             font-size: 0.95rem;
             margin: 0;
             color: #1b1916;
@@ -139,7 +139,7 @@
             font-size: 0.8rem;
             color: #4A6B8A;
             padding: 4px 10px;
-            font-family: "Franklin Gothic Medium", "Franklin Gothic", Arial, sans-serif;
+            font-family: var(--heading-font);
             transition: background 150ms ease, color 150ms ease;
         }
 
@@ -149,12 +149,13 @@
         }
 
         .popup-hint {
-            font-family: "IBM Plex Mono", monospace;
+            font-family: var(--site-font);
             font-size: 0.65rem;
             color: #9aa5b0;
             letter-spacing: 0.04em;
         }
     </style>
+    <link rel="stylesheet" href="/assets/fonts/typography.css">
 </head>
 <body>
     <div id="photomap"></div>

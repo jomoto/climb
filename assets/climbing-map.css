@@ -9,7 +9,7 @@
     position: relative;
     background: #83b6b7;
     color: var(--pine);
-    font: 15px/1.4 system-ui, sans-serif;
+    font: 15px/1.4 var(--site-font);
 }
 
 .atlas [hidden] { display: none; }
@@ -103,7 +103,7 @@
     isolation: isolate;
 }
 .panel-heading h1 {
-    font: normal 36px/1.1 Georgia, serif;
+    font: 600 36px/1.1 var(--heading-font);
     letter-spacing: -.045em;
 }
 .panel-heading p {
@@ -234,7 +234,7 @@
 .photo-detail .photo-open-label { right: 12px; bottom: 12px; }
 /* Reserve two title lines so repeated Next clicks land on the same button. */
 .caption { padding: 16px 20px 20px; min-height: 122px; }
-.caption h2 { font: normal 27px/1.1 Georgia, serif; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.caption h2 { font: 600 27px/1.1 var(--heading-font); letter-spacing: -.03em; overflow-wrap: anywhere; }
 .caption p { font-size: 15px; }
 .photo-nav { padding: 0; border-top: 1px solid var(--rule); }
 .photo-nav button { flex: 1; min-height: 50px; }
@@ -248,7 +248,7 @@
     background: var(--pine);
     color: #fbed9f;
     box-shadow: 0 0 0 1px #14353866, 0 3px 7px #112f3166;
-    font: 750 15px/1 system-ui, sans-serif;
+    font: 750 15px/1 var(--site-font);
     transition: box-shadow .15s;
     display: grid;
     place-items: center;
@@ -277,7 +277,7 @@
     color: var(--pine);
     padding: 8px 11px;
     border-radius: 7px;
-    font: 600 13px/1.25 system-ui, sans-serif;
+    font: 600 13px/1.25 var(--site-font);
     width: max-content;
     max-width: min(220px, 60vw);
     box-shadow: 0 2px 6px #102b2830;

@@ -17,7 +17,7 @@
 body {
     margin: 0;
     min-height: 100vh;
-    font-family: "IBM Plex Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-family: var(--site-font);
     background: radial-gradient(circle at top left, #222840 0%, var(--bg) 55%, var(--bg-dark) 100%);
     color: var(--ink);
 }
@@ -81,9 +81,9 @@ iframe {
 
 .home-copy h1 {
     margin: 0;
-    font-family: "Franklin Gothic Medium", "Franklin Gothic", "ITC Franklin Gothic", "Arial Narrow", Arial, sans-serif;
+    font-family: var(--heading-font);
     font-size: clamp(5rem, 9vw, 9rem);
-    font-weight: 400;
+    font-weight: 600;
     letter-spacing: -0.065em;
     line-height: 0.78;
     color: transparent;
@@ -146,7 +146,7 @@ iframe {
     justify-content: center;
     gap: 0.4em;
     padding: 8px 10px;
-    font-family: "Franklin Gothic Medium", "Franklin Gothic", "ITC Franklin Gothic", "Arial Narrow", Arial, sans-serif;
+    font-family: var(--heading-font);
     font-size: clamp(1rem, 1.7vw, 1.28rem);
     text-align: center;
     text-wrap: balance;
@@ -237,9 +237,9 @@ iframe {
 }
 
 .climbing-reports h2 {
-    font-family: Georgia, "Times New Roman", serif;
+    font-family: var(--heading-font);
     font-size: 1.5rem;
-    font-weight: 400;
+    font-weight: 600;
     letter-spacing: -0.04em;
     line-height: 1.2;
     margin: 0;
@@ -271,7 +271,7 @@ iframe {
 }
 
 .climbing-reports a {
-    font-family: "IBM Plex Mono", monospace;
+    font-family: var(--site-font);
     font-size: 0.8rem;
     color: var(--ink);
     display: inline-flex;
@@ -290,7 +290,7 @@ iframe {
 }
 
 .climbing {
-    font-family: "IBM Plex Mono", monospace;
+    font-family: var(--site-font);
     isolation: isolate;
 }
 
@@ -317,9 +317,9 @@ iframe {
 }
 
 .climbing .site-brand {
-    font-family: Georgia, "Times New Roman", serif;
+    font-family: var(--heading-font);
     font-size: 1.65rem;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: -0.045em;
     text-transform: none;
 }
@@ -376,7 +376,7 @@ body.about {
 
 .about-text p {
     font-size: clamp(1rem, 1.6vw, 1.2rem);
-    font-weight: 300;
+    font-weight: 400;
     line-height: 1.8;
     color: rgba(255, 255, 255, 0.9);
     margin: 0;

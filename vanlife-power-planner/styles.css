@@ -21,7 +21,7 @@
   --chart-reserve: #efba90;
   --chart-reserve-area: #efba901a;
   --body-face: var(--site-font, "Trebuchet MS", Arial, sans-serif);
-  --display-face: Georgia, "Times New Roman", serif;
+  --display-face: var(--heading-font);
   --page-gutter: clamp(1rem, 4.5vw, 4.5rem);
   --radius: 4px;
 }
@@ -148,7 +148,7 @@ a:hover { text-decoration-thickness: 2px; }
 
 .hero h1 {
   color: var(--ink);
-  font: 400 clamp(3rem, 5.75vw, 5.65rem)/0.99 var(--display-face);
+  font: 600 clamp(3rem, 5.75vw, 5.65rem)/0.99 var(--display-face);
   letter-spacing: -0.066em;
   text-wrap: balance;
 }
@@ -234,7 +234,7 @@ a:hover { text-decoration-thickness: 2px; }
 }
 
 .panel-section > h2, .results-heading h2 {
-  font: 400 clamp(1.85rem, 3vw, 2.65rem)/1.08 var(--display-face);
+  font: 600 clamp(1.85rem, 3vw, 2.65rem)/1.08 var(--display-face);
   letter-spacing: -0.048em;
 }
 
@@ -773,7 +773,7 @@ button:disabled:hover { background: transparent; }
 
 #dailyUseBig {
   color: var(--ink);
-  font: 400 clamp(2rem, 3.5vw, 3.1rem)/1.08 var(--display-face);
+  font: 600 clamp(2rem, 3.5vw, 3.1rem)/1.08 var(--display-face);
   letter-spacing: -0.05em;
   overflow-wrap: anywhere;
 }
@@ -872,7 +872,7 @@ button:disabled:hover { background: transparent; }
 }
 
 .map-header { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; }
-.map-header h3 { font: 400 clamp(1.35rem, 3vw, 1.92rem)/1.12 var(--display-face); letter-spacing: -0.035em; }
+.map-header h3 { font: 600 clamp(1.35rem, 3vw, 1.92rem)/1.12 var(--display-face); letter-spacing: -0.035em; }
 .map-copy, .map-selection { margin-block: 0.45rem; color: var(--muted); font-size: 0.87rem; }
 .precision-map { height: min(52vh, 30rem); min-height: 14rem; border: 1px solid var(--rule); }
 

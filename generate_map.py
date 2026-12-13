@@ -206,6 +206,7 @@ with open(CSV_FILE_PATH, newline="", encoding="utf-8") as csv_file:
 center_location = [37.5, -119.5]
 mymap = folium.Map(location=center_location, zoom_start=6)
 mymap.get_root().header.add_child(Element(
+    '<link rel="stylesheet" href="/assets/fonts/typography.css">\n'
     '<link rel="canonical" href="https://shinojomoto.com/map">\n'
     '<script defer src="/assets/clean-url.js"></script>'
 ))
