@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readPhotos, filterPhotos, nearestPhotos, groupPins } from '../assets/photo-catalog.js';
+import { readPhotos, filterPhotos, nearestPhotos, createPhotoTour, groupPins } from '../assets/photo-catalog.js';
 import { photoPlaces } from '../assets/photo-places.js';
 
 const photos = readPhotos(readFileSync(new URL('../photos.csv', import.meta.url), 'utf8'));
@@ -40,6 +40,45 @@ test('photos at identical GPS points are separate nearby stops', () => {
     assert.equal(nearby.length, photos.length - 1);
     assert.equal(nearby.includes(first), false);
     assert.ok(nearby.slice(0, 3).every(p => p.lat === first.lat && p.lng === first.lng));
+});
+
+test('Next continues past the Smith Rock pair, visits every photo and wraps in both directions', () => {
+    const smith = photos.find(photo => photo.filename === 'smith_rocks.jpg');
+    const karate = photos.find(photo => photo.filename === 'karate_crack.jpg');
+    const tour = createPhotoTour(smith, photos, photos, [smith, karate]);
+    const route = [];
+    for (let i = 0; i < photos.length; i++) {
+        assert.equal(tour.position, i + 1);
+        route.push(tour.current);
+        tour.move(1);
+    }
+    assert.deepEqual(route.slice(0, 2), [smith, karate]);
+    assert.equal(route[2], nearestPhotos(karate, photos).find(photo => photo !== smith));
+    assert.deepEqual(new Set(route), new Set(photos));
+    assert.equal(tour.current, smith);
+    tour.move(-1);
+    assert.equal(tour.current, route.at(-1));
+    for (const photo of route) {
+        tour.move(1);
+        assert.equal(tour.current, photo);
+    }
+});
+
+test('the current group and search matches come first, even when other photos are closer', () => {
+    const [start, near, match, group] = [0, 1, 2, 3].map(lng => ({ lat: 0, lng }));
+    const all = [start, near, match, group];
+    const tour = createPhotoTour(start, all, [start, match, group], [start, group]);
+    for (const expected of [group, match, near, start]) {
+        tour.move(1);
+        assert.equal(tour.current, expected);
+    }
+    const single = createPhotoTour(start, all, [start]);
+    single.move(1);
+    assert.equal(single.current, near);
+    single.move(-1);
+    assert.equal(single.current, start);
+    single.move(-1);
+    assert.equal(single.current, group);
 });
 
 test('clusters cover each photo exactly once and remain separated after merging', () => {

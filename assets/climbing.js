@@ -1,4 +1,4 @@
-import { readPhotos, filterPhotos, nearestPhotos } from './photo-catalog.js';
+import { readPhotos, filterPhotos, createPhotoTour } from './photo-catalog.js';
 import { bindPhotoPreview, renderPhoto, showPhotoViewer } from './photo-viewer.js';
 import { createPhotoMap } from './photo-map.js';
 
@@ -15,9 +15,7 @@ const detail = $('.photo-detail');
 const share = $('.share-photo span');
 const mobile = matchMedia('(max-width: 820px)');
 
-let map, photos, results, selected, opener;
-let tour = [];
-let step = 0;
+let map, photos, matches, results, selected, opener, tour;
 let copyTimer;
 
 const thumbnails = new IntersectionObserver(entries => {
@@ -51,13 +49,18 @@ function appendResults() {
     more.hidden = list.children.length === results.length;
 }
 
-function showResults(items) {
-    if (results && results.length === items.length && items.every((p, i) => p === results[i])) return;
-    results = items;
+function showCount(items) {
     const countries = new Set(items.map(photo => photo.country).filter(Boolean));
     const number = items.length;
     count.textContent = number + (number === 1 ? ' photo' : ' photos') +
         (countries.size > 1 ? ' · ' + countries.size + ' countries' : '');
+}
+
+function showResults(items) {
+    if (results && results.length === items.length && items.every((p, i) => p === results[i])) return;
+    results = items;
+    showCount(items);
+    const number = items.length;
     shuffle.disabled = !number;
     const message = $('.results-status');
     message.hidden = number > 0;
@@ -71,7 +74,7 @@ function showResults(items) {
 }
 
 function filter(animate = true) {
-    const matches = filterPhotos(photos, search.value, country.value);
+    matches = filterPhotos(photos, search.value, country.value);
     showResults(matches);
     map?.filter(matches, animate);
 }
@@ -85,15 +88,14 @@ function updateUrl(photo) {
 }
 
 function displayPhoto(animate = true) {
-    selected = tour[step];
+    selected = tour.current;
     updateUrl(selected);
     $('.browse').hidden = true;
     detail.hidden = false;
     detail.scrollTop = 0;
     $('.caption h2').textContent = selected.title;
     $('.caption p').textContent = selected.place;
-    $('.previous').disabled = step === 0;
-    $('.next').disabled = step === results.length - 1;
+    count.textContent = 'Photo ' + tour.position + ' of ' + photos.length;
     share.textContent = 'Copy link';
     // A new canvas keeps slow thumbnail responses from replacing the next shot.
     const canvas = document.createElement('canvas');
@@ -110,9 +112,7 @@ function openPhoto(photo, source, animate = true) {
     }
     const focusDetail = document.activeElement.matches(':focus-visible');
     if (!selected) opener = source;
-    if (!results.includes(photo)) showResults(filterPhotos(photos, search.value, country.value));
-    tour = [photo];
-    step = 0;
+    tour = createPhotoTour(photo, photos, matches, results);
     displayPhoto(animate);
     if (animate && focusDetail) {
         $('.back-list').focus({ preventScroll: true });
@@ -122,6 +122,7 @@ function openPhoto(photo, source, animate = true) {
 
 function closePhoto(restore = true) {
     selected = null;
+    showCount(results);
     updateUrl(null);
     detail.hidden = true;
     $('.browse').hidden = false;
@@ -160,21 +161,14 @@ function connectControls() {
     };
     shuffle.onclick = () => openPhoto(results[Math.floor(Math.random() * results.length)], shuffle);
     $('.back-list').onclick = () => closePhoto();
-    $('.previous').onclick = () => {
-        step--;
-        displayPhoto();
-        if (step === 0) $('.next').focus({ preventScroll: true });
-    };
-    $('.next').onclick = () => {
-        if (step === tour.length - 1) {
-            const next = nearestPhotos(selected, results).find(photo => !tour.includes(photo));
-            if (!next) return;
-            tour.push(next);
-        }
-        step++;
-        displayPhoto();
-        if (step === results.length - 1) $('.previous').focus({ preventScroll: true });
-    };
+    for (const [selector, direction] of [['.previous', -1], ['.next', 1]]) {
+        const button = $(selector);
+        button.disabled = photos.length < 2;
+        button.onclick = () => {
+            tour.move(direction);
+            displayPhoto();
+        };
+    }
     $('.share-photo').onclick = async () => {
         try {
             await navigator.clipboard.writeText(location.href);

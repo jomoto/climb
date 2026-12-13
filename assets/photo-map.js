@@ -111,7 +111,12 @@ export function createPhotoMap({ onView, onGroup, onSelect, onHighlight }) {
     }
 
     function refreshPins() {
-        const visible = (fitted || matches).map(project).filter(({ x, y }) =>
+        // Keep the starting view for Back to photos, even after the tour leaves it.
+        let candidates = fitted || matches;
+        if (selected && !candidates.includes(selected)) {
+            candidates = matches.includes(selected) ? matches : [selected];
+        }
+        const visible = candidates.map(project).filter(({ x, y }) =>
             x >= left && x <= frame.clientWidth && y >= 0 && y <= frame.clientHeight);
         const focus = pins.find(pin => pin.button === document.activeElement)?.photos[0];
         for (const pin of pins) pin.marker.remove();

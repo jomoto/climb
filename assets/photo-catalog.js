@@ -95,6 +95,29 @@ export function nearestPhotos(start, photos) {
     return photos.filter(photo => photo !== start).sort((a, b) => distance(start, a) - distance(start, b));
 }
 
+// Finish the current map group and search results before exploring farther.
+// Remember one circuit so reversing direction retraces the same route.
+export function createPhotoTour(start, photos, matches = photos, visible = matches) {
+    const groups = [visible, matches, photos].filter(group => group.includes(start));
+    const route = [start];
+    const visited = new Set(route);
+    let index = 0;
+
+    return {
+        get current() { return route[index]; },
+        get position() { return index + 1; },
+        move(direction) {
+            index = (index + direction + photos.length) % photos.length;
+            while (route.length <= index) {
+                const group = groups.find(items => items.some(photo => !visited.has(photo)));
+                const [next] = nearestPhotos(route.at(-1), group.filter(photo => !visited.has(photo)));
+                route.push(next);
+                visited.add(next);
+            }
+        },
+    };
+}
+
 // A pin occupies 44 CSS pixels, irrespective of the device's pixel density.
 // Merge nearby centers, including any that move into range after a merge.
 export function groupPins(points, radius = 52) {
