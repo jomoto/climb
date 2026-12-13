@@ -257,6 +257,18 @@
       "chargeMaxTempF": 122,
       "powerLoadsDuringLockout": false,
       "inverterSurgeWatts": null,
+      "batterySurgeAmps": null,
+      "startupSeconds": null,
+      "surgeRatingSeconds": null,
+      "vehicleMaxWatts": null,
+      "dischargeMinTempF": -4,
+      "dischargeMaxTempF": 122,
+      "taperStartPct": 95,
+      "peukertExponent": 1.25,
+      "autoDaylight": true,
+      "linkClimate": false,
+      "interiorOffsetF": 0,
+      "nmcVerified": false,
       "schedule": [
         {
           "solarFactor": 1,

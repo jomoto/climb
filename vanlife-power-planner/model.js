@@ -9,12 +9,32 @@ export function pickSize(required, tiers) {
   return { value: value ?? rounded, required: rounded, exceeds: value === undefined };
 }
 
-export function temperatureCapacity(tempF) {
-  const c = (tempF - 32) * 5 / 9;
-  // Generic interpolation; actual capacity depends on battery model and discharge rate.
-  if (c <= -20) return 0.5;
-  if (c <= 0) return 0.5 + (c + 20) * 0.015;
-  return clamp(0.8 + c * 0.008, 0.8, 1);
+// Planning approximations only. An entered temperature capacity takes priority.
+const CAPACITY_CURVES = {
+  lifepo4: [[-4, 0.5], [32, 0.8], [77, 1]],
+  agm: [[0, 0.5], [80, 1]],
+  nmc: [[-4, 0.5], [14, 0.75], [32, 0.85], [77, 1]]
+};
+
+export function temperatureCapacity(tempF, chemistry = 'lifepo4') {
+  const points = CAPACITY_CURVES[chemistry];
+  if (tempF <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [start, a] = points[i - 1], [end, b] = points[i];
+    if (tempF <= end) return a + (tempF - start) / (end - start) * (b - a);
+  }
+  return 1;
+}
+
+// Representative day (15th), apparent sunrise/sunset at -0.833 degrees.
+export function daylightForMonth(latitude, month) {
+  const day = [15,46,74,105,135,166,196,227,258,288,319,349][month - 1];
+  const rad = Math.PI / 180;
+  const declination = 23.44 * rad * Math.sin(2 * Math.PI * (day - 80) / 365);
+  const lat = latitude * rad;
+  const cosHour = (Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(declination))
+    / (Math.cos(lat) * Math.cos(declination));
+  return Math.round(240 / Math.PI * Math.acos(clamp(cosHour, -1, 1))) / 10;
 }
 
 export const MIN_FRIDGE_TEMP_F = -100;
@@ -106,7 +126,7 @@ export function buildLoadProfile(loads, options = {}) {
     continuousBatteryWatts = Math.max(continuousBatteryWatts, batteryRunning);
     peakBatteryWatts = Math.max(peakBatteryWatts, batteryPeak);
     hourlyWh[hour] += watts * duration;
-    segments.push({ start, end, watts });
+    segments.push({ start, end, watts, batteryRunning, batteryPeak });
   }
   const entries = activeLoads.map(device => device.entry);
   if (overheadWh > 0) entries.push({ id: 'conversion-overhead', name: 'Conversion & inverter self-draw', wh: overheadWh });
@@ -157,7 +177,7 @@ function sourceWindows(days, index, key, defaultStart) {
 
 export function batteryCapacityFactor(config) {
   const temperatureFactor = config.batteryTempCapacityPct == null
-    ? temperatureCapacity(config.batteryTempF)
+    ? temperatureCapacity(config.batteryTempF, config.chemistry)
     : config.batteryTempCapacityPct / 100;
   return temperatureFactor * config.healthPct / 100;
 }
@@ -165,6 +185,56 @@ export function batteryCapacityFactor(config) {
 function canCharge(config) {
   return (config.chemistry === 'agm' || config.batteryTempF >= (config.chargeCutoffF ?? -Infinity))
     && config.batteryTempF <= (config.chargeMaxTempF ?? Infinity);
+}
+
+export function canDischarge(config) {
+  return config.batteryTempF >= (config.dischargeMinTempF ?? -Infinity)
+    && config.batteryTempF <= (config.dischargeMaxTempF ?? Infinity);
+}
+
+// Approximate AGM rate losses above C20. Do not credit extra capacity below C20.
+function rateFactor(config, watts, capacityWh) {
+  if (config.chemistry !== 'agm' || capacityWh <= 0) return 1;
+  return Math.max(1, 20 * watts / capacityWh) ** ((config.peukertExponent ?? 1.25) - 1);
+}
+
+export function backupDemand(config, profile, batteryAh, days) {
+  const capacity = batteryAh * config.nominalVoltage * batteryCapacityFactor(config);
+  const fullDays = Math.floor(days);
+  const remainder = (days - fullDays) * 24;
+  let total = 0;
+  for (const { start, end, watts } of profile.segments) {
+    const hours = (end - start) * fullDays + clamp(remainder - start, 0, end - start);
+    total += watts * hours * rateFactor(config, watts, capacity);
+  }
+  return total;
+}
+
+export function backupRuntime(config, profile, capacityWh, availableWh) {
+  if (config.chemistry !== 'agm') return timeToReserveWithoutCharging(profile, availableWh);
+  const segments = profile.segments.map(s => ({...s, watts: s.watts * rateFactor(config, s.watts, capacityWh)}));
+  return timeToReserveWithoutCharging({segments, dailyWh: backupDemand(config, profile, config.batteryAh, 1)}, availableWh);
+}
+
+export function backupCurrentLimited(config, profile) {
+  const continuous = config.nominalVoltage * (config.maxDischargeAmps ?? Infinity);
+  const surge = config.nominalVoltage * (config.batterySurgeAmps ?? config.maxDischargeAmps ?? Infinity);
+  return profile.continuousBatteryWatts > continuous + EPSILON || profile.peakBatteryWatts > surge + EPSILON ||
+    (profile.peakBatteryWatts > continuous && config.startupSeconds != null && config.surgeRatingSeconds != null &&
+      config.startupSeconds > config.surgeRatingSeconds);
+}
+
+export function sizeBackup(config, profile, days, usableWhPerAh) {
+  if (!profile.dailyWh) return 0;
+  if (usableWhPerAh <= 0 || !canDischarge(config) || backupCurrentLimited(config, profile)) return Infinity;
+  const enough = ah => ah * usableWhPerAh + EPSILON >= backupDemand(config, profile, ah, days);
+  if (!enough(MAX_BANK_AH)) return Infinity;
+  let low = 0, high = MAX_BANK_AH;
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (enough(mid)) high = mid; else low = mid;
+  }
+  return high;
 }
 
 export function prepareTrip(config, profile, days) {
@@ -177,7 +247,8 @@ export function prepareTrip(config, profile, days) {
   const loadWindows = loadSegments.map(({ start, end }) => [start, end]);
   return days.map((day, index) => {
     const daySolarWh = sourcesEnabled && daylight > 0 ? panelWatts * config.sunHours * day.solarFactor : 0;
-    const driving = sourcesEnabled && config.alternatorWatts > 0 ? sourceWindows(days, index, 'drive', 10) : [];
+    const driveWatts = Math.min(config.alternatorWatts, (config.vehicleMaxWatts ?? Infinity) * (config.alternatorEfficiency ?? 1));
+    const driving = sourcesEnabled && driveWatts > 0 ? sourceWindows(days, index, 'drive', 10) : [];
     const shore = sourcesEnabled && config.shoreAmps > 0 ? sourceWindows(days, index, 'shore', 18) : [];
     const solar = daySolarWh > 0 ? sunWindow : [];
     const boundaries = timeBoundaries(solar.length ? 0.25 : 1, solar, driving, shore, loadWindows);
@@ -193,12 +264,40 @@ export function prepareTrip(config, profile, days) {
       return {
         start: offset + start, end: offset + end, duration,
         loadWh: loadSegments[loadIndex].watts * duration, solarWh,
+        runningWatts: loadSegments[loadIndex].batteryRunning ?? loadSegments[loadIndex].watts,
+        peakWatts: loadSegments[loadIndex].batteryPeak ?? loadSegments[loadIndex].watts,
         panelClippedWh: rawSolarWh - panelWh, controllerClippedWh: panelWh - solarWh,
-        alternatorWh: isActive(driving, start) ? config.alternatorWatts * duration : 0,
+        alternatorWh: isActive(driving, start) ? driveWatts * duration : 0,
         shoreWh: isActive(shore, start) ? config.shoreAmps * config.chargeVoltage * duration : 0
       };
     });
   });
+}
+
+// Integrate a linear current ceiling from the taper threshold to 10% of
+// the charge-current limit at full. A weak source may never reach that ceiling.
+function acceptedCharge(inputWh, hours, efficiency, roomWh, capacityWh, limitW, taperPct) {
+  if (!inputWh || !roomWh) return 0;
+  const normal = Math.min(inputWh * efficiency, roomWh);
+  if (taperPct == null || taperPct >= 100 || inputWh <= limitW * hours * 0.1) return normal;
+  const slope = 0.9 * limitW / (capacityWh * (1 - taperPct / 100));
+  const offset = 0.1 * limitW / slope;
+  const crossover = inputWh / hours / slope - offset;
+  const linear = Math.max(0, roomWh - crossover);
+  if (linear >= normal) return normal;
+  const taperedHours = hours * (1 - linear / (inputWh * efficiency));
+  return Math.min(normal, linear - (roomWh - linear + offset) * Math.expm1(-slope * efficiency * taperedHours));
+}
+
+export function currentDemand(flow, voltage) {
+  let running = 0, peak = 0, hour = 0;
+  for (const day of flow) for (const s of day) {
+    const supplied = (s.solarWh + s.alternatorWh + s.shoreWh) / s.duration;
+    const amps = (s.runningWatts - supplied) / voltage;
+    if (amps > running) { running = amps; hour = s.start; }
+    peak = Math.max(peak, (s.peakWatts - supplied) / voltage);
+  }
+  return { running, peak, hour };
 }
 
 function runTrip(config, flow, record = false) {
@@ -215,7 +314,9 @@ function runTrip(config, flow, record = false) {
   let chargeLossWh = 0;
   const chargeAllowed = canCharge(config);
   const maxChargeWatts = chargeAllowed ? config.maxChargeAmps * config.chargeVoltage : 0;
-  const maxDischargeWatts = (config.maxDischargeAmps ?? Infinity) * config.nominalVoltage;
+  const dischargeAllowed = canDischarge(config);
+  const maxDischargeWatts = dischargeAllowed ? (config.maxDischargeAmps ?? Infinity) * config.nominalVoltage : 0;
+  let rateLossWh = 0;
   const chargeEfficiency = config.chargeEfficiency ?? (STORAGE_EFFICIENCY_PCT[config.chemistry] ?? 92) / 100;
   const soc = wh => capacityWh ? wh / capacityWh * 100 : 0;
   const samples = record ? [{ hour: 0, socPct: soc(startWh) }] : null;
@@ -225,7 +326,7 @@ function runTrip(config, flow, record = false) {
   for (const [index, segments] of flow.entries()) {
     const dayStartWh = storedWh;
     const summary = record ? {
-      day: index + 1, loadWh: 0, solarWh: 0, alternatorWh: 0, shoreWh: 0, directWh: 0, acceptedWh: 0,
+      day: index + 1, minimumSocPct: soc(storedWh), rateLossWh: 0, loadWh: 0, solarWh: 0, alternatorWh: 0, shoreWh: 0, directWh: 0, acceptedWh: 0,
       curtailedWh: 0, unservedWh: 0, currentLimitedWh: 0, depletedWh: 0, panelClippedWh: 0, controllerClippedWh: 0
     } : null;
     for (const segment of segments) {
@@ -234,14 +335,17 @@ function runTrip(config, flow, record = false) {
       const directWh = Math.min(generationWh, loadWh);
       const surplusWh = generationWh - directWh;
       const availableChargeWh = Math.min(surplusWh, maxChargeWatts * duration);
-      const chargeInputWh = Math.min(availableChargeWh, (capacityWh - storedWh) / chargeEfficiency);
-      const chargedWh = chargeInputWh * chargeEfficiency;
+      const chargedWh = acceptedCharge(availableChargeWh, duration, chargeEfficiency, capacityWh - storedWh,
+        capacityWh, maxChargeWatts, config.taperStartPct);
+      const chargeInputWh = chargedWh / chargeEfficiency;
       const deficitWh = loadWh - directWh;
       const dischargeRequestWh = Math.min(deficitWh, maxDischargeWatts * duration);
-      const dischargedWh = Math.min(storedWh, dischargeRequestWh);
+      const factor = rateFactor(config, dischargeRequestWh / duration, capacityWh);
+      const dischargedWh = Math.min(storedWh / factor, dischargeRequestWh);
+      const rateLoss = dischargedWh * (factor - 1);
       const missingWh = deficitWh - dischargedWh;
       const previousWh = storedWh;
-      storedWh = clamp(storedWh + chargedWh - dischargedWh, 0, capacityWh);
+      storedWh = clamp(storedWh + chargedWh - dischargedWh - rateLoss, 0, capacityWh);
       unservedWh += missingWh;
       if (!record) {
         if (storedWh < reserveWh - EPSILON || unservedWh >= EPSILON) return false;
@@ -249,11 +353,14 @@ function runTrip(config, flow, record = false) {
       }
 
       minimumWh = Math.min(minimumWh, storedWh);
+      summary.minimumSocPct = Math.min(summary.minimumSocPct, soc(storedWh));
+      summary.rateLossWh += rateLoss;
+      rateLossWh += rateLoss;
       if (firstReserveHour == null && storedWh < reserveWh - EPSILON) {
-        const fractionToReserve = clamp((previousWh - reserveWh) / dischargeRequestWh, 0, 1);
+        const fractionToReserve = clamp((previousWh - reserveWh) / (dischargeRequestWh * factor), 0, 1);
         firstReserveHour = start + duration * fractionToReserve;
       }
-      const wastedWh = surplusWh - chargeInputWh;
+      const wastedWh = Math.max(0, surplusWh - chargeInputWh);
       curtailedWh += wastedWh;
       chargeLossWh += chargeInputWh - chargedWh;
       summary.loadWh += loadWh;
@@ -268,10 +375,10 @@ function runTrip(config, flow, record = false) {
       summary.depletedWh += dischargeRequestWh - dischargedWh;
       summary.panelClippedWh += segment.panelClippedWh;
       summary.controllerClippedWh += segment.controllerClippedWh;
-      if (previousWh > 0 && dischargeRequestWh > previousWh) {
-        samples.push({ hour: start + duration * previousWh / dischargeRequestWh, socPct: 0 });
+      if (previousWh > 0 && dischargeRequestWh * factor > previousWh) {
+        samples.push({ hour: start + duration * previousWh / (dischargeRequestWh * factor), socPct: 0 });
       }
-      if (previousWh < capacityWh && availableChargeWh > chargeInputWh) {
+      if (previousWh < capacityWh && storedWh === capacityWh && availableChargeWh > chargeInputWh && !(config.taperStartPct < 100)) {
         samples.push({ hour: start + duration * chargeInputWh / availableChargeWh, socPct: 100 });
       }
       samples.push({ hour: end, socPct: soc(storedWh) });
@@ -287,7 +394,7 @@ function runTrip(config, flow, record = false) {
   return {
     samples, daily, reservePct, nominalWh, capacityWh, startWh, storedWh, reserveWh,
     minimumSocPct: soc(minimumWh), firstReserveHour, unservedWh, curtailedWh, chargeLossWh, chargeAllowed,
-    hasUnservedLoad, passes: firstReserveHour == null && !hasUnservedLoad
+    dischargeAllowed, rateLossWh, hasUnservedLoad, passes: firstReserveHour == null && !hasUnservedLoad
   };
 }
 
@@ -319,7 +426,8 @@ export function validateSettings(payload) {
   const visit = (value, path = '') => {
     if (value == null) {
       if (['customWatts', 'customDutyFactor', 'measuredWh', 'lightType', 'surgeWatts', 'nightTempF',
-        'inverterSurgeWatts', 'batteryTempCapacityPct', 'chargeMaxTempF', 'chargeEfficiencyPct', 'elevationFt'].includes(path.split('.').at(-1))) return;
+        'inverterSurgeWatts', 'batteryTempCapacityPct', 'chargeMaxTempF', 'chargeEfficiencyPct', 'elevationFt',
+        'vehicleMaxWatts', 'batterySurgeAmps', 'surgeRatingSeconds', 'startupSeconds'].includes(path.split('.').at(-1))) return;
       throw new Error(`${path || 'Settings'} cannot be empty.`);
     }
     if (typeof value === 'number') finite(value, -1000000, 1000000, path);
@@ -357,13 +465,16 @@ export function validateSettings(payload) {
   const trip = payload.defaults?.trip;
   const optionalTripNumbers = {
     batteryTempCapacityPct: [0, 100], chargeMaxTempF: [-40, 130],
-    chargeEfficiencyPct: [1, 100], inverterSurgeWatts: [0, 30000]
+    chargeEfficiencyPct: [1, 100], inverterSurgeWatts: [0, 30000],
+    batterySurgeAmps: [0, 10000], surgeRatingSeconds: [0, 3600], startupSeconds: [0, 3600],
+    dischargeMinTempF: [-100, 150], dischargeMaxTempF: [-100, 180],
+    peukertExponent: [1, 1.5], taperStartPct: [0, 100], vehicleMaxWatts: [0, 50000], interiorOffsetF: [-60, 80]
   };
   for (const [key, bounds] of Object.entries(optionalTripNumbers)) {
     if (trip?.[key] != null) finite(trip[key], ...bounds, `trip.${key}`);
   }
-  if (trip?.powerLoadsDuringLockout !== undefined && typeof trip.powerLoadsDuringLockout !== 'boolean') {
-    throw new Error('trip.powerLoadsDuringLockout must be true or false.');
+  for (const key of ['powerLoadsDuringLockout', 'autoDaylight', 'nmcVerified', 'linkClimate']) {
+    if (trip?.[key] !== undefined && typeof trip[key] !== 'boolean') throw new Error('Invalid trip option ' + key);
   }
   if (payload.defaults?.battery?.chemistry !== undefined && !['lifepo4', 'agm', 'nmc'].includes(payload.defaults.battery.chemistry)) throw new Error('Unknown battery chemistry.');
   if (payload.defaults?.battery?.voltage !== undefined && ![12, 24].includes(payload.defaults.battery.voltage)) throw new Error('Bank voltage must be 12 or 24.');

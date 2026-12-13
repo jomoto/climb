@@ -953,3 +953,103 @@ button:disabled:hover { background: transparent; }
   .trip-result { border-color: var(--rule); }
   #batteryChart { max-width: 33rem; }
 }
+
+[hidden], #results.paused .component-grid,
+#results.paused > :not(.results-heading):not(#inputIssue):not([aria-labelledby="equipment-title"]) { display: none !important; }
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem .85rem;
+  align-items: center;
+  margin: .7rem 0;
+  padding: .9rem;
+  font-size: .91rem;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+.notice p { flex: 1 1 14rem; }
+#inputIssue { color: var(--warning); background: var(--warning-soft); }
+input[type="number"]:invalid { outline: 2px solid var(--warning); }
+#navVerdict { color: var(--accent); }
+#navVerdict.attention { color: var(--warning); }
+#goalStatus, #lowestNote { margin-top: .55rem; font-size: .84rem; color: var(--chart-muted); }
+#goalStatus { border-top: 1px solid var(--chart-rule); padding-top: .55rem; }
+#batteryChart { cursor: crosshair; touch-action: pan-y; }
+.chart-cursor, .chart-cross { stroke-width: 1; stroke: var(--chart-muted); vector-effect: non-scaling-stroke; }
+.chart-cross { stroke: var(--chart-reserve); stroke-dasharray: 3 3; }
+.chart-dot { fill: var(--chart-ink); stroke: var(--chart-paper); stroke-width: 2; }
+.chart-low { fill: var(--chart-reserve); }
+.scrub-line { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .35rem; font-size: .88rem; }
+.chart-link { color: var(--chart-line); padding: .45rem 0; background: transparent; border: 0; text-decoration: underline; text-underline-offset: .2rem; }
+#chartHour { accent-color: var(--chart-line); width: 100%; margin: 0; cursor: ew-resize; }
+#dailySummary .plan-table { min-width: 0; font-variant-numeric: tabular-nums; }
+#dailySummary :is(th,td) { padding-inline: .28rem; text-align: end; }
+#dailySummary :is(th,td):first-child { text-align: start; }
+#dailySummary .below { font-weight: bold; color: var(--chart-reserve); }
+.scenario-section { padding-block: 1.3rem; }
+.scenario-picks { display: grid; grid-template-columns: 1fr 1.45fr 1fr 1fr; gap: .35rem; margin-top: .65rem; }
+.scenario-picks button {
+  border: 1px solid var(--field-border);
+  background: var(--surface);
+  color: var(--ink);
+  min-height: 2.55rem;
+  font-size: .85rem;
+  font-weight: 600;
+  padding: .38rem;
+  border-radius: var(--radius);
+}
+.scenario-picks button:hover { background: var(--accent-soft); }
+.scenario-picks [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#scenarioInfo, #suggestedSystem, #daylightNote { margin-top: .6rem; }
+#comparison { overflow-x: auto; margin-top: .7rem; }
+#comparison table { width: 100%; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }
+#comparison :is(th, td) { border-bottom: 1px solid var(--rule); text-align: end; padding: .56rem .24rem; }
+#comparison th:first-child { text-align: start; }
+#comparison thead { color: var(--muted); font-size: .78rem; }
+#comparison tr.recommended { background: var(--accent-soft); color: var(--accent); }
+#comparison .narrow { font-weight: 700; color: var(--warning); }
+#alternatives h4 { margin: 1rem 0 .25rem; font-size: .96rem; }
+#alternatives p { display: flex; justify-content: space-between; gap: .5rem; padding: .35rem 0; font-size: .87rem; }
+#alternatives strong { text-align: end; }
+#alternatives small { display: block; color: var(--muted); margin-top: .55rem; }
+#undoSizes { margin: .6rem .4rem 0 0; }
+#tripSchedule select { min-height: 2rem; padding: .25rem .15rem; font-size: .85rem; min-width: 4.4rem; }
+#save-plan .checkbox-field, #trip .checkbox-field { margin-top: .7rem; }
+#openCopy { display: inline-block; margin-block: .45rem; }
+
+@media (max-width: 1110px) {
+  #navDailyUse { display: none; }
+  .planner-links { column-gap: .75rem; }
+  .scenario-picks { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #comparison :is(th, td) { padding-inline: .13rem; }
+  #comparison table { font-size: .77rem; }
+  #tripSchedule thead { display: none; }
+  #tripSchedule tbody { display: grid; gap: .6rem; }
+  #tripSchedule tr {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    align-items: center;
+    gap: .5rem .8rem;
+    background: var(--surface);
+    border-radius: var(--radius);
+    border: 1px solid var(--rule);
+    padding: .7rem;
+  }
+  #tripSchedule :is(th,td) { padding: 0; border: none; }
+  #tripSchedule th { font-size: 1.05rem; }
+  #tripSchedule th::before { content: 'Day '; }
+  #tripSchedule td::before { display: block; content: attr(data-label); text-transform: capitalize; color: var(--muted); padding-bottom: .2rem; }
+  #tripSchedule :is(input,select) { min-height: 2.45rem; width: 100%; padding-inline: .4rem; font-size: 1rem; }
+}
+@media (min-width: 385px) and (max-width: 760px) {
+  #navDailyUse { display: inline; }
+  .results-link { font-size: .81rem; }
+}
+@media (max-width: 760px) {
+  html { scroll-padding-bottom: 4.5rem; }
+  .planner-links { column-gap: clamp(.65rem,3vw,1.25rem); }
+}
+@media print {
+  .scenario-section, .scrub-line, #chartHour, #undoSizes, #sharedBanner { display: none !important; }
+  #comparison { overflow: visible; }
+}

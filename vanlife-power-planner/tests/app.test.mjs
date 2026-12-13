@@ -188,3 +188,87 @@ test('exported and shared plans exclude the user API key', () => {
   run(`state.assumptions.pvWattsApiKey='private-key';`);
   assert.equal(run('buildSettingsPayload().assumptions.pvWattsApiKey'), 'DEMO_KEY');
 });
+
+test('a cycling cooktop cannot pass a battery current limit on average watts alone', () => {
+  const { run, element } = app();
+  run(`Object.values(state.loads).forEach(l => l.enabled = false);
+    state.loads.induction.enabled = true;
+    state.trip.maxDischargeAmps = 80; state.installedAh = 800; calculate();`);
+  assert.equal(run('lastPlan.trip.passes'), true);
+  assert.match(element('tripAdvice').textContent, /111.* A .*80 A/);
+  assert.equal(element('syncInstalled').disabled, true);
+  assert.equal(run('lastPlan.suggestion'), null);
+});
+
+test('cloudy week sizes the retained bank for both targets and tests the proposed solar upgrade', () => {
+  const { run, plain } = app();
+  run("applyPreset('weekender'); changeScenario('cloudy');");
+  assert.deepEqual(plain('[lastPlan.minimumAh,lastPlan.tripMinimum.value,lastPlan.minimumBank.value]'), [174,214,300]);
+  assert.deepEqual(plain('[lastPlan.suggestion.battery.value,lastPlan.suggestion.solarWatts,lastPlan.suggestion.alternatorWatts]'), [200,400,700]);
+  run("setPlannedComponent('batteryAh', lastPlan.minimumBank.value); calculate();");
+  assert.ok(run('lastPlan.trip.passes && lastPlan.backupOK'));
+});
+
+test('recommendations pass both goals across presets and do not upsize a redundant DC-DC charger', () => {
+  const {run} = app();
+  for (const preset of ['weekender','remote','fulltime']) {
+    run("applyPreset('" + preset + "'); state.trip.vehicleMaxWatts = 6000;");
+    for (const scenario of ['sunny','cloudy','parked','winter']) {
+      run("changeScenario('" + scenario + "')");
+      assert.ok(run('lastPlan.suggestion.result.passes && lastPlan.suggestion.battery.value >= lastPlan.minimumAh'));
+      assert.equal(run('lastPlan.suggestion.alternatorWatts'), run('state.alternator.powerWatts'));
+    }
+  }
+});
+
+test('weather tests start from the original trip and undo restores manual hours and temperatures', () => {
+  const {run, plain} = app();
+  run("applyPreset('weekender'); state.trip.daylightHours = 13; state.trip.batteryTempF = 64; calculate();");
+  const original = plain('state.trip');
+  run("changeScenario('winter'); changeScenario('parked');");
+  assert.equal(run('state.trip.batteryTempF'),64);
+  assert.equal(run('state.trip.schedule[0].driveHours'),0);
+  run("changeScenario('')");
+  assert.deepEqual(plain('state.trip'),original);
+});
+
+test('anonymous sharing preserves estimated inputs without precise location, elevation or API keys', () => {
+  const {run, plain} = app();
+  run(`Object.assign(state.solarPrecision, {enabled:true,hasPinned:true,lat:40.123,lon:-115.123,month:12,status:'ready',monthlySunHours:Array(12).fill(2.56)});
+    Object.assign(state.fridgePrecision, {enabled:true,hasPinned:true,lat:40.123,lon:-115.123,elevationFt:7890});
+    state.assumptions.pvWattsApiKey='secret'; state.trip.interiorOffsetF=12;
+    fridgeClimateDayTempF=52; fridgeClimateNightTempF=30;`);
+  const data = plain('sharedPayload(false)');
+  assert.doesNotMatch(JSON.stringify(data), /40\.123|115\.123|7890|secret/);
+  assert.equal(data.defaults.fridge.averageTempF,64);
+  assert.equal(data.defaults.fridge.nightTempF,42);
+  assert.equal(data.assumptions.baseSunHours,2.56);
+  assert.equal(data.defaults.trip.daylightHours, model.daylightForMonth(40.123,12));
+  assert.equal(data.defaults.trip.autoDaylight,false);
+  assert.equal(plain('sharedPayload(true)').defaults.solar.precision.lat,40.123);
+  model.validateSettings(data);
+});
+
+test('DC-DC upgrades use timed driving, respect input limits and stop at the first working tier', () => {
+  const {run, plain} = app();
+  run(`applyPreset('weekender'); state.solar.enabled = false; state.autonomyDays = 1;
+    state.alternator.powerWatts = 300;
+    state.trip.schedule.forEach(day => Object.assign(day, {driveHours: 1, driveStartHour: 11}));`);
+  for (const [limit, bank, output] of [[null,400,300], [900,200,700], [1200,100,900], [4000,100,900]]) {
+    run('state.trip.vehicleMaxWatts = ' + limit + '; calculate()');
+    assert.deepEqual(plain('[lastPlan.suggestion.battery.value, lastPlan.suggestion.alternatorWatts]'), [bank,output]);
+  }
+});
+
+test('startup duration can block a surge that fits the stated wattage and current ratings', () => {
+  const {run, element} = app();
+  run(`Object.values(state.loads).forEach(l => l.enabled = false);
+    Object.assign(state.loads.fan, {enabled:true, surgeWatts: 600});
+    Object.assign(state.trip, {maxDischargeAmps: 30, batterySurgeAmps: 60, startupSeconds: 10, surgeRatingSeconds: 5});
+    calculate();`);
+  assert.match(element('tripAdvice').textContent, /Startup lasts longer/);
+  assert.equal(run('lastPlan.minimumAh'), Infinity);
+  run('state.trip.startupSeconds = 3; calculate()');
+  assert.equal(run('lastPlan.faults.length'), 0);
+  assert.ok(run('Number.isFinite(lastPlan.minimumAh)'));
+});

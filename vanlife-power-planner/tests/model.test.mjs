@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLoadProfile, simulateTrip, sizeBatteryForTrip, timeToReserveWithoutCharging, pickSize, temperatureCapacity, solarProfile, validateSettings } from '../model.js';
+import { backupDemand, sizeBackup, daylightForMonth, prepareTrip, currentDemand, buildLoadProfile, simulateTrip, sizeBatteryForTrip, timeToReserveWithoutCharging, pickSize, temperatureCapacity, solarProfile, validateSettings } from '../model.js';
 
 const config = {
   batteryAh: 100, nominalVoltage: 12.8, chargeVoltage: 14.2, chemistry: 'lifepo4', dod: 0.9,
@@ -221,4 +221,72 @@ test('settings permit zero generation and nullable measured/custom power overrid
 test('unsupported versions and duplicate custom IDs are rejected', () => {
   assert.throws(() => validateSettings({ version: 3 }));
   assert.throws(() => validateSettings({ defaults: { customLoads: [{ id: 'custom-a', name: 'A' }, { id: 'custom-a', name: 'B' }] } }));
+});
+
+test('running current uses coincident watts, with credit only during a matching drive', () => {
+  const profile = buildLoadProfile([load({watts: 1280, dutyFactor: .5, surgeWatts: 1536, hours: 1, startHour: 10.5})]);
+  close(profile.dailyWh, 640);
+  const system = {...config, alternatorWatts: 700, vehicleMaxWatts: 400, alternatorEfficiency: .8};
+  const concurrent = prepareTrip(system, profile, days(1, {driveStartHour: 10.5, driveHours: 1}));
+  const partial = prepareTrip(system, profile, days(1, {driveStartHour: 10, driveHours: 1}));
+  close(currentDemand(concurrent, 12.8).running, 75);
+  close(currentDemand(concurrent, 12.8).peak, 95);
+  close(currentDemand(partial, 12.8).running, 100);
+  close(currentDemand(partial, 12.8).hour, 11);
+  close(simulateTrip(system, profile, days(1), concurrent).daily[0].alternatorWh, 320);
+});
+
+test('autonomy includes only scheduled loads in the fractional last day', () => {
+  const profile = buildLoadProfile([load({watts: 100, startHour: 11.5, hours: 1}), load({id: 'evening', watts: 200, hours: 1})]);
+  close(backupDemand(config, profile, 100, 1.5), 350);
+  assert.equal(sizeBackup(config, profile, 1.5, 10), 35);
+  assert.equal(sizeBackup({...config, maxDischargeAmps: 5}, profile, 1.5, 10), Infinity);
+});
+
+test('mid-month daylight handles opposite hemispheres and polar night', () => {
+  close(daylightForMonth(85, 12), 0);
+  close(daylightForMonth(85, 6), 24);
+  assert.ok(daylightForMonth(38, 6) > 14 && daylightForMonth(38, 12) < 10);
+  assert.ok(daylightForMonth(-38, 6) < 10 && daylightForMonth(-38, 12) > 14);
+});
+
+test('battery temperature estimates vary by chemistry and respect an independent discharge cutoff', () => {
+  close(temperatureCapacity(32, 'lifepo4'), .8);
+  close(temperatureCapacity(32, 'agm'), .7);
+  close(temperatureCapacity(32, 'nmc'), .85);
+  const profile = buildLoadProfile([load()]);
+  const frozen = simulateTrip({...config, batteryTempF: -6, dischargeMinTempF: -4}, profile, days(1));
+  assert.equal(frozen.dischargeAllowed, false);
+  close(frozen.unservedWh, 48);
+  close(frozen.startWh, frozen.storedWh);
+});
+
+test('AGM rate losses increase at higher discharge and reconcile the daily energy budget', () => {
+  const system = {...config, chemistry: 'agm', peukertExponent: 1.25, batteryTempCapacityPct: 100};
+  const heavy = buildLoadProfile([load({watts: 256, hours: 1})]);
+  const trip = simulateTrip(system, heavy, days(1));
+  close(trip.rateLossWh, 256 * (Math.pow(4, .25) - 1));
+  close(trip.startWh - trip.storedWh, 256 + trip.rateLossWh);
+  close(trip.daily[0].rateLossWh, trip.rateLossWh);
+  close(backupDemand(system, heavy, 100, 1), 256 + trip.rateLossWh);
+  close(simulateTrip({...system, peukertExponent: 1}, heavy, days(1)).rateLossWh, 0);
+  close(simulateTrip(system, buildLoadProfile([load()]), days(1)).rateLossWh, 0);
+});
+
+test('charge taper constrains strong sources near full and conserves generated energy', () => {
+  const system = {...config, shoreAmps: 100, taperStartPct: 80, chargeEfficiency: .9};
+  const schedule = days(1, {shoreHours: .05});
+  const trip = simulateTrip(system, buildLoadProfile([]), schedule);
+  const day = trip.daily[0];
+  assert.ok(day.acceptedWh > 0 && day.acceptedWh < day.shoreWh * .9);
+  close(day.acceptedWh + day.curtailedWh + trip.chargeLossWh, day.shoreWh);
+  close(day.acceptedWh, trip.storedWh - trip.startWh);
+  close(simulateTrip({...system, taperStartPct: 100}, buildLoadProfile([]), schedule).daily[0].acceptedWh, 71 * .9);
+  close(simulateTrip({...system, shoreAmps: 1}, buildLoadProfile([]), schedule).daily[0].acceptedWh, .71 * .9);
+});
+
+test('new numeric limits and switches are validated before import', () => {
+  for (const trip of [{autoDaylight: 1}, {peukertExponent: .9}, {vehicleMaxWatts: -1}, {taperStartPct: 110}, {startupSeconds: -1}]) {
+    assert.throws(() => validateSettings({defaults: {trip}}));
+  }
 });
