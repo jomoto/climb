@@ -10,8 +10,8 @@
     <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <meta name="description" content="Plan your van's power system with timed appliances, driving and weather scenarios, and a battery reserve simulation." />
     <link rel="stylesheet" href="../assets/fonts/typography.css?v=20261213" />
-    <link rel="stylesheet" href="styles.css?v=20261213-sprinter" />
-    <script type="module" src="app.js?v=20261213"></script>
+    <link rel="stylesheet" href="styles.css?v=20261213-theme" />
+    <script type="module" src="app.js?v=20261213-theme"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your daily energy use and show the battery forecast.</noscript>
@@ -21,10 +21,34 @@
         <a class="site-home" href="/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m7-7-7 7 7 7"/></svg> Shino Jomoto</a>
         <div class="tools">
           <a href="#save-plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5m-11 3H4v11h16V10h-2"/></svg>Save &amp; share</a>
-          <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Dark mode">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.5A9.2 9.2 0 0 1 10.5 3 9.2 9.2 0 1 0 21 13.5Z"/></svg>
-            <span>Dark mode</span>
-          </button>
+          <div class="theme-toggle" id="themeToggle" role="radiogroup" aria-label="Color theme">
+            <label>
+              <input type="radio" name="theme" value="light" autocomplete="off" />
+              <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Light</span>
+            </label>
+            <label>
+              <input type="radio" name="theme" value="dark" autocomplete="off" />
+              <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.5A9.2 9.2 0 0 1 10.5 3 9.2 9.2 0 1 0 21 13.5Z"/></svg>Dark</span>
+            </label>
+          </div>
+          <script>
+            // Apply the saved theme as soon as the header is parsed, before the planner loads.
+            (() => {
+              const picker = document.getElementById('themeToggle');
+              const key = 'vanlife-power-theme';
+              let theme;
+              try { theme = localStorage.getItem(key); } catch {}
+              if (theme !== 'light' && theme !== 'dark') {
+                theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+              }
+              document.documentElement.dataset.theme = theme;
+              picker.querySelector(`input[value="${theme}"]`).checked = true;
+              picker.addEventListener('change', ({ target }) => {
+                document.documentElement.dataset.theme = target.value;
+                try { localStorage.setItem(key, target.value); } catch {}
+              });
+            })();
+          </script>
         </div>
       </div>
     </header>

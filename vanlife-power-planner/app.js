@@ -161,7 +161,6 @@ const DEFAULT_COMPONENT_TIERS = {
   shoreAmps: [20, 30, 40, 50, 60, 80, 100, 120],
   inverterWatts: [600, 1000, 1200, 1500, 2000, 2500, 3000, 4000]
 };
-const THEME_STORAGE_KEY = "vanlife-power-theme";
 const PLAN_STORAGE_KEY = "vanlife-power-plan-v2";
 const BUILTIN_IDS = new Set(DEVICE_LIBRARY.map(device => device.id));
 const LOAD_DEFAULTS = {
@@ -504,25 +503,6 @@ function safeLocalStorageSet(key, value) {
   } catch (_) {
     return false;
   }
-}
-
-function resolveInitialTheme() {
-  const stored = safeLocalStorageGet(THEME_STORAGE_KEY);
-  if (stored === "light" || stored === "dark") {
-    return stored;
-  }
-
-  const prefersDark =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches;
-
-  return prefersDark ? "dark" : "light";
-}
-
-function applyTheme(theme) {
-  const nextTheme = theme === "dark" ? "dark" : "light";
-  document.documentElement.dataset.theme = nextTheme;
-  byId("themeToggle").setAttribute("aria-pressed", String(nextTheme === "dark"));
 }
 
 function toPositiveNumber(value, fallback) {
@@ -3659,24 +3639,12 @@ async function init() {
     clearTimeout(savedPlanTimer);
     if (!initializing) savePlan();
   });
-  applyTheme(resolveInitialTheme());
-
   initStateFromLibrary();
   buildLoadCards();
   buildManualSelectOptions();
   setComponentModeUi = wireComponentModeToggle();
   wireMapModal();
   wireSolarPrecisionControls();
-
-  const themeToggle = byId("themeToggle");
-  if (themeToggle) {
-    themeToggle.addEventListener("click", () => {
-      const current = document.documentElement.dataset.theme;
-      const next = current === "dark" ? "light" : "dark";
-      applyTheme(next);
-      safeLocalStorageSet(THEME_STORAGE_KEY, next);
-    });
-  }
 
   setSolarToggleUi = wireBooleanToggle("solarToggle", state.solar.enabled, (value) => {
     state.solar.enabled = value;
