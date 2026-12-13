@@ -6,23 +6,31 @@ server and open `/vanlife-power-planner/`.
 
 ## How to use it
 
-1. Choose a starting profile and enter operating watts, runtime, and power path.
-   The wattage button is editable. Appliance details accept fractional
-   hours, quantity, and measured Wh/day per device. Enter startup watts
-   separately from running watts. Add other devices through the custom-appliance form.
-2. Enter the battery, panel, and DC-DC sizes being tested. “Input setup” uses these
-   values. “Custom components” overrides them everywhere, including recharge,
-   charge-controller clipping, reserve, and equipment warnings. Other component
-   ratings are sized when there is no override.
-3. Set starting charge, reserve, trip length, and the daily solar, drive, and
-   shore schedule. Times use half-hour steps and retain precise imported values. Solar percentages scale
-   the manual or historical irradiation baseline.
-4. Drag or use the arrow keys to inspect hourly charge and jump to the low point.
-   Compare the current bank with the size needed for both the trip and the backup
-   goal. Test sunny, cloudy, winter or parked conditions and restore the schedule
-   afterward. Weather tests are examples. The winter example uses a 35°F pack,
-   up to eight hours of daylight and 50% solar. The cloudy test uses 15% solar
-   and no driving or shore charging for the first three days.
+1. **Appliances** starts with a Weekender setup. Switch on the devices you use,
+   then drag the sliders or type watts and hours. Set the daytime temperature
+   around the fridge and open Details for nighttime temperatures, local climate,
+   start times, power connections, quantity or measured Wh/day per device. Group
+   totals show device energy. Daily energy use also includes conversion losses
+   and the inverter's own draw. The figures are rounded independently.
+2. **Charging** sets solar and driving inputs. Use the panel rating, exposure
+   and peak sun hours or choose historical sunlight by month. Set driving
+   hours for all days or edit individual days in Trip.
+3. **Battery** sets the size to test, type, voltage and backup goal. Backup
+   tests a stretch without any charging and does not change the trip schedule.
+   The suggested battery is the smallest listed size that covers both goals
+   with your chargers, or the exact requirement above the listed sizes. A size
+   requiring charger changes is labeled separately. Equipment & custom sizes
+   lets you override components. Those choices take priority over the inputs.
+4. **Trip** sets trip length, starting charge, the reserve and daily charging
+   schedule. The reserve is the minimum charge you want left. The battery
+   type can raise that minimum. The forecast shows the lowest charge, when
+   it happens and how much is left at the end. Select Explore by hour or tap
+   the chart, then drag or use arrow keys to see what changes the charge.
+   Show details includes the sizing calculation, daily energy and comparisons.
+   Weather tests are examples. Winter uses a 35°F battery, up to eight hours
+   of daylight and 50% solar. The cloudy test uses 15% solar and no driving
+   or shore charging for the first three days. Restore my schedule brings back
+   the original values.
    Net battery change is the difference between ending and starting stored
    energy. The daily table
    also shows generation available, energy delivered directly, energy stored,

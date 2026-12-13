@@ -11,7 +11,7 @@ function app() {
   const element = id => {
     if (!elements.has(id)) {
       const item = { textContent: '', innerHTML: '', value: '', disabled: false,
-        classList: { toggle() {}, add() {}, remove() {} }, setAttribute() {}, querySelectorAll() { return []; } };
+        style: { setProperty() {} }, classList: { toggle() {}, add() {}, remove() {} }, setAttribute() {}, querySelectorAll() { return []; } };
       item.closest = () => item;
       elements.set(id, item);
     }
@@ -271,4 +271,88 @@ test('startup duration can block a surge that fits the stated wattage and curren
   run('state.trip.startupSeconds = 3; calculate()');
   assert.equal(run('lastPlan.faults.length'), 0);
   assert.ok(run('Number.isFinite(lastPlan.minimumAh)'));
+});
+
+test('the forecast distinguishes the tested battery, reserve, trip length and backup sizing', () => {
+  const { run, element } = app();
+  run("applyPreset('weekender')");
+  assert.match(element('testedBattery').textContent, /400 Ah/);
+  assert.equal(element('navBattery').textContent, '200 Ah at 12 V');
+  assert.match(element('sizeMath').textContent, /174 Ah.*200 Ah/);
+  assert.match(element('goalStatus').textContent, /2-day backup/);
+  assert.match(element('chartSummary').innerHTML, /Lowest charge.*88\.8%.*Day 1, 06:15/);
+  assert.match(element('chartSummary').innerHTML, /Trip end.*93\.6%.*Left after 7 days/);
+  assert.match(element('chartSummary').innerHTML, /Reserve.*20%.*Minimum to keep/);
+  const originalLow = run('lastPlan.trip.minimumSocPct');
+  run('state.autonomyDays = 4; calculate()');
+  assert.equal(run('lastPlan.trip.minimumSocPct'), originalLow);
+  assert.equal(element('navBattery').textContent, '400 Ah at 12 V');
+  run("setBatteryDefaults('agm', 12); state.trip.days=1; calculate()");
+  assert.match(element('lowestNote').textContent, /20% to 50%/);
+  assert.match(element('chartSummary').innerHTML, /Left after 1 day</);
+  assert.match(element('chartSummary').innerHTML, /Reserve.*50%/);
+});
+
+test('appliance subtotals use actual daily energy and account for conversion once', () => {
+  const { run, element } = app();
+  run(`Object.values(state.loads).forEach(load => load.enabled = false);
+    Object.assign(state.loads.laptop, {enabled:true, measuredWh:100, quantity:2});
+    Object.assign(state.loads.fan, {enabled:true, hours:1.25});
+    addCustomLoad({id:'custom-pump', name:'Pump', watts:16, hours:0.5, quantity:2, enabled:true, powerPath:'dc'});
+    calculate();`);
+  assert.equal(element('total-electronics').textContent, '200 Wh/day');
+  assert.equal(element('total-climate').textContent, '35 Wh/day');
+  assert.equal(element('total-custom').textContent, '16 Wh/day');
+  assert.equal(element('total-kitchen').textContent, '0 Wh/day');
+  assert.equal(element('group-custom').hidden, false);
+  assert.match(element('loadMath').textContent, /251 Wh\/day.*inverter/);
+  assert.equal(element('loadTotal').textContent, run('dailyEnergy(lastPlan.profile.dailyWh)'));
+  assert.ok(run('lastPlan.profile.dailyWh > 251'));
+  run('Object.values(state.loads).forEach(load => load.enabled = false); calculate()');
+  assert.equal(element('loadTotal').textContent, '0 Wh/day');
+  assert.equal(element('navBattery').textContent, '—');
+  assert.equal(element('applySuggested').hidden, true);
+  assert.equal(element('syncInstalled').disabled, true);
+});
+
+test('hourly explanations follow actual timed sources and the charge curve', () => {
+  const { run, element } = app();
+  run(`applyPreset('weekender'); state.trip.days = 1; state.trip.startSocPct = 30;
+    Object.assign(state.trip.schedule[0], {driveHours:1, driveStartHour:2, shoreHours:1, shoreStartHour:4});
+    calculate();`);
+  const reason = hour => {
+    run('inspectedHour = ' + hour + '; refreshInspection()');
+    return element('hourReason').textContent;
+  };
+  assert.match(reason(0), /start with/);
+  assert.match(reason(1), /no charging/);
+  assert.match(reason(3), /rose.*alternator/);
+  assert.match(reason(5), /rose.*shore power/);
+  assert.match(reason(11), /rose.*solar power/);
+  assert.match(reason(24), /no charging/);
+  assert.match(element('hourReadout').textContent, /Trip end/);
+});
+
+test('switching profiles leaves the weather test and restores original temperature and daylight', () => {
+  const { run, element } = app();
+  run(`applyPreset('weekender'); Object.assign(state.trip, {batteryTempF:68, daylightHours:13, autoDaylight:false});
+    changeScenario('winter'); applyPreset('remote');`);
+  assert.equal(run('state.trip.batteryTempF'), 68);
+  assert.equal(run('state.trip.daylightHours'), 13);
+  assert.equal(run('activeScenario'), '');
+  assert.equal(run('scenarioBaseline'), null);
+  assert.equal(run('state.trip.schedule[0].driveHours'), 0.6);
+  assert.match(element('tripAdvice').textContent, /fall short.*3-day/);
+});
+
+test('forecast explains a shortfall and does not recommend a size with equipment faults', () => {
+  const { run, element } = app();
+  run(`applyPreset('weekender'); state.solar.enabled=false; state.alternator.enabled=false;
+    state.installedAh=60; calculate();`);
+  assert.match(element('tripAdvice').textContent, /runs out on day 1/);
+  assert.match(element('lowestNote').textContent, /Below reserve on Day 1/);
+  run("state.componentMode='manual'; Object.assign(state.manualComponents, {batteryAh:'125',inverterWatts:'0'}); calculate()");
+  assert.match(element('installedAhOverride').textContent, /125 Ah/);
+  assert.equal(element('navBattery').textContent, 'Check setup');
+  assert.equal(element('applySuggested').hidden, true);
 });

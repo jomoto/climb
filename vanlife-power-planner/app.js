@@ -10,7 +10,7 @@ const DEVICE_LIBRARY = [
     name: "12 V fridge",
     watts: 45,
     dutyFactor: 0.26,
-    note: "Compressor running power. Temperature estimates cycling; measured daily energy can override it.",
+    note: "Use the power draw while the compressor runs. It runs more often in a warm van, so the temperature around your fridge changes its daily use.",
     fixedDailyHours: 24,
     maxHours: 24,
     step: 0.5,
@@ -34,7 +34,7 @@ const DEVICE_LIBRARY = [
     name: "Induction cooktop",
     watts: 1300,
     dutyFactor: 0.65,
-    note: "65% duty models burner cycling at medium-high power.",
+    note: "The burner switches on and off. We assume it draws full power for 65% of your cooking time.",
     maxHours: 2,
     step: 0.1,
     defaultOn: false,
@@ -56,7 +56,7 @@ const DEVICE_LIBRARY = [
     name: "Air conditioner",
     watts: 950,
     dutyFactor: 0.5,
-    note: "Rooftop or mini-split. 50% duty cycle models compressor cycling.",
+    note: "We assume the compressor runs for half the time the air conditioner is on.",
     maxHours: 12,
     step: 0.25,
     defaultOn: false,
@@ -89,7 +89,7 @@ const DEVICE_LIBRARY = [
     name: "Laptop",
     watts: 70,
     dutyFactor: 1,
-    note: "Charging and direct use.",
+    note: "Count the time your laptop draws power from the van, including charging.",
     maxHours: 16,
     step: 0.5,
     defaultOn: true,
@@ -171,6 +171,18 @@ const LOAD_DEFAULTS = {
   phones: { startHour: 18, powerPath: 'usb' }, laptop: { startHour: 9, powerPath: 'ac' },
   heaterFan: { startHour: 22, powerPath: 'dc' }
 };
+
+const LOAD_GROUPS = [
+  { id: 'kitchen', name: 'Kitchen', devices: ['fridge', 'induction'],
+    icon: 'M3 10h18l-2 8a2 2 0 0 1-2 1.5H7A2 2 0 0 1 5 18Zm-2 2h2m18 0h2M4 7h16M10 4h4' },
+  { id: 'climate', name: 'Climate', devices: ['fan', 'heaterFan', 'ac'],
+    icon: 'M3 8h11a3 3 0 1 0-3-3M2 12h17a2.5 2.5 0 1 0-2.5-2.5M4 16h9a3 3 0 1 1-3 3' },
+  { id: 'electronics', name: 'Electronics', devices: ['phones', 'laptop', 'starlink'],
+    icon: 'M7 8v4a5 5 0 0 0 10 0V8ZM5 8h14M9 3v5m6-5v5m-3 9v5' },
+  { id: 'lighting', name: 'Lighting', devices: ['lights'],
+    icon: 'M9 16c0-4-4-3-4-8a7 7 0 0 1 14 0c0 5-4 4-4 8ZM9 19h6m-5 3h4' },
+  { id: 'custom', name: 'Other appliances', devices: [], icon: 'M12 3v18M3 12h18' }
+];
 
 const PRESETS = {
   weekender: {
@@ -538,6 +550,16 @@ function formatValue(value, decimals = 3) {
 function formatRuntime(hours) {
   if (!Number.isFinite(hours)) return "No consumption";
   return hours < 24 ? `${formatValue(hours, 2)} hr` : `${formatValue(hours / 24, 2)} days`;
+}
+
+function friendlyDuration(hours) {
+  if (hours < 1) return hours < 1 / 60 ? 'under a minute' : `about ${Math.round(hours * 60)} min`;
+  const days = Math.floor(Math.round(hours) / 24);
+  const remainder = Math.round(hours) % 24;
+  const parts = [];
+  if (days) parts.push(`${days} ${days === 1 ? 'day' : 'days'}`);
+  if (remainder) parts.push(`${remainder} ${remainder === 1 ? 'hour' : 'hours'}`);
+  return 'about ' + parts.join(' and ');
 }
 
 function formatTripTime(hour) {
@@ -1126,78 +1148,86 @@ function initStateFromLibrary() {
   });
 }
 
+// Keep the precise number on import or when typed. Only snap deliberate slider movements.
+function paintRange(input, label) {
+  const fraction = (Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min));
+  input.style.setProperty('--progress', `${fraction * 100}%`);
+  input.setAttribute('aria-valuetext', label);
+}
+
+function onSlide(input, step, change) {
+  input.step = 'any';
+  const move = value => {
+    const snapped = Number((Math.round(value / step) * step).toFixed(6));
+    const min = Number(input.min), max = Number(input.max);
+    const next = value <= min ? min : value >= max ? max : clamp(snapped, min, max);
+    input.value = String(next);
+    change(next);
+  };
+  input.addEventListener('input', () => move(Number(input.value)));
+  input.addEventListener('keydown', event => {
+    const direction = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const value = Number(input.value);
+    const tick = direction > 0 ? Math.floor(value / step + 1e-8) + 1 : Math.ceil(value / step - 1e-8) - 1;
+    move(tick * step);
+  });
+}
+
 function createLoadCard(device) {
   const card = document.createElement("article");
   card.className = "load-card";
   card.dataset.device = device.id;
   const config = state.loads[device.id];
 
+  const name = escapeHtml(device.name);
   card.innerHTML = `
     <div class="load-title">
-      <h3>${escapeHtml(device.name)}</h3>
-      <div class="load-watts">
-        <button type="button" class="watt-button" data-watts aria-label="Edit ${escapeHtml(device.name)} watts">${device.watts} W</button>
-        <input class="watt-edit" data-watt-edit type="number" min="0" max="20000" step="any" value="${device.watts}" aria-label="${escapeHtml(device.name)} operating watts" />
-      </div>
-      <div class="segmented load-switch" role="group" aria-label="${escapeHtml(device.name)} in use">
-        <button type="button" class="seg-btn" data-toggle="yes">On</button>
-        <button type="button" class="seg-btn" data-toggle="no">Off</button>
-      </div>
+      <button class="device-toggle" type="button" role="switch" aria-label="${name}">
+        <span class="switch-track" aria-hidden="true"></span><span>${name}</span>
+      </button>
+      <label class="unit-field watts">
+        <input data-watt-edit type="number" min="0" max="20000" step="any" required value="${device.watts}" aria-label="${name} operating watts" /> W
+      </label>
+      <span class="device-total"></span>
     </div>
-    ${
-      device.supportsLightType
-        ? `
-      <div class="lighting-variant">
-        <span>Lighting type</span>
-        <div class="segmented" role="group" aria-label="Lighting type">
-          <button type="button" class="seg-btn" data-light-type="led">LED</button>
-          <button type="button" class="seg-btn" data-light-type="halogen">Halogen</button>
-        </div>
-      </div>
-    `
-        : ""
-    }
-    ${device.id === "fridge" ? `
-      <p class="fridge-readout"><strong data-fridge-draw></strong> per fridge</p>
-    ` : `
-      <div class="load-runtime">
-        <input data-load-hours type="range" min="0" max="24" step="any" value="${config.hours}"
-          aria-label="${escapeHtml(device.name)} hours per day" />
-        <output>${formatValue(config.hours)} hr/day</output>
-      </div>
-    `}
+    <div class="load-runtime">
+      ${device.id === 'fridge' ? `
+        <label for="fridgeTempInput">Van temp.</label>
+        <input id="fridgeTempInput" data-fridge-temp type="range" step="any" aria-label="Daytime temperature inside the van" />
+        <label class="unit-field"><input type="number" required step="any" data-fridge-day aria-label="Daytime temperature inside the van in °F" /><span data-fridge-day-unit>°F</span></label>
+      ` : `
+        <span>Hours/day</span>
+        <input data-load-hours type="range" min="0" max="${device.maxHours}" step="any" value="${config.hours}" aria-label="${name} hours per day" />
+        <label class="unit-field"><input required data-detail="hours" type="number" min="0" max="24" step="any" aria-label="${name} exact hours per day" /> h</label>
+      `}
+    </div>
     <div class="load-options">
-      ${device.id === "fridge" ? `
-      <details class="load-details">
-        <summary>Temperature &amp; climate</summary>
+      ${device.supportsLightType ? `
+        <div class="lighting-variant">
+          <span>Lighting type</span>
+          <div class="segmented" role="group" aria-label="Lighting type">
+            <button type="button" class="seg-btn" data-light-type="led">LED</button>
+            <button type="button" class="seg-btn" data-light-type="halogen">Halogen</button>
+          </div>
+        </div>` : ''}
+      ${device.id === 'fridge' ? `
         <div class="fridge-temp-control" data-fridge-temp-wrap>
           <div class="fridge-temp-head">
-            <label class="field-row" for="fridgeTempInput">
-              <span>Daytime ambient temperature</span>
-              <output data-fridge-temp-output>${formatFridgeTemperature(state.fridgeAverageTempF)}</output>
-            </label>
+            <span>Temperature unit</span>
             <div class="segmented temp-unit-toggle" role="group" aria-label="Temperature unit">
               <button type="button" class="seg-btn" data-temp-unit="f">&deg;F</button>
               <button type="button" class="seg-btn" data-temp-unit="c">&deg;C</button>
             </div>
           </div>
-          <input
-            id="fridgeTempInput"
-            data-fridge-temp
-            type="range"
-            min="${getFridgeTempSliderBounds().min}"
-            max="${getFridgeTempSliderBounds().max}"
-            step="any"
-            value="${getFridgeTempSliderValue(state.fridgeAverageTempF)}"
-          />
           <div class="planning-fields">
-            <label><span>Exact daytime (<span data-fridge-day-unit>°F</span>)</span><input type="number" required step="any" data-fridge-day /></label>
             <label><span>Nighttime (<span data-fridge-night-unit>°F</span>)</span><input type="number" step="any" data-fridge-night placeholder="Estimate" /></label>
           </div>
           <p class="fridge-insight">
-            Compressor duty:
-            <strong data-fridge-duty>${(computeFridgeThermalModel().dailyDuty * 100).toFixed(0)}%</strong>
+            Estimated compressor use · <strong data-fridge-duty>${(computeFridgeThermalModel().dailyDuty * 100).toFixed(0)}%</strong>
           </p>
+          <p class="fridge-readout"><strong data-fridge-draw></strong> per fridge</p>
           <p class="fridge-insight" data-fridge-source></p>
           <div class="fridge-precision">
             <div class="fridge-precision-header">
@@ -1220,23 +1250,20 @@ function createLoadCard(device) {
             </div>
           </div>
         </div>
-      </details>
       ` : ''}
     </div>
+    <p class="load-note override-note" hidden></p>
   `;
 
-  const yesButton = card.querySelector('[data-toggle="yes"]');
-  const noButton = card.querySelector('[data-toggle="no"]');
+  const toggle = card.querySelector('.device-toggle');
   const slider = card.querySelector('[data-load-hours]');
-  const output = card.querySelector(".load-runtime output");
-  const wattsButton = card.querySelector('[data-watts]');
+  const exactHours = card.querySelector('[data-detail="hours"]');
   const wattEdit = card.querySelector('[data-watt-edit]');
   const lightButtons = [...card.querySelectorAll('[data-light-type]')];
   const fridgeTempWrap = card.querySelector('[data-fridge-temp-wrap]');
   const fridgeTempSlider = card.querySelector('[data-fridge-temp]');
   const fridgeDayInput = card.querySelector('[data-fridge-day]');
   const fridgeNightInput = card.querySelector('[data-fridge-night]');
-  const fridgeTempOutput = card.querySelector('[data-fridge-temp-output]');
   const fridgeTempUnitButtons = [...card.querySelectorAll('[data-temp-unit]')];
   const fridgeDuty = card.querySelector('[data-fridge-duty]');
   const fridgeDraw = card.querySelector('[data-fridge-draw]');
@@ -1246,70 +1273,57 @@ function createLoadCard(device) {
   const fridgeMonthSelect = card.querySelector('[data-fridge-month]');
   const fridgePinSummary = card.querySelector('[data-fridge-pin-summary]');
 
-  yesButton.addEventListener("click", () => {
-    state.loads[device.id].enabled = true;
+  toggle.addEventListener('click', () => {
+    config.enabled = !config.enabled;
     updateLoadCard(device.id);
     calculate();
   });
 
-  noButton.addEventListener("click", () => {
-    state.loads[device.id].enabled = false;
+  let previousWatts;
+  wattEdit.addEventListener('focus', () => { previousWatts = config.customWatts; wattEdit.select(); });
+  wattEdit.addEventListener('input', () => {
+    if (!wattEdit.checkValidity()) return;
+    const base = device.supportsLightType
+      ? (config.lightType === 'halogen' ? state.assumptions.halogenWatts : state.assumptions.ledWatts)
+      : device.watts;
+    config.customWatts = Number(wattEdit.value) === base ? null : Number(wattEdit.value);
     updateLoadCard(device.id);
     calculate();
   });
+  wattEdit.addEventListener('blur', () => {
+    if (wattEdit.value === '' && !wattEdit.validity.badInput) {
+      config.customWatts = null;
+      updateLoadCard(device.id);
+      calculate();
+    }
+  });
+  wattEdit.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      config.customWatts = previousWatts;
+      wattEdit.value = String(getDeviceWatts(device, config));
+      updateLoadCard(device.id);
+      calculate();
+    }
+    if (event.key === 'Enter') wattEdit.blur();
+  });
 
-  if (wattsButton && wattEdit) {
-    wattsButton.addEventListener("click", () => {
-      wattsButton.classList.add("hidden");
-      wattEdit.classList.add("visible");
-      wattEdit.focus();
-      wattEdit.select();
-    });
-
-    const finishWattEdit = commit => {
-      if (!wattEdit.classList.contains("visible")) return;
-      if (commit && wattEdit.checkValidity()) {
-        const raw = wattEdit.value === '' ? null : Number(wattEdit.value);
-        const defaultWatts = device.id === "lights"
-          ? (config.lightType === "halogen" ? state.assumptions.halogenWatts : state.assumptions.ledWatts)
-          : device.watts;
-        config.customWatts = raw === defaultWatts ? null : raw;
-      }
-      wattEdit.classList.remove("visible");
-      wattsButton.classList.remove("hidden");
+  if (slider) {
+    const setHours = hours => {
+      config.hours = hours;
       updateLoadCard(device.id);
       calculate();
     };
-
-    wattEdit.addEventListener("blur", () => finishWattEdit(true));
-    wattEdit.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        wattEdit.blur();
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        finishWattEdit(false);
-        wattsButton.focus();
-      }
-    });
-  }
-
-  if (slider) {
-    slider.addEventListener("input", () => {
-      state.loads[device.id].hours = parseFloat(slider.value);
-      if (output) {
-        output.textContent = `${formatValue(config.hours)} hr/day`;
-      }
-      refreshLoadDetails(device);
-      calculate();
+    onSlide(slider, device.step, setHours);
+    exactHours.addEventListener('input', () => {
+      if (exactHours.checkValidity()) setHours(Number(exactHours.value));
     });
   }
 
   if (lightButtons.length > 0) {
     lightButtons.forEach((button) => {
       button.addEventListener("click", () => {
-        state.loads[device.id].lightType = button.dataset.lightType;
+        config.lightType = button.dataset.lightType;
+        config.customWatts = null;
         updateLoadCard(device.id);
         calculate();
       });
@@ -1317,7 +1331,7 @@ function createLoadCard(device) {
   }
 
   if (fridgeTempSlider) {
-    fridgeTempSlider.addEventListener("input", () => {
+    onSlide(fridgeTempSlider, 1, () => {
       state.fridgeAverageTempF = parseFridgeTempSliderValue(fridgeTempSlider.value);
       updateLoadCard("fridge");
       calculate();
@@ -1385,18 +1399,16 @@ function createLoadCard(device) {
 
   loadUiMap.set(device.id, {
     card,
-    yesButton,
-    noButton,
+    toggle,
     slider,
-    output,
-    wattsButton,
+    total: card.querySelector('.device-total'),
+    override: card.querySelector('.override-note'),
     wattEdit,
     lightButtons,
     fridgeTempWrap,
     fridgeTempSlider,
     fridgeDayInput,
     fridgeNightInput,
-    fridgeTempOutput,
     fridgeTempUnitButtons,
     fridgeDuty,
     fridgeDraw,
@@ -1424,22 +1436,19 @@ function updateLoadCard(deviceId) {
   const fridgeModel = deviceId === "fridge" ? computeFridgeThermalModel() : null;
 
   ui.card.classList.toggle("disabled", !config.enabled);
-  ui.yesButton.classList.toggle("active", config.enabled);
-  ui.noButton.classList.toggle("active", !config.enabled);
-  ui.yesButton.setAttribute("aria-pressed", String(config.enabled));
-  ui.noButton.setAttribute("aria-pressed", String(!config.enabled));
+  ui.toggle.setAttribute('aria-checked', String(config.enabled));
   if (ui.slider) {
-    ui.slider.disabled = !config.enabled;
+    // Short-use devices need a finer scale. A typed or imported value can always extend it.
+    if (config.hours > Number(ui.slider.max)) ui.slider.max = '24';
     ui.slider.value = String(config.hours);
+    paintRange(ui.slider, `${formatValue(config.hours)} hours per day`);
   }
-  if (ui.output) {
-    ui.output.textContent = `${formatValue(config.hours)} hr/day`;
-  }
-  const isCustom = config.customWatts !== null && config.customWatts !== undefined;
-  ui.wattsButton.textContent = `${formatValue(watts)} W`;
-  ui.wattsButton.classList.toggle("custom", isCustom);
-  ui.wattsButton.title = "Edit operating watts. Clear to restore the default.";
-  if (ui.wattEdit && !ui.wattEdit.classList.contains("visible")) ui.wattEdit.value = String(watts);
+  if (document.activeElement !== ui.wattEdit) ui.wattEdit.value = String(watts);
+  ui.wattEdit.title = 'Watts while running. Clear to restore the default.';
+  ui.override.textContent = config.measuredWh != null
+    ? `Using your measurement of ${formatEnergy(config.measuredWh)}/day per device. Clear it in Details to estimate from watts again.`
+    : config.quantity > 1 ? `${config.quantity} devices · watts shown per device` : '';
+  ui.override.hidden = !ui.override.textContent;
 
   if (ui.lightButtons.length > 0) {
     ui.lightButtons.forEach((button) => {
@@ -1452,10 +1461,18 @@ function updateLoadCard(deviceId) {
     const precisionLocked = config.enabled && state.fridgePrecision.enabled && state.fridgePrecision.hasPinned;
     const sliderBounds = getFridgeTempSliderBounds();
     ui.fridgeTempSlider.disabled = !config.enabled || precisionLocked;
-    ui.fridgeTempSlider.min = String(sliderBounds.min);
-    ui.fridgeTempSlider.max = String(sliderBounds.max);
+    if (precisionLocked && config.measuredWh == null) {
+      ui.override.hidden = false;
+      ui.override.textContent = 'Using the temperature at your pin. Open Details to change location or enter it yourself.';
+    }
+    // Let the slider cover common cabin temperatures and retain the full typed range.
+    if (document.activeElement !== ui.fridgeTempSlider) {
+      ui.fridgeTempSlider.min = String(getFridgeTempSliderValue(Math.min(fridgeModel.dayTempF, 32)));
+      ui.fridgeTempSlider.max = String(getFridgeTempSliderValue(Math.max(fridgeModel.dayTempF, 113)));
+    }
     ui.fridgeTempSlider.value = String(getFridgeTempSliderValue(fridgeModel.dayTempF));
-    ui.fridgeTempOutput.textContent = formatFridgeTemperature(fridgeModel.dayTempF);
+    paintRange(ui.fridgeTempSlider, formatFridgeTemperature(fridgeModel.dayTempF));
+    ui.fridgeDayInput.setAttribute('aria-label', `Daytime temperature inside the van in °${state.fridgeTempUnit.toUpperCase()}`);
     for (const [key, input, value] of [
       ['day', ui.fridgeDayInput, fridgeModel.dayTempF],
       ['night', ui.fridgeNightInput, precisionLocked ? fridgeModel.nightTempF : state.fridgeNightTempF]
@@ -1464,7 +1481,8 @@ function updateLoadCard(deviceId) {
       input.min = String(sliderBounds.min);
       input.max = String(sliderBounds.max);
       input.disabled = ui.fridgeTempSlider.disabled;
-      if (input !== document.activeElement) input.value = value == null ? '' : String(getFridgeTempSliderValue(value));
+      if (input !== document.activeElement) input.value = value == null ? ''
+        : String(clamp(Number(getFridgeTempSliderValue(value).toFixed(2)), sliderBounds.min, sliderBounds.max));
     }
     if (ui.fridgeTempUnitButtons?.length > 0) {
       ui.fridgeTempUnitButtons.forEach((button) => {
@@ -1474,7 +1492,7 @@ function updateLoadCard(deviceId) {
       });
     }
     if (ui.fridgeDuty && fridgeModel) {
-      ui.fridgeDuty.textContent = config.measuredWh == null ? `${formatValue(fridgeModel.dailyDuty * 100, 1)}% estimated` : 'Measured energy in use';
+      ui.fridgeDuty.textContent = config.measuredWh == null ? `${formatValue(fridgeModel.dailyDuty * 100, 1)}% of the day` : 'Measured use';
     }
     if (ui.fridgeDraw && fridgeModel) {
       ui.fridgeDraw.textContent = `${formatEnergy(config.measuredWh ?? fridgeModel.dailyWh)}/day`;
@@ -1533,13 +1551,52 @@ function updateLoadCard(deviceId) {
   }
 
   refreshLoadDetails(device);
+  // Disabled appliances keep their settings, but hidden fields must not block valid results.
+  ui.card.querySelectorAll('input, select').forEach(field => {
+    if (!config.enabled) field.disabled = true;
+    else if (!field.matches('[data-fridge-temp], [data-fridge-day], [data-fridge-night], [data-fridge-month]')) field.disabled = false;
+  });
 }
 
 function buildLoadCards() {
-  const grid = byId("loadsGrid");
-  DEVICE_LIBRARY.forEach((device) => {
-    grid.appendChild(createLoadCard(device));
-  });
+  const grid = byId('loadsGrid');
+  for (const group of LOAD_GROUPS) {
+    const section = document.createElement('details');
+    section.className = 'load-group';
+    section.id = `group-${group.id}`;
+    section.open = true;
+    section.hidden = group.id === 'custom';
+    section.innerHTML = `<summary>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${group.icon}"/></svg>
+      ${group.name} <span id="total-${group.id}"></span>
+    </summary>`;
+    grid.append(section);
+    for (const id of group.devices) section.append(createLoadCard(DEVICE_LIBRARY.find(d => d.id === id)));
+  }
+}
+
+function dailyEnergy(wh) {
+  if (wh > 0 && wh < 1) return '<1 Wh/day';
+  return `${Math.round(wh).toLocaleString('en-US')} Wh/day`;
+}
+
+function renderLoadTotals(profile) {
+  const totals = new Map(profile.entries.map(entry => [entry.id, entry.wh]));
+  const customs = DEVICE_LIBRARY.filter(device => !BUILTIN_IDS.has(device.id));
+  byId('group-custom').hidden = !customs.length;
+  for (const group of LOAD_GROUPS) {
+    const ids = group.id === 'custom' ? customs.map(d => d.id) : group.devices;
+    const wh = ids.reduce((sum, id) => sum + (totals.get(id) ?? 0), 0);
+    byId(`total-${group.id}`).textContent = dailyEnergy(wh);
+    for (const id of ids) {
+      const ui = loadUiMap.get(id);
+      if (ui) ui.total.textContent = totals.has(id) ? dailyEnergy(totals.get(id)) : 'Off';
+    }
+  }
+  const overhead = totals.get('conversion-overhead') ?? 0;
+  byId('loadTotal').textContent = dailyEnergy(profile.dailyWh);
+  byId('loadMath').textContent = `Your appliances use ${dailyEnergy(profile.dailyWh - overhead)}.` +
+    (overhead > 0 ? ` Converting power and keeping the inverter on adds ${dailyEnergy(overhead)}.` : '');
 }
 
 function wireBooleanToggle(containerId, initialValue, onChange) {
@@ -1600,6 +1657,7 @@ function wireRange(inputId, outputId, formatter, onChange) {
   const exactMax = { installedAh: MAX_BANK_AH, solarWatts: 20000, altPower: 20000, driveHoursDay: 24, autonomyDays: 30 };
   number.max = String(exactMax[inputId] ?? sliderMax);
   number.step = 'any'; number.id = `${inputId}Exact`;
+  const step = inputId === 'installedAh' ? 10 : Number(input.step);
   input.step = 'any';
   const label = document.querySelector(`label[for="${inputId}"]`);
   number.setAttribute('aria-label', `${label?.querySelector('span')?.textContent ?? inputId} exact value`);
@@ -1610,19 +1668,22 @@ function wireRange(inputId, outputId, formatter, onChange) {
   const setValue = (value) => {
     input.max = String(Math.max(sliderMax, value));
     input.value = String(value);
-    number.value = String(value);
+    if (document.activeElement !== number) number.value = String(value);
     output.textContent = formatter(value);
+    paintRange(input, output.textContent);
   };
   number.addEventListener('input', () => {
-    if (!number.checkValidity() || number.value === '') return;
-    const value = Number(number.value); setValue(value); onChange(value); calculate();
-  });
-
-  input.addEventListener("input", () => {
-    const value = parseFloat(input.value);
+    if (!number.checkValidity()) return;
+    const value = Number(number.value);
+    setValue(value);
     onChange(value);
+    calculate();
+  });
+  onSlide(input, step, value => {
     number.value = String(value);
     output.textContent = formatter(value);
+    paintRange(input, output.textContent);
+    onChange(value);
     calculate();
   });
 
@@ -2285,6 +2346,9 @@ function applyPreset(presetName) {
     return;
   }
 
+  // Discard temporary weather settings along with the test schedule.
+  if (scenarioBaseline) Object.assign(state.trip, scenarioBaseline);
+  resetScenario();
   applyingPreset = true;
   solarRequestNonce += 1;
 
@@ -2395,14 +2459,15 @@ function showActivePreset(presetName) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
-  byId('presetStatus').textContent = presetName ? '' : 'Custom settings';
+  byId('presetNote').textContent = presetName
+    ? 'Pick a starting setup for appliances, charging and battery size.'
+    : 'Switching setups replaces your edits. Appliances you added stay.';
 }
 
 function wirePresetButtons() {
   byId("presets").querySelectorAll(".preset-btn").forEach((button) => {
     button.addEventListener("click", () => {
       rememberPlan();
-      resetScenario();
       applyPreset(button.dataset.preset);
       showUndo();
     });
@@ -2443,33 +2508,32 @@ function addLoadDetails(card, device) {
   const config = state.loads[device.id];
   const details = document.createElement('details');
   details.className = 'load-details';
-  details.innerHTML = `<summary>Schedule &amp; measurement</summary>
+  details.innerHTML = `<summary aria-label="${escapeHtml(device.name)} details">Details</summary>
     <p class="load-note">${escapeHtml(device.note)}</p>
     <div class="planning-fields">
       <label>Quantity<input required data-detail="quantity" type="number" min="1" max="20" step="1" value="${config.quantity ?? 1}" /></label>
       ${device.id !== 'fridge' ? `<label>Start time<select data-detail="startHour">${timeOptions(config.startHour ?? 9)}</select></label>` : ''}
       <label>Power connection<select data-detail="powerPath"><option value="dc">Direct DC</option><option value="usb">USB / DC converter</option><option value="ac">AC inverter</option></select></label>
-      ${device.id !== 'fridge' ? `<label>Daily runtime (hours)<input required data-detail="hours" type="number" min="0" max="24" step="any" value="${config.hours}" /></label><label>Running duty (%)<input required data-detail="customDutyFactor" type="number" min="0" max="100" step="any" value="${getDeviceDutyFactor(device) * 100}" /></label>` : ''}
+      ${device.id !== 'fridge' ? `<label>Time drawing full power (%)<input required data-detail="customDutyFactor" type="number" min="0" max="100" step="any" value="${getDeviceDutyFactor(device) * 100}" /></label>` : ''}
       <label>Measured Wh/day per device<input data-detail="measuredWh" type="number" min="0" max="100000" step="any" placeholder="Optional" value="${config.measuredWh ?? ''}" /></label>
       <label>Startup / peak watts per device<input data-detail="surgeWatts" type="number" min="0" max="30000" step="any" placeholder="Use running watts" value="${config.surgeWatts ?? ''}" /></label>
     </div>
-    <p class="load-note">Enter Wh measured at the appliance input. This replaces the estimate from watts, runtime, and duty. With zero runtime, measured use is spread over 24 hours.${device.id === 'fridge' ? '' : ' Pick the start time in 30-minute steps.'}</p>`;
+    <p class="load-note">If you’ve measured 24 hours of use at the device, enter it above. This replaces the daily estimate.${device.id === 'fridge' ? '' : ' Hours still control when the device runs. With zero hours we spread measured use over the day.'}</p>`;
+  const options = card.querySelector('.load-options');
+  details.querySelector('.load-note').after(...options.children);
   details.querySelector('[data-detail="powerPath"]').value = config.powerPath ?? 'dc';
-  details.querySelectorAll('input, select').forEach(input => {
+  details.querySelectorAll('[data-detail]').forEach(input => {
     input.setAttribute('aria-label', `${device.name}: ${input.parentElement.firstChild.textContent.trim()}`);
     input.addEventListener('input', () => {
       if (!input.checkValidity()) return;
       const key = input.dataset.detail;
       const value = key === 'powerPath' ? input.value : input.value === '' ? null : Number(input.value) / (key === 'customDutyFactor' ? 100 : 1);
       state.loads[device.id][key] = value;
-      if (key === 'hours') {
-        updateLoadCard(device.id);
-      }
-      if (device.id === 'fridge') updateLoadCard(device.id);
+      updateLoadCard(device.id);
       calculate();
     });
   });
-  card.querySelector('.load-options').append(details);
+  options.append(details);
   if (device.id === 'starlink') {
     const label = document.createElement('label');
     label.className = 'select-field';
@@ -2521,7 +2585,10 @@ function addCustomLoad(load) {
   DEVICE_LIBRARY.push(device);
   state.loads[device.id] = { enabled: true, hours: 1, lightType: null, customWatts: null,
     quantity: 1, measuredWh: null, startHour: 18, powerPath: 'dc', surgeWatts: null, ...load };
-  byId('loadsGrid').append(createLoadCard(device));
+  const group = byId('group-custom');
+  group.hidden = false;
+  group.open = true;
+  group.append(createLoadCard(device));
 }
 
 function ensureTripSchedule() {
@@ -2663,7 +2730,6 @@ function showUndo() {
 
 function wireScenarioControls() {
   document.querySelectorAll('[data-scenario]').forEach(b => b.addEventListener('click', () => changeScenario(b.dataset.scenario)));
-  byId('cloudyScenario').addEventListener('click', () => changeScenario('cloudy'));
   byId('restoreScenario').addEventListener('click', () => changeScenario(''));
   byId('resetSchedule').addEventListener('click', () => {
     rememberPlan();
@@ -2698,8 +2764,23 @@ function wireChart() {
     inspectedHour = Math.round(clamp((x - 42) / 500, 0, 1) * state.trip.days * 24);
     refreshInspection();
   };
-  svg.addEventListener('pointerdown', inspect);
-  svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) inspect(e); });
+  const details = byId('inspectChart');
+  details.addEventListener('toggle', () => {
+    if (!details.open) inspectedHour = null;
+    refreshInspection();
+  });
+  const openInspection = event => {
+    details.open = true;
+    inspect(event);
+  };
+  svg.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse') openInspection(event);
+  });
+  // A touch scroll across the graph shouldn't open the details.
+  svg.addEventListener('click', openInspection);
+  svg.addEventListener('pointermove', event => {
+    if (details.open && (event.pointerType === 'mouse' || event.buttons)) inspect(event);
+  });
 }
 
 function pauseInvalid() {
@@ -2736,6 +2817,11 @@ function pauseInvalid() {
     byId('navVerdict').textContent = 'Check inputs';
     byId('navVerdict').classList.add('attention');
     byId('navDailyUse').textContent = 'Paused';
+    byId('navBattery').textContent = '—';
+    byId('loadTotal').textContent = 'Paused';
+    byId('loadMath').textContent = '';
+    for (const group of LOAD_GROUPS) byId(`total-${group.id}`).textContent = '—';
+    for (const ui of loadUiMap.values()) ui.total.textContent = '—';
     byId('bankHint').textContent = 'Fix invalid entries to resume sizing.';
     byId('applySuggested').disabled = byId('syncInstalled').disabled = true;
     clearTimeout(savedPlanTimer);
@@ -2889,7 +2975,7 @@ function wireSharing() {
   });
   document.addEventListener('click', event => {
     const anchor = event.target.closest('a[href^="#"]');
-    if (!previewingShare || !anchor) return;
+    if (!previewingShare || !anchor || event.defaultPrevented) return;
     const target = byId(anchor.hash.slice(1));
     if (!target) return;
     event.preventDefault();
@@ -2960,6 +3046,7 @@ function wirePlanningControls() {
     if (!name || DEVICE_LIBRARY.filter(device => !BUILTIN_IDS.has(device.id)).length >= 30) return;
     addCustomLoad({ id: `custom-${crypto.randomUUID()}`, name, watts: 50 });
     byId('customLoadName').value = ''; calculate();
+    loadUiMap.get(DEVICE_LIBRARY.at(-1).id).wattEdit.focus();
   });
   byId('applySuggested').addEventListener('click', () => {
     const suggestion = lastPlan?.suggestion;
@@ -3112,13 +3199,15 @@ function renderComparison({suggestion, minimumBank, config, selected, schedule, 
   const sync = byId('syncInstalled');
   sync.disabled = !minimumBank || faults.length > 0 || minimumBank.value === config.batteryAh;
   sync.textContent = minimumBank && !faults.length
-    ? `Keep chargers · ${minimumBank.value === config.batteryAh ? 'using' : 'test'} ${minimumBank.value} Ah`
-    : 'Keep chargers and size the bank';
-  byId('bankHint').textContent = faults.length ? 'Resolve the equipment conflict before applying sizes.'
-    : minimumBank ? 'Smallest listed bank or exact size above the list that meets both energy goals with these chargers.'
-    : 'Both goals cannot be met by changing the bank alone. Check the current and reserve limits.';
+    ? `${minimumBank.value === config.batteryAh ? 'Already using' : 'Try'} ${minimumBank.value} Ah with my chargers`
+    : 'Size the battery with my chargers';
+  byId('bankHint').textContent = !profile.dailyWh ? 'Turn on an appliance to get a size.'
+    : faults.length ? 'Resolve the equipment conflict before applying sizes.'
+    : minimumBank ? 'This size covers your trip and your backup goal with the charging setup you entered.'
+    : 'Changing battery size alone won’t meet both goals. Check your charging schedule and reserve.';
+  const chargerChanges = suggestion && (suggestion.solarWatts !== config.solarWatts || suggestion.alternatorWatts !== config.alternatorWatts);
   const row = (label, bank, panels, dc, result) =>
-    `<tr class="${label === 'Suggested' ? 'recommended' : ''}"><th scope="row">${label}</th><td>${formatValue(bank)}</td><td>${formatValue(panels)}</td><td>${formatValue(dc)}</td><td class="${result.minimumSocPct < trip.reservePct + 5 ? 'narrow' : ''}">${result.minimumSocPct.toFixed(1)}%</td><td>${result.daily.at(-1).endSocPct.toFixed(1)}%</td></tr>`;
+    `<tr class="${label === 'Suggested' || label === 'New chargers' ? 'recommended' : ''}"><th scope="row">${label}</th><td>${formatValue(bank)}</td><td>${formatValue(panels)}</td><td>${formatValue(dc)}</td><td class="${result.minimumSocPct < trip.reservePct + 5 ? 'narrow' : ''}">${result.minimumSocPct.toFixed(1)}%</td><td>${result.daily.at(-1).endSocPct.toFixed(1)}%</td></tr>`;
   let rows = row('Current', config.batteryAh, config.solarWatts, config.alternatorWatts, trip);
   if (minimumBank && !faults.length && minimumBank.value !== config.batteryAh &&
       (!suggestion || minimumBank.value !== suggestion.battery.value || suggestion.solarWatts !== config.solarWatts || suggestion.alternatorWatts !== config.alternatorWatts)) {
@@ -3127,17 +3216,20 @@ function renderComparison({suggestion, minimumBank, config, selected, schedule, 
   }
   const same = suggestion && suggestion.battery.value === config.batteryAh &&
     suggestion.solarWatts === config.solarWatts && suggestion.alternatorWatts === config.alternatorWatts;
-  if (suggestion && !same) rows += row('Suggested', suggestion.battery.value, suggestion.solarWatts, suggestion.alternatorWatts, suggestion.result);
-  byId('comparison').innerHTML = `<table><thead><tr><th>Setup</th><th>Ah</th><th>PV W</th><th>DC-DC W</th><th>Low</th><th>End</th></tr></thead><tbody>${rows}</tbody></table>`;
+  if (suggestion && !same) rows += row(chargerChanges ? 'New chargers' : 'Suggested', suggestion.battery.value, suggestion.solarWatts, suggestion.alternatorWatts, suggestion.result);
+  byId('comparison').innerHTML = `<table><thead><tr><th>Setup</th><th>Ah</th><th>Solar W</th><th>DC-DC W</th><th>Low</th><th>End</th></tr></thead><tbody>${rows}</tbody></table>`;
   const mppt = suggestion && suggestion.solarChargerAmps !== config.solarChargerAmps ? ` Includes a ${suggestion.solarChargerAmps} A controller.` : '';
-  byId('suggestedSystem').textContent = faults.length ? 'Resolve the equipment warnings before comparing sizes.'
+  byId('suggestedSystem').textContent = !profile.dailyWh ? 'Turn on an appliance to compare battery sizes.'
+    : faults.length ? 'Resolve the equipment warnings before comparing sizes.'
     : same ? 'Your setup meets both energy goals. No upgrade suggested.'
-    : suggestion ? 'The suggested setup meets both goals with the smallest modeled bank, then favors fewer charger changes.' + mppt
+    : chargerChanges ? 'Upgrading your charging setup lets you use a smaller battery and still meet both goals.' + mppt
+    : suggestion ? 'The suggested size covers both goals without changing your chargers.'
     : 'No tested setup meets both goals. Check charging windows, start charge and battery limits.';
   if (suggestion && suggestion.result.minimumSocPct < trip.reservePct + 5) {
     const margin = Math.max(0, suggestion.result.minimumSocPct - trip.reservePct);
     byId('suggestedSystem').textContent += ` Only ${margin.toFixed(1)} percentage points above reserve at the low. Try a larger bank for extra margin.`;
   }
+  byId('applySuggested').textContent = chargerChanges ? 'Try new chargers and battery' : 'Try suggested battery';
   byId('applySuggested').disabled = !suggestion || same;
   byId('applySuggested').hidden = !suggestion || same;
 
@@ -3168,9 +3260,32 @@ function lowestSample(trip) {
   return trip.samples.reduce((low, point) => point.socPct < low.socPct ? point : low);
 }
 
+// Describe the interval leading into the inspected point, using the simulation's
+// actual generation windows (including overnight driving and shore connections).
+function explainHour(flow, time, soc, previousSoc) {
+  if (!time) return 'This is the charge you start with. Change it in Trip.';
+  const day = flow[Math.ceil(time / 24) - 1];
+  const segment = day.find(s => s.end >= time);
+  const sources = [];
+  if (segment.solarWh > 0) sources.push('solar power');
+  if (segment.alternatorWh > 0) sources.push('the alternator');
+  if (segment.shoreWh > 0) sources.push('shore power');
+  const input = sources.join(' and ');
+  if (soc > previousSoc) return `Charge rose because ${input} supplied more than your appliances used.`;
+  if (soc < previousSoc) return sources.length
+    ? `Charge fell because your appliances used more than ${input} supplied.`
+    : 'Your appliances drew from the battery while there was no charging.';
+  if (soc >= 99.999) return 'The battery is full. It can’t store any more energy.';
+  if (segment.loadWh > segment.solarWh + segment.alternatorWh + segment.shoreWh) {
+    return 'The battery couldn’t supply the remaining demand. Check the warnings and daily energy table.';
+  }
+  return sources.length ? 'Charge held steady. Your available power covered the demand.'
+    : 'Charge held steady with no power going in or out.';
+}
+
 function refreshInspection() {
   if (!lastPlan) return;
-  const { trip } = lastPlan;
+  const { trip, flow } = lastPlan;
   const low = lowestSample(trip);
   const max = trip.daily.length * 24;
   const time = inspectedHour == null ? low.hour : clamp(inspectedHour, 0, max);
@@ -3179,13 +3294,14 @@ function refreshInspection() {
   const right = samples[index], left = samples[Math.max(0, index - 1)];
   const fraction = (time - left.hour) / (right.hour - left.hour || 1);
   const soc = left.socPct + (right.socPct - left.socPct) * fraction;
-  const label = `${time === max ? 'Trip end' : formatTripTime(time)} · ${soc.toFixed(1)}%`;
+  const label = `${time === max ? 'Trip end' : formatTripTime(time)} · ${soc.toFixed(1)}% left`;
   const range = byId('chartHour');
   range.max = String(max);
   range.value = String(Math.round(time));
-  range.setAttribute('aria-valuetext', label);
+  paintRange(range, label);
+  byId('hourReason').textContent = explainHour(flow, time, soc, left.socPct);
   byId('hourReadout').textContent = label;
-  byId('cursorLayer').innerHTML = `<path class="chart-cursor" d="M${42+time/max*500} 20v134"/><circle cx="${42+time/max*500}" cy="${154-soc*1.3}" r="5" class="chart-dot"/>`;
+  byId('cursorLayer').innerHTML = !byId('inspectChart').open ? '' : `<path class="chart-cursor" d="M${42+time/max*500} 20v134"/><circle cx="${42+time/max*500}" cy="${154-soc*1.3}" r="5" class="chart-dot"/>`;
 }
 
 function renderChart(trip) {
@@ -3195,28 +3311,49 @@ function renderChart(trip) {
   const low = lowestSample(trip);
   const breach = trip.firstReserveHour;
   const gap = Math.max(0, trip.reserveWh - trip.minimumSocPct * trip.capacityWh / 100);
-  byId('lowestNote').textContent = (low.hour === 0 ? 'Lowest at trip start' : 'Lowest at ' + (low.hour === trip.daily.length * 24 ? 'trip end' : formatTripTime(low.hour))) +
-    (breach == null ? '.' : ` · First below reserve ${breach === 0 ? 'at trip start' : 'on ' + formatTripTime(breach)} · ${formatEnergy(gap)} short at the low.`);
-  const svg = byId('batteryChart');
+  const days = trip.daily.length;
+  const lowestTime = low.hour === 0 ? 'At departure' : low.hour === days * 24 ? 'At trip end' : formatTripTime(low.hour);
+  const endCharge = trip.daily.at(-1).endSocPct.toFixed(1);
   const reserve = formatValue(trip.reservePct, 2);
-  svg.innerHTML = `<title>Battery charge: minimum ${trip.minimumSocPct.toFixed(1)}%, reserve ${reserve}%</title>
-    ${[0, 50, 100].map(soc => `<line x1="42" x2="542" y1="${y(soc)}" y2="${y(soc)}" class="chart-grid"/><text x="4" y="${y(soc) + 4}">${soc}%</text>`).join('')}
+  const typeLimit = trip.reservePct > state.trip.reservePct + 1e-7;
+  const note = [];
+  if (breach != null) {
+    const when = breach === 0 ? 'at departure' : `on ${formatTripTime(breach)}`;
+    note.push(`Below reserve ${when}. At the lowest point you’re ${formatEnergy(gap)} short of your target.`);
+  }
+  if (typeLimit) note.push(`Your battery type raises the minimum from ${state.trip.reservePct}% to ${reserve}%.`);
+  byId('lowestNote').textContent = note.join(' ');
+  const svg = byId('batteryChart');
+  const ticks = Math.min(days, days > 5 && svg.clientWidth < 380 ? 4 : days > 9 ? 6 : 7);
+  const tickLabels = Array.from({length: ticks}, (_, i) => {
+    const day = ticks === 1 ? 1 : 1 + Math.round(i * (days - 1) / (ticks - 1));
+    const position = clamp(x((day - 0.5) * 24), 64, 517);
+    return `<text x="${position}" y="181" text-anchor="middle">Day ${day}</text>`;
+  }).join('');
+  const description = `Battery charge over ${days} ${days === 1 ? 'day' : 'days'}. Lowest charge ${trip.minimumSocPct.toFixed(1)}% (${lowestTime}). ${endCharge}% left at trip end. Reserve ${reserve}%.`;
+  svg.innerHTML = `<title>${description}</title>
+    <defs>
+      <linearGradient id="chargeFill" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0%" stop-color="var(--chart-line)" stop-opacity=".24"/>
+        <stop offset="100%" stop-color="var(--chart-line)" stop-opacity=".015"/>
+      </linearGradient>
+    </defs>
+    ${[0, 50, 100].map(soc => `<line x1="42" x2="542" y1="${y(soc)}" y2="${y(soc)}" class="chart-grid"/><text x="33" text-anchor="end" y="${y(soc) + 5}">${soc}%</text>`).join('')}
+    ${days > 10 ? '' : Array.from({length: days - 1}, (_, i) => `<path d="M${x((i+1)*24)} 24V154" class="chart-divider"/>`).join('')}
+    <path d="${path} L542,154 H42 Z" fill="url(#chargeFill)"/>
     <rect x="42" y="${y(trip.reservePct)}" width="500" height="${154 - y(trip.reservePct)}" class="chart-reserve-area"/>
     <line x1="42" x2="542" y1="${y(trip.reservePct)}" y2="${y(trip.reservePct)}" class="chart-reserve"/>
     <path d="${path}" class="chart-battery"/>
-    <circle cx="${x(low.hour)}" cy="${y(low.socPct)}" class="chart-low" r="5"/>
-    ${breach == null ? '' : `<path class="chart-cross" d="M${x(breach)} 24V154"/><circle cx="${x(breach)}" cy="${y(trip.reservePct)}" r="4" class="chart-low"/>`}
-    <g id="cursorLayer"></g>
-    ${Array.from({length: Math.min(state.trip.days, 7) + 1}, (_, i) => {
-      const day = Math.round(i * state.trip.days / Math.min(state.trip.days, 7));
-      const anchor = day === 0 ? 'start' : day === state.trip.days ? 'end' : 'middle';
-      return `<text x="${x(day * 24)}" y="178" text-anchor="${anchor}">${day === 0 ? 'Start' : `Day ${day}`}</text>`;
-    }).join('')}`;
-  svg.setAttribute('aria-label', `Battery charge over ${state.trip.days} days. Minimum ${trip.minimumSocPct.toFixed(1)} percent. Reserve ${reserve} percent.`);
+    <circle cx="${x(low.hour)}" cy="${y(low.socPct)}" class="chart-low" r="5.5"/>
+    <circle cx="542" cy="${y(trip.daily.at(-1).endSocPct)}" r="4.5" class="chart-end"/>
+    ${breach == null ? '' : `<path class="chart-cross" d="M${x(breach)} 24V154"/><circle cx="${x(breach)}" cy="${y(trip.reservePct)}" r="4" class="chart-crossing"/>`}
+    <g id="cursorLayer"></g>${tickLabels}`;
+  svg.setAttribute('aria-label', description);
+  byId('batteryFill').setAttribute('width', String(13 * trip.daily.at(-1).endSocPct / 100));
   byId('chartSummary').innerHTML = `
-    <div><dt>Lowest</dt><dd>${trip.minimumSocPct.toFixed(1)}%</dd></div>
-    <div><dt>Trip end</dt><dd>${trip.daily.at(-1).endSocPct.toFixed(1)}%</dd></div>
-    <div class="chart-summary-reserve"><dt>Reserve</dt><dd>${reserve}%</dd></div>`;
+    <div class="low-stat"><dt>Lowest charge</dt><dd>${trip.minimumSocPct.toFixed(1)}%<small>${lowestTime}</small></dd></div>
+    <div class="end-stat"><dt>Trip end</dt><dd>${endCharge}%<small>Left after ${days} ${days === 1 ? 'day' : 'days'}</small></dd></div>
+    <div class="reserve-stat"><dt>Reserve</dt><dd>${reserve}%<small>Minimum to keep</small></dd></div>`;
   byId('dailySummary').innerHTML = `<table class="plan-table"><thead><tr><th>Day</th><th>Low</th><th>End</th><th>Unmet</th></tr></thead><tbody>${trip.daily.map(d =>
     `<tr><th scope="row">${d.day}</th><td class="${d.minimumSocPct < trip.reservePct - 1e-7 ? 'below' : ''}">${d.minimumSocPct.toFixed(1)}%</td><td>${d.endSocPct.toFixed(1)}%</td><td>${formatEnergy(d.unservedWh)}</td></tr>`).join('')}</tbody></table>`;
   const columns = [
@@ -3245,13 +3382,15 @@ function calculate() {
   const currents = currentDemand(flow, config.nominalVoltage);
   const noChargeCurrentLimited = backupCurrentLimited(config, profile);
   const minimumAh = sizeBackup(config, profile, state.autonomyDays, usableWhPerAh);
-  const minimumBank = Number.isFinite(minimumAh) && tripMinimum.possible
+  const minimumBank = profile.dailyWh > 0 && Number.isFinite(minimumAh) && tripMinimum.possible
     ? sizePlannedBank(Math.max(minimumAh, tripMinimum.value)) : null;
   const backupOK = Number.isFinite(minimumAh) && (config.batteryAh >= minimumAh ||
     config.batteryAh * usableWhPerAh + 1e-7 >= backupDemand(config, profile, config.batteryAh, state.autonomyDays));
   const nominalVoltage = formatValue(config.nominalVoltage);
   const reserve = formatValue(trip.reservePct, 2);
   const tripLength = state.trip.days === 1 ? '1 day' : `${state.trip.days} days`;
+  const systemVoltage = config.nominalVoltage === CHEMISTRY[state.chemistry].nominal * state.voltage / 12
+    ? state.voltage : nominalVoltage;
   const avg = key => sumDays(trip, key) / schedule.length;
   const balance = (trip.storedWh - trip.startWh) / schedule.length;
   const warnings = [];
@@ -3292,7 +3431,7 @@ function calculate() {
   if (schedule.some(day => day.driveHours > 0) && state.alternator.enabled && config.alternatorWatts === 0) warnings.push('Driving is scheduled with zero DC-DC output.');
   if (schedule.some(day => day.shoreHours > 0) && config.shoreAmps === 0) warnings.push('Shore charging is scheduled with zero charger output.');
   if (!trip.chargeAllowed) {
-    const sourceAction = config.powerLoadsDuringLockout ? 'Charging sources can still power concurrent loads.' : 'Charging sources are off during the lockout.';
+    const sourceAction = config.powerLoadsDuringLockout ? 'Charging sources can still power appliances directly.' : 'Charging sources are off during the lockout.';
     if (state.chemistry !== 'agm' && config.chargeMaxTempF != null && config.chargeCutoffF > config.chargeMaxTempF) {
       warnings.push(`The minimum battery charge temperature exceeds the maximum. ${sourceAction}`);
     } else {
@@ -3306,7 +3445,7 @@ function calculate() {
   if (config.solarWatts > 0 && config.daylightHours === 0) warnings.push('The selected daylight duration is zero, so solar produces no energy.');
   if (avg('panelClippedWh') > 0.01) warnings.push(`The daylight window and peak sun-hours would put the solar curve above its derated panel output. The panel limit removes ${formatEnergy(avg('panelClippedWh'))}/day on average.`);
   if (config.solarChargerAmps > 0 && avg('controllerClippedWh') > 0.01) warnings.push(`The MPPT output limit removes ${formatEnergy(avg('controllerClippedWh'))}/day on average under this schedule.`);
-  const suggestion = faults.length ? null : suggestSetup(config, selected, profile, schedule, trip, tripMinimum, minimumAh);
+  const suggestion = faults.length || !profile.dailyWh ? null : suggestSetup(config, selected, profile, schedule, trip, tripMinimum, minimumAh);
   if (suggestion?.battery.exceeds) warnings.push(`The required bank exceeds listed tiers. Use at least ${suggestion.battery.value} Ah for both energy targets.`);
   if (inverterSize.exceeds) warnings.push(`Suggested inverter rating exceeds listed tiers: ${inverterSize.value} W continuous for the entered surge rating and sizing margin.`);
   if (controllerSize.exceeds) warnings.push(`MPPT sizing with 25% headroom exceeds listed tiers: ${controllerSize.value} A.`);
@@ -3316,20 +3455,46 @@ function calculate() {
   const fridgeFallback = state.fridgePrecision.enabled && state.loads.fridge.enabled &&
     state.loads.fridge.measuredWh == null && fridgeClimateStatus !== 'ready';
 
-  const dailyUse = profile.dailyWh >= 1000 ? `${formatValue(profile.dailyWh / 1000, 2)} kWh` : `${Math.round(profile.dailyWh)} Wh`;
-  byId('dailyUseBig').textContent = dailyUse + '/day';
-  byId('navDailyUse').textContent = dailyUse + '/day';
+  renderLoadTotals(profile);
+  const dailyUse = dailyEnergy(profile.dailyWh);
+  byId('dailyUseBig').textContent = dailyUse;
+  byId('navDailyUse').textContent = dailyUse.replace('/day', '');
+  byId('testedBattery').textContent = `Testing ${formatValue(config.batteryAh)} Ah · ${systemVoltage} V`;
+  byId('driveNote').textContent = schedule.some(day => day.driveHours !== state.alternator.driveHoursDay)
+    ? 'Your trip has different driving times. Moving this slider replaces them all.'
+    : `That’s ${Math.round(state.alternator.driveHoursDay * 60)} minutes a day. Change individual days in Trip.`;
+  byId('capacityHelp').textContent = `Amp-hours (Ah) tell you how much charge the battery holds. Starting at ${formatValue(config.startSocPct)}%, you have ${formatEnergy(trip.capacityWh * usableFraction)} to use before reaching ${reserve}%.`;
+  byId('reserveHelp').textContent = `The dashed line marks the ${reserve}% you want left for unexpected needs. ${trip.reservePct > config.reservePct
+    ? 'Your battery type raises the minimum above the value you entered.'
+    : 'If charge dips below it, you’re using your reserve.'}`;
   byId('dailyUseAh').textContent = `${(profile.dailyWh / config.nominalVoltage).toFixed(1)} Ah/day at ${nominalVoltage} V nominal`;
   byId('dailyRecharge').textContent = `${formatEnergy(avg('solarWh') + avg('alternatorWh') + avg('shoreWh'))}/day`;
   byId('netFromBattery').textContent = `${balance >= 1e-7 ? '+' : ''}${formatEnergy(balance)}/day`;
+  byId('sizeMath').textContent = minimumBank && !faults.length
+    ? `Both estimates use your ${config.startSocPct}% starting charge and ${reserve}% reserve. The larger requirement is ${Math.max(minimumAh, tripMinimum.value)} Ah. ` +
+      (minimumBank.exceeds ? 'That exceeds the listed sizes.' : `The smallest listed battery that covers it is ${minimumBank.value} Ah.`)
+    : '';
   byId('autonomyTarget').textContent = state.autonomyDays === 1 ? '· 1 day' : `· ${formatValue(state.autonomyDays)} days`;
   byId('estimatedSunHours').textContent = `${formatValue(sun.adjustedHours)} h`;
-  byId('sunHoursSource').textContent = sun.source;
+  for (const [key, id, unit] of [['batteryAh', 'installedAh', 'Ah'], ['solarWatts', 'solarWatts', 'W'], ['alternatorWatts', 'altPower', 'W']]) {
+    const component = selected[key];
+    const notice = byId(`${id}Override`);
+    notice.hidden = !component.manual;
+    notice.textContent = component.manual
+      ? `Equipment settings override this input. The forecast uses ${component.value} ${unit}. Switch to Input setup in Equipment to use this slider.` : '';
+  }
+  const sunInput = byId('baseSunHours');
+  sunInput.disabled = sun.usingPvWatts;
+  if (sunInput !== document.activeElement) sunInput.value = String(sun.baseHours);
+  byId('sunHoursSource').textContent = `${sun.usingPvWatts ? 'Local data' : 'Your estimate'} gives ${formatValue(sun.baseHours)} hours before shade. With this trip’s weather and panel losses, solar can supply about ${dailyEnergy(avg('solarWh'))}.`;
   const solarSource = !config.solarWatts ? 'off' : sun.usingPvWatts ? 'historical irradiation' : 'manual peak sun-hours';
   const fridgeSource = !state.loads.fridge.enabled ? 'off' : state.loads.fridge.measuredWh != null ? 'measured energy'
     : fridgeFallback ? 'climate estimate or manual temperature' : fridgeClimateStatus === 'ready' ? 'historical outdoor temperatures' : 'manual ambient';
   byId('dataQuality').textContent = `Solar: ${solarSource}${solarFallback ? ' (historical data pending or unavailable)' : ''} · Fridge: ${fridgeSource} · Battery: ${config.batteryTempCapacityPct == null ? 'estimated ' + state.chemistry.toUpperCase() + ' curve' : 'entered temperature capacity'}`;
-  byId('dataQuality').classList.toggle('is-fallback', solarFallback || fridgeFallback);
+  const fallback = solarFallback || fridgeFallback;
+  byId('dataQuality').classList.toggle('is-fallback', fallback);
+  byId('sourceNote').textContent = byId('dataQuality').textContent;
+  byId('dataQuality').hidden = !fallback;
   byId('chargeEfficiencyPct').placeholder = `${STORAGE_EFFICIENCY_PCT[state.chemistry]}% planning default`;
   const noChargeReason = !canDischarge(config) ? 'Battery discharge is locked out.'
     : noChargeCurrentLimited ? 'The battery alone cannot cover the scheduled running or startup demand.'
@@ -3343,9 +3508,10 @@ function calculate() {
     ? `${formatEnergy(tripMinimum.value * config.nominalVoltage)} nominal · keeps ${reserve}% reserve`
     : `No bank up to ${MAX_BANK_AH.toLocaleString()} Ah meets this schedule and its limits.`;
   const reserveWhAtDeparture = trip.capacityWh * usableFraction;
+  const runtime = backupRuntime(config, profile, trip.capacityWh, reserveWhAtDeparture);
   byId('runtimeNoCharge').textContent = config.startSocPct < trip.reservePct ? 'At trip start'
     : noChargeCurrentLimited ? 'Discharge limit reached'
-    : !trip.dischargeAllowed ? 'Discharge locked out' : formatRuntime(backupRuntime(config, profile, trip.capacityWh, reserveWhAtDeparture));
+    : !trip.dischargeAllowed ? 'Discharge locked out' : formatRuntime(runtime);
   byId('runtimeWithRecharge').textContent = trip.firstReserveHour == null ? `Not within ${tripLength}` : formatTripTime(trip.firstReserveHour);
   byId('runwayText').textContent = `Available above reserve at departure: ${formatEnergy(reserveWhAtDeparture)}. Per day on average: ${formatEnergy(avg('directWh'))} to loads directly, ${formatEnergy(avg('acceptedWh'))} stored, ${formatEnergy(avg('curtailedWh'))} unused, and ${formatEnergy(trip.chargeLossWh / schedule.length)} lost to battery charging.`;
   const verdict = byId('tripVerdict');
@@ -3353,26 +3519,53 @@ function calculate() {
     verdict.textContent = 'Equipment needs attention';
     byId('tripAdvice').textContent = `${faults[0]}${inverterWatts < profile.continuousAcWatts || inverterPeak < profile.peakAcWatts ? ' The energy chart assumes the scheduled AC draw can run.' : ''}`;
   } else if (trip.hasUnservedLoad) {
-    verdict.textContent = 'Some scheduled loads go unpowered';
-    const causes = [];
+    verdict.textContent = 'Some appliances go unpowered';
     const limited = sumDays(trip, 'currentLimitedWh');
-    const depleted = sumDays(trip, 'depletedWh');
-    if (limited > 0) causes.push(`${formatEnergy(limited)} above the battery discharge-current limit`);
-    if (depleted > 0) causes.push(`${formatEnergy(depleted)} after the battery depleted`);
-    byId('tripAdvice').textContent = `Unmet demand over the trip: ${causes.join(' and ')}.`;
-  } else if (trip.passes) {
-    verdict.textContent = `Keeps the ${reserve}% reserve for ${tripLength}`;
-    byId('tripAdvice').textContent = '';
+    byId('tripAdvice').textContent = limited > 0
+      ? `The battery’s output limit leaves ${formatEnergy(limited)} unmet. Try running high-power appliances at different times.`
+      : `Your battery runs out on day ${trip.daily.find(day => day.depletedWh > 0).day}. Try using less power or charging earlier.`;
+  } else if (trip.passes && trip.capacityWh > 0) {
+    verdict.textContent = profile.dailyWh ? `You have power for ${tripLength}` : 'No daily power use yet';
+    const above = trip.minimumSocPct > trip.reservePct + .05 ? 'above' : 'at or above';
+    byId('tripAdvice').textContent = !profile.dailyWh ? 'Turn on an appliance to see how it changes your battery needs.'
+      : !backupOK ? `You stay ${above} ${reserve}% on this trip, but fall short of your ${formatValue(state.autonomyDays)}-day goal without charging.`
+      : `Your charge stays ${above} the ${reserve}% you set aside for unexpected needs.`;
   } else {
-    verdict.textContent = `Falls below reserve during this ${state.trip.days}-day trip`;
+    verdict.textContent = !trip.capacityWh ? 'No usable battery capacity' : 'Your charge falls below reserve';
     byId('tripAdvice').textContent = tripMinimum.possible
       ? `This schedule needs at least ${tripMinimum.value} Ah at ${nominalVoltage} V to keep the reserve.`
       : 'Check starting charge, temperature, charging schedule, and battery-current limits.';
   }
-  const tripOK = trip.passes && !faults.length;
+  const tripOK = trip.passes && trip.capacityWh > 0 && !faults.length;
   verdict.closest('.trip-result').classList.toggle('trip-fails', !tripOK);
-  byId('goalStatus').textContent = `Trip ${tripOK ? 'passes' : faults.length ? 'needs review' : 'falls short'} · ${formatValue(state.autonomyDays)}-day backup ${faults.length ? 'unverified' : backupOK ? 'passes' : 'falls short'}`;
-  byId('navVerdict').textContent = `${!tripOK ? faults.length ? 'Check equipment' : 'Trip fails' : !backupOK ? 'Backup short' : 'Both pass'} · ${trip.minimumSocPct.toFixed(1)}% low`;
+  const target = formatValue(state.autonomyDays);
+  const currentChargers = Boolean(minimumBank && !faults.length);
+  const size = currentChargers ? minimumBank.value : suggestion?.battery.value;
+  const sizeLabel = size ? `${size.toLocaleString('en-US')} Ah at ${systemVoltage} V` : '';
+  byId('navSizeLabel').textContent = currentChargers || !size ? 'Suggested battery' : 'With upgrades';
+  byId('navBattery').textContent = sizeLabel || (profile.dailyWh ? 'Check setup' : '—');
+  byId('sizeAnswer').textContent = currentChargers ? `Suggested battery · ${sizeLabel}`
+    : size ? `With charger changes · ${sizeLabel}`
+    : profile.dailyWh ? 'Check your setup before sizing' : 'Add your appliances to get a size';
+  let sizingReason;
+  if (!profile.dailyWh) {
+    sizingReason = 'Daily use determines how much energy you need to store.';
+  } else if (currentChargers) {
+    const driver = minimumAh > tripMinimum.value
+      ? `Your ${target}-day backup goal needs more capacity than the trip itself.`
+      : `This size covers the trip with your chargers and meets your ${target}-day backup goal.`;
+    sizingReason = `${driver} Without charging, your ${formatValue(config.batteryAh)} Ah battery reaches reserve in ${friendlyDuration(runtime)}.`;
+  } else if (size) {
+    sizingReason = 'This size needs changes to your charging setup. Open the details to compare.';
+  } else if (config.startSocPct <= trip.reservePct) {
+    sizingReason = 'Increase the starting charge in Trip. A larger battery alone can’t raise the starting percentage.';
+  } else if (faults.length || noChargeCurrentLimited || !trip.dischargeAllowed) {
+    sizingReason = 'Check the equipment limits below before choosing a battery.';
+  } else {
+    sizingReason = 'Try reducing daily use or changing your charging schedule. No tested size covers the trip and backup goal.';
+  }
+  byId('goalStatus').textContent = sizingReason;
+  byId('navVerdict').textContent = !tripOK ? 'Check trip' : !backupOK ? 'Backup short' : 'Results';
   byId('navVerdict').classList.toggle('attention', !tripOK || !backupOK);
   const display = [
     ['batteryAh', 'Battery', `${selected.batteryAh.value} Ah @ ${nominalVoltage} V`, `${formatEnergy(trip.nominalWh)} nominal. ${formatEnergy(trip.capacityWh)} after temperature and health adjustments.`],
@@ -3395,7 +3588,7 @@ function calculate() {
   warningBox.innerHTML = [...faults, ...warnings].map(message => `<p class="system-warning">${escapeHtml(message)}</p>`).join('');
   updateBreakdown(profile.entries);
   renderChart(trip);
-  lastPlan = { profile, selected, config, trip, tripMinimum, minimumBank, suggestion, faults, minimumAh, backupOK };
+  lastPlan = { profile, flow, selected, config, trip, tripMinimum, minimumBank, suggestion, faults, minimumAh, backupOK };
   refreshInspection();
   if (!initializing && !applyingPreset && state.activePreset && JSON.stringify(buildSettingsPayload()) !== presetSignature) {
     showActivePreset(null);
@@ -3404,6 +3597,61 @@ function calculate() {
     clearTimeout(savedPlanTimer);
     if (!previewingShare) savedPlanTimer = setTimeout(savePlan, 250);
   }
+}
+
+function wirePlannerView() {
+  const links = [...document.querySelectorAll('.planner-links a')];
+  const sections = links.map(a => byId(a.hash.slice(1)));
+  const highlight = () => {
+    const index = sections.findLastIndex(section => section.getBoundingClientRect().top <= 120);
+    links.forEach((link, i) => {
+      if (i === Math.max(index, 0)) link.setAttribute('aria-current', 'step');
+      else link.removeAttribute('aria-current');
+    });
+  };
+  window.addEventListener('scroll', highlight, {passive: true});
+  highlight();
+  const results = byId('results');
+  byId('resultDetails').addEventListener('toggle', event => {
+    event.target.querySelector('summary').textContent = event.target.open ? 'Hide details' : 'Show details';
+  });
+  const desktop = window.matchMedia('screen and (min-width: 861px)');
+  document.querySelector('.results-link').addEventListener('click', event => {
+    results.scrollTop = 0;
+    if (!desktop.matches) return;
+    // Keep the active inputs in place when the forecast is already beside them.
+    event.preventDefault();
+    const offset = byId('planner-controls').getBoundingClientRect().top - parseFloat(getComputedStyle(results).top);
+    if (offset > 0) window.scrollBy(0, offset);
+    results.focus({preventScroll: true});
+  });
+  const chart = byId('batteryChart');
+  let narrow;
+  new ResizeObserver(() => {
+    if (!lastPlan || narrow === (chart.clientWidth < 380)) return;
+    narrow = chart.clientWidth < 380;
+    renderChart(lastPlan.trip);
+    refreshInspection();
+  }).observe(chart);
+  const disclosures = [byId('resultDetails'), byId('equipment')];
+  for (const details of [...disclosures, byId('inspectChart')]) {
+    details.addEventListener('toggle', () => {
+      if (!details.open || !desktop.matches) return;
+      // Reveal new content inside the sticky panel without moving the input column.
+      const bounds = details.getBoundingClientRect();
+      const bottom = Math.min(results.getBoundingClientRect().bottom, window.innerHeight);
+      const reveal = Math.min(bounds.height, 260);
+      results.scrollTop += Math.max(0, bounds.top + reveal - bottom);
+    });
+  }
+  let expanded;
+  window.addEventListener('beforeprint', () => {
+    expanded = disclosures.map(d => d.open);
+    disclosures.forEach(d => { d.open = true; });
+  });
+  window.addEventListener('afterprint', () => {
+    if (expanded) disclosures.forEach((d, i) => { d.open = expanded[i]; });
+  });
 }
 
 async function init() {
@@ -3470,7 +3718,9 @@ async function init() {
       resetScenario();
       state.alternator.driveHoursDay = value;
       state.trip.schedule.slice(0, state.trip.days).forEach(day => { day.driveHours = value; });
-      renderTripControls();
+      byId('tripSchedule').querySelectorAll('[data-day-key="driveHours"]').forEach(input => {
+        input.value = String(value);
+      });
     }
   );
 
@@ -3535,6 +3785,7 @@ async function init() {
 
   wirePresetButtons();
   wirePlanningControls();
+  wirePlannerView();
   refreshAssumptionUi();
   refreshRechargeVisibility();
   setComponentModeUi(state.componentMode);
