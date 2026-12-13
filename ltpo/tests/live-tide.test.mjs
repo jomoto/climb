@@ -203,7 +203,7 @@ test('the underwater explanation and next low precede the invitation to move the
   get('reach').click();
   assert.match(get('note').textContent, /fourth step is underwater\.\s+The tide is too high to read the postcard/);
   assert.equal(get('status').hidden, false);
-  assert.match(get('status').textContent, /Next predicted low · Sun, 8:49 AM PST/);
+  assert.match(get('status').textContent, /Next low tide is Sun, 8:49 AM PST/);
   assert.equal(get('tease').textContent, 'Fine. Change the tide yourself.');
   assert.match(html, /id="note"[^>]*><\/p>\s*<p id="status"[^>]*>[\s\S]*?id="tease"[\s\S]*?id="tide"/);
 });
@@ -234,21 +234,8 @@ test('manual tide works when both NOAA requests are unavailable', async () => {
   assert.match(get('message').textContent, /when someone repeats a story/);
 });
 
-test('closing and resuming keeps a draft until it is explicitly discarded', async () => {
-  const { get } = await visit({ height: 5 });
-  get('write').click();
-  get('draft').value = 'hello';
-  get('draft').input();
-  get('closeEditor').click();
-  assert.equal(get('writeLabel').textContent, 'Continue your draft');
-  get('write').click();
-  assert.equal(get('draft').value, 'hello');
-  assert.equal(get('count').textContent, '5 / 500');
-  get('discard').click();
-  assert.equal(get('editor').open, false);
-  get('write').click();
-  assert.equal(get('draft').value, '');
-  assert.equal(get('count').textContent, '0 / 500');
+test('the public postcard writing prompt stays off the page', () => {
+  assert.doesNotMatch(html, /id="write"|Anyone here can read it/);
 });
 
 test('delete controls follow other tabs without errors on unrelated storage events', async () => {
