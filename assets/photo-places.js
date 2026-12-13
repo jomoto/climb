@@ -61,6 +61,7 @@ const places = [
         'crete-des-vernis,-verdon-gorge', 'face-ouest,-buoux', "fissure-d'ailefroide",
         'grande-face,-ceuse', 'la-carelle', 'l’idéal-chimérique,-st-leger',
     ]],
+    ['Eastern Cape', 'South Africa', ['coffee-bay']],
     ['Middle East', 'Jordan', ['jordan', 'jordania']],
     ['Middle East', 'Oman', ['oman', 'oman_1']],
     ['Hokkaido', 'Japan', ['asahidake', 'kiroro', 'kiroro_bc']],
