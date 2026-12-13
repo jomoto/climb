@@ -452,7 +452,7 @@ export function drivingTrial(config, profile, days, minutes) {
   const overCurrent = current.running > system.maxDischargeAmps + EPSILON ||
     current.peak > (system.batterySurgeAmps ?? system.maxDischargeAmps) + EPSILON ||
     (current.peak > system.maxDischargeAmps && system.surgeRatingSeconds != null && system.startupSeconds > system.surgeRatingSeconds);
-  return { trip, overCurrent, passes: trip.passes && !overCurrent && trip.dischargeAllowed };
+  return { trip, flow, schedule, overCurrent, passes: trip.passes && !overCurrent && trip.dischargeAllowed };
 }
 
 // Search whole five-minute increments using the same load windows, charger

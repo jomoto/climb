@@ -3,7 +3,7 @@ import {
   RENOGY_40, drivingSchedule, drivingTrial, drivingTargets,
   pickSize, batteryCapacityFactor, buildLoadProfile, chargerOutput, availableDriveWatts, prepareTrip, simulateTrip,
   sizeBatteryForTrip, backupCurrentLimited, backupDemand, backupRuntime, sizeBackup, currentDemand, canDischarge, daylightForMonth, validateSettings
-} from './model.js?v=20261213-driving';
+} from './model.js?v=20261213-live';
 
 const DEVICE_LIBRARY = [
   {
@@ -469,6 +469,9 @@ let fridgeClimateLastRequestAt = 0;
 const fridgeClimateCache = new Map();
 let initializing = true;
 let applyingPreset = false;
+// inputPlan follows the saved controls. lastPlan follows the visible forecast,
+// including the hourly cursor, results, and the chart's resize observer.
+let inputPlan = null;
 let lastPlan = null;
 let savedPlanTimer = null;
 let previewingShare = false;
@@ -477,6 +480,7 @@ let activeScenario = '';
 let undoPlan = null;
 let drivingUndo = null;
 let drivePreview = null;
+let showDriving = false;
 let undoScenario = null;
 let inspectedHour = null;
 let invalidField = null;
@@ -2180,6 +2184,7 @@ function downloadSettingsFile() {
 
 function applySettingsFromPayload(payload) {
   validateSettings(payload);
+  showDriving = false;
   solarRequestNonce += 1;
   resetFridgeClimateState();
 
@@ -2414,6 +2419,7 @@ function applyPreset(presetName) {
   }
 
   // Discard temporary weather settings along with the test schedule.
+  showDriving = false;
   if (scenarioBaseline) Object.assign(state.trip, scenarioBaseline);
   resetScenario();
   applyingPreset = true;
@@ -2755,6 +2761,7 @@ function resetScenario() {
 }
 
 function changeScenario(name) {
+  showDriving = false;
   ensureTripSchedule();
   if (!scenarioBaseline) {
     const { schedule, autoDaylight, daylightHours, batteryTempF } = state.trip;
@@ -2798,6 +2805,7 @@ function wireScenarioControls() {
   document.querySelectorAll('[data-scenario]').forEach(b => b.addEventListener('click', () => changeScenario(b.dataset.scenario)));
   byId('restoreScenario').addEventListener('click', () => changeScenario(''));
   byId('resetSchedule').addEventListener('click', () => {
+    showDriving = false;
     rememberPlan();
     if (scenarioBaseline) Object.assign(state.trip, scenarioBaseline);
     resetScenario();
@@ -2806,6 +2814,7 @@ function wireScenarioControls() {
   });
   for (const id of ['undoPlan', 'undoSizes', 'undoDriving']) byId(id).addEventListener('click', () => {
     if (!undoPlan) return;
+    showDriving = false;
     resetScenario();
     if (undoScenario) {
       activeScenario = undoScenario.name;
@@ -2875,11 +2884,12 @@ function pauseInvalid() {
   byId('results').classList.toggle('paused', invalid);
   for (const key of ['sharePlan', 'downloadSettings', 'printPlan', 'saveCopy']) byId(key).disabled = invalid;
   if (invalid) {
+    byId('driveShareNote').hidden = true;
     byId('driveTarget').textContent = 'Check your inputs';
-    for (const id of ['driveTargetWhy','driveTripMinimum','driveOutcome','driveCharge','driveApplyNote']) byId(id).textContent = '';
+    for (const id of ['driveTargetWhy','driveTripMinimum','driveOutcome','driveCharge']) byId(id).textContent = '';
     byId('driveMarker').hidden = true;
     byId('driveOutcome').parentElement.hidden = true;
-    byId('applyDriving').disabled = byId('matchDriving').disabled = byId('previewDrive').disabled = true;
+    byId('saveDriving').disabled = byId('matchDriving').disabled = byId('previewDrive').disabled = true;
     byId('driveEstimate').textContent = 'Driving estimate paused until the inputs are valid.';
     byId('driveNote').textContent = '';
     byId('chargerConversion').textContent = '';
@@ -3274,7 +3284,7 @@ function setPlannedComponent(key, value) {
   }
 }
 
-function renderComparison({suggestion, minimumBank, config, selected, schedule, profile, trip, faults}) {
+function renderComparison({suggestion, minimumBank, config, selected, schedule, profile, trip, faults, drivingOnly}) {
   const sync = byId('syncInstalled');
   sync.disabled = !minimumBank || faults.length > 0 || minimumBank.value === config.batteryAh;
   sync.textContent = minimumBank && !faults.length
@@ -3287,7 +3297,7 @@ function renderComparison({suggestion, minimumBank, config, selected, schedule, 
   const chargerChanges = suggestion && (suggestion.solarWatts !== config.solarWatts || suggestion.alternatorWatts !== config.alternatorWatts);
   const row = (label, bank, panels, dc, result) =>
     `<tr class="${label === 'Suggested' || label === 'New chargers' ? 'recommended' : ''}"><th scope="row">${label}</th><td>${formatValue(bank)}</td><td>${formatValue(panels)}</td><td>${formatValue(dc)}</td><td class="${result.minimumSocPct < trip.reservePct + 5 ? 'narrow' : ''}">${result.minimumSocPct.toFixed(1)}%</td><td>${result.daily.at(-1).endSocPct.toFixed(1)}%</td></tr>`;
-  let rows = row('Current', config.batteryAh, config.solarWatts, config.alternatorWatts, trip);
+  let rows = row(drivingOnly ? 'Driving only' : 'Current', config.batteryAh, config.solarWatts, config.alternatorWatts, trip);
   if (minimumBank && !faults.length && minimumBank.value !== config.batteryAh &&
       (!suggestion || minimumBank.value !== suggestion.battery.value || suggestion.solarWatts !== config.solarWatts || suggestion.alternatorWatts !== config.alternatorWatts)) {
     rows += row('Bank only', minimumBank.value, config.solarWatts, config.alternatorWatts,
@@ -3309,8 +3319,9 @@ function renderComparison({suggestion, minimumBank, config, selected, schedule, 
     byId('suggestedSystem').textContent += ` Only ${margin.toFixed(1)} percentage points above reserve at the low. Try a larger bank for extra margin.`;
   }
   byId('applySuggested').textContent = chargerChanges ? 'Try new chargers and battery' : 'Try suggested battery';
-  byId('applySuggested').disabled = !suggestion || same;
-  byId('applySuggested').hidden = !suggestion || same;
+  // A replacement charger would conflict with the guide's selected model.
+  if (drivingOnly && chargerChanges) byId('suggestedSystem').textContent += ' Save the driving schedule first to try a charger upgrade.';
+  byId('applySuggested').hidden = byId('applySuggested').disabled = !suggestion || same || (drivingOnly && chargerChanges);
 
   const probes = [];
   if (!faults.length && profile.dailyWh > 0) {
@@ -3383,10 +3394,15 @@ function refreshInspection() {
   byId('cursorLayer').innerHTML = !byId('inspectChart').open ? '' : `<path class="chart-cursor" d="M${42+time/max*500} 20v134"/><circle cx="${42+time/max*500}" cy="${154-soc*1.3}" r="5" class="chart-dot"/>`;
 }
 
-function renderChart(trip) {
-  const x = hour => 42 + hour / (state.trip.days * 24) * 500;
+function chartLine(trip) {
+  const x = hour => 42 + hour / (trip.daily.length * 24) * 500;
   const y = soc => 154 - soc * 1.3;
   const path = trip.samples.map((sample, index) => `${index ? 'L' : 'M'}${x(sample.hour).toFixed(1)},${y(sample.socPct).toFixed(1)}`).join(' ');
+  return { x, y, path };
+}
+
+function renderChart(trip) {
+  const { x, y, path } = chartLine(trip);
   const low = lowestSample(trip);
   const breach = trip.firstReserveHour;
   const gap = Math.max(0, trip.reserveWh - trip.minimumSocPct * trip.capacityWh / 100);
@@ -3488,7 +3504,11 @@ function buildDrivePreview(plan, example, amps) {
 }
 
 function refreshDriveGuide() {
-  if (!byId('driveGuide').open || !lastPlan || invalidField) return;
+  if (!inputPlan || invalidField) return;
+  if (!byId('driveGuide').open) {
+    byId('forecastSwitch').hidden = true;
+    return renderForecast(inputPlan);
+  }
   const source = byId('driveSource');
   const compatible = renogyCompatible();
   source.querySelector('[value="renogy"]').disabled = !compatible;
@@ -3496,12 +3516,12 @@ function refreshDriveGuide() {
   const example = source.value === 'renogy';
   byId('exampleCurrentLabel').hidden = !example;
   const amps = Number(byId('exampleCurrent').value);
-  const own = lastPlan.selected.alternatorWatts.manual ? lastPlan.config.alternatorWatts
+  const own = inputPlan.selected.alternatorWatts.manual ? inputPlan.config.alternatorWatts
     : chargerOutput(state.alternator, state.trip.chargeVoltage).outputWatts;
   byId('ownChargerOption').textContent = `My DC-DC charger · ${formatValue(own)} W`;
-  drivePreview = buildDrivePreview(lastPlan, example, amps);
+  drivePreview = buildDrivePreview(inputPlan, example, amps);
   const { system, profile, days, dailyMinutes, tripMinutes, issue, renogy } = drivePreview;
-  const reserve = formatValue(lastPlan.trip.reservePct, 1);
+  const reserve = formatValue(inputPlan.trip.reservePct, 1);
   byId('renogyDocs').hidden = !renogy;
   byId('driveSourceNote').hidden = renogy;
   byId('driveSourceNote').textContent = !compatible
@@ -3533,8 +3553,8 @@ function refreshDriveGuide() {
 }
 
 function matchesDrivingPlan({ charger, days, example }, minutes) {
-  if (state.solar.enabled || lastPlan.selected.solarWatts.manual || !state.alternator.enabled) return false;
-  if (example && (lastPlan.selected.alternatorWatts.manual || state.alternator.example !== charger.example ||
+  if (state.solar.enabled || inputPlan.selected.solarWatts.manual || !state.alternator.enabled) return false;
+  if (example && (inputPlan.selected.alternatorWatts.manual || state.alternator.example !== charger.example ||
       state.alternator.outputAmps !== charger.outputAmps)) return false;
   return days.every(day => !day.shoreHours && Math.abs(day.driveHours * 60 - minutes) < 1e-7);
 }
@@ -3549,33 +3569,52 @@ function renderDriveTrial() {
   byId('previewDuration').textContent = duration;
   const outcome = byId('driveOutcome');
   outcome.parentElement.hidden = Boolean(issue);
-  byId('applyDriving').disabled = Boolean(issue);
-  byId('driveApplyNote').textContent = '';
-  if (issue) return;
+  if (issue) {
+    byId('forecastSwitch').hidden = true;
+    byId('saveDriving').disabled = true;
+    return renderForecast(inputPlan);
+  }
   const trial = drivingTrial(system, profile, days, minutes);
   const { trip } = trial;
   const applied = matchesDrivingPlan(drivePreview, minutes);
+  const previewing = showDriving && !applied;
+  byId('forecastSwitch').hidden = applied;
+  byId('forecastPlan').setAttribute('aria-pressed', String(!previewing));
+  byId('forecastDrive').setAttribute('aria-pressed', String(previewing));
+  byId('forecastDrive').textContent = `Driving only · ${duration}/day`;
   byId('driveStatus').textContent = applied ? 'Driving only · In your plan' : 'Driving only · Preview';
   const enough = trial.passes && dailyMinutes != null &&
     (minutes >= dailyMinutes || trip.storedWh >= trip.startWh - 1e-7);
   const more = dailyMinutes != null && minutes < dailyMinutes ? ` About ${driveTime(dailyMinutes - minutes)} more per day would cover daily use.` : '';
   outcome.parentElement.classList.toggle('caution', !enough);
-  byId('applyDriving').disabled = trial.overCurrent || applied;
+  byId('saveDriving').hidden = byId('saveDriving').disabled = trial.overCurrent || !previewing;
   outcome.textContent = trial.overCurrent ? 'The battery can’t supply the peak demand at these times.'
     : trip.hasUnservedLoad ? 'Some appliances run out of power.' + more
     : !trip.passes ? `You dip below reserve on day ${Math.min(days.length, Math.floor(trip.firstReserveHour / 24) + 1)}.` + more
     : enough ? 'This drive covers daily use and keeps your reserve.'
     : 'This trip works, but you draw down stored charge.' + more;
   const generation = dailyEnergy(sumDays(trip, 'alternatorWh') / days.length);
+  byId('driveReserve').textContent = `${formatValue(trip.reservePct, 1)}% reserve`;
   byId('driveCharge').textContent = `Charger output up to ${generation} · Lowest charge ${formatValue(trip.minimumSocPct, 1)}% · Trip end ${formatValue(trip.daily.at(-1).endSocPct, 1)}%`;
-  const caution = dailyMinutes > 360 ? 'That’s a lot of driving. Consider using less power or adding a hookup. ' : '';
-  byId('driveApplyNote').textContent = applied ? 'Your battery forecast already uses this setup.'
-    : trial.overCurrent ? 'Check simultaneous appliance use and battery limits before applying.'
-    : caution + `Apply ${duration} each day${example ? ' with the example charger' : ''} to update the forecast, turn off solar and clear hookup hours.`;
+  if (dailyMinutes > 360) outcome.textContent += ' That’s a lot of driving. Consider using less power or adding a hookup.';
+  const { path, y } = chartLine(trip);
+  byId('driveCurve').innerHTML = `<path d="${path} L542,154 H42 Z" fill="currentColor" opacity=".1"/>
+    <path class="chart-reserve" d="M42 ${y(trip.reservePct)}H542"/>
+    <path class="chart-battery" d="${path}"/>`;
+  if (!previewing) return renderForecast(inputPlan);
+
+  const controllerSize = sizeController(0, system.chargeVoltage);
+  const selected = { ...inputPlan.selected, solarWatts: { value: 0, manual: false },
+    solarChargerAmps: resolveComponentValue('solarChargerAmps', controllerSize.value),
+    alternatorWatts: { value: system.alternatorWatts, manual: !example && inputPlan.selected.alternatorWatts.manual } };
+  // The charger can stay installed even though this schedule has no hookup hours.
+  const config = { ...system, solarChargerAmps: selected.solarChargerAmps.value, shoreAmps: inputPlan.config.shoreAmps };
+  renderForecast({ ...inputPlan, selected, config, controllerSize, usingExample: drivePreview.renogy,
+    schedule: trial.schedule, flow: trial.flow, trip }, true);
 }
 
 function applyDrivingPreview() {
-  if (!drivePreview || drivePreview.issue || invalidField || byId('applyDriving').disabled) return;
+  if (!drivePreview || drivePreview.issue || invalidField || byId('saveDriving').disabled) return;
   rememberPlan();
   drivingUndo = undoPlan;
   resetScenario();
@@ -3598,31 +3637,58 @@ function applyDrivingPreview() {
 
 function wireDriveGuide() {
   const range = byId('previewDrive');
+  const guide = byId('driveGuide');
   const loadDriveTime = () => {
     const minutes = Math.round(state.alternator.driveHoursDay * 60);
     range.max = String(Math.max(360, minutes));
     range.value = String(minutes);
   };
-  byId('driveGuide').addEventListener('toggle', () => {
-    if (!drivePreview) {
+  guide.addEventListener('toggle', () => {
+    showDriving = guide.open;
+    if (guide.open) {
       loadDriveTime();
       if (state.alternator.example === 'renogy40') byId('exampleCurrent').value = String(state.alternator.outputAmps);
     }
     refreshDriveGuide();
   });
   byId('ownDriveGuide').addEventListener('click', () => {
+    showDriving = true;
     byId('driveSource').value = 'own';
     loadDriveTime();
     refreshDriveGuide();
   });
-  for (const id of ['driveSource', 'exampleCurrent']) byId(id).addEventListener('change', refreshDriveGuide);
-  onSlide(range, 5, renderDriveTrial);
+  for (const id of ['driveSource', 'exampleCurrent']) byId(id).addEventListener('change', () => {
+    showDriving = true;
+    refreshDriveGuide();
+  });
+  const showTrial = () => {
+    showDriving = true;
+    renderDriveTrial();
+  };
+  onSlide(range, 5, showTrial);
   byId('matchDriving').addEventListener('click', () => {
     if (drivePreview?.dailyMinutes == null) return;
     range.value = String(drivePreview.dailyMinutes);
+    showTrial();
+  });
+  byId('forecastDrive').addEventListener('click', showTrial);
+  byId('forecastPlan').addEventListener('click', () => {
+    showDriving = false;
     renderDriveTrial();
   });
-  byId('applyDriving').addEventListener('click', applyDrivingPreview);
+  byId('saveDriving').addEventListener('click', applyDrivingPreview);
+
+  // Editing the regular charging controls should always show their effect,
+  // even if the driving guide is still expanded further up the page.
+  const editPlan = event => {
+    if (!showDriving || event.target.closest('#driveGuide')) return;
+    if (event.type === 'keydown' && !event.key.startsWith('Arrow')) return;
+    if (event.type === 'click' && !event.target.closest('button')) return;
+    if (event.target.closest('#charging .recharge-block, #tripSchedule [data-day-key]:not([data-day-key="driveStartHour"]), #shoreAmps, #manualComponentControls, #componentModeToggle')) {
+      showDriving = false;
+    }
+  };
+  for (const type of ['input', 'click', 'keydown']) document.addEventListener(type, editPlan, true);
 }
 
 function renderDriveEstimate(config, schedule, trip, manual) {
@@ -3686,9 +3752,41 @@ function calculate() {
   refreshRechargeVisibility();
   const schedule = state.trip.schedule.slice(0, state.trip.days);
   const profile = makeLoadProfile();
-  const { selected, config, sun, controllerSize, inverterSize, usingExample } = makeSystem(profile);
+  const system = makeSystem(profile);
+  const { selected, config, sun } = system;
   const flow = prepareTrip(config, profile, schedule);
   const trip = simulateTrip(config, profile, schedule, flow);
+  inputPlan = { ...system, schedule, profile, flow, trip };
+  renderDriveEstimate(config, schedule, trip, selected.alternatorWatts.manual);
+  byId('estimatedSunHours').textContent = `${formatValue(sun.adjustedHours)} h`;
+  for (const [key, id, unit] of [['batteryAh', 'installedAh', 'Ah'], ['solarWatts', 'solarWatts', 'W'], ['alternatorWatts', 'altPower', 'W']]) {
+    const component = selected[key];
+    const notice = byId(`${id}Override`);
+    notice.hidden = !component.manual;
+    notice.textContent = component.manual
+      ? `Equipment settings override this input. The forecast uses ${component.value} ${unit}. Switch to Input setup in Equipment to use this slider.` : '';
+  }
+  const sunInput = byId('baseSunHours');
+  sunInput.disabled = sun.usingPvWatts;
+  if (sunInput !== document.activeElement) sunInput.value = String(sun.baseHours);
+  byId('sunHoursSource').textContent = `${sun.usingPvWatts ? 'Local data' : 'Your estimate'} gives ${formatValue(sun.baseHours)} hours before shade. With this trip’s weather and panel losses, solar can supply about ${dailyEnergy(sumDays(trip, 'solarWh') / schedule.length)}.`;
+  renderLoadTotals(profile);
+  updateBreakdown(profile.entries);
+  refreshDriveGuide();
+  if (!initializing && !applyingPreset && state.activePreset && JSON.stringify(buildSettingsPayload()) !== presetSignature) {
+    showActivePreset(null);
+  }
+  if (!initializing) {
+    clearTimeout(savedPlanTimer);
+    if (!previewingShare) savedPlanTimer = setTimeout(savePlan, 250);
+  }
+}
+
+// Slider input reuses the existing load profile and the guide's simulation.
+// Render one consistent forecast without writing the preview into the plan.
+function renderForecast(plan, drivingOnly = false) {
+  const { selected, config, sun, controllerSize, inverterSize, usingExample, profile, schedule, flow, trip } = plan;
+  byId('driveShareNote').hidden = !drivingOnly || byId('saveDriving').disabled;
   const tripMinimum = sizeBatteryForTrip(config, profile, schedule, MAX_BANK_AH, flow);
   const usableFraction = Math.max(0, config.startSocPct - trip.reservePct) / 100;
   const usableWhPerAh = config.nominalVoltage * batteryCapacityFactor(config) * usableFraction;
@@ -3709,7 +3807,7 @@ function calculate() {
   const warnings = [];
   const faults = [];
   if (usingExample && !renogyCompatible()) faults.push('The 12 V Renogy example does not match this battery setup. Choose a compatible DC-DC charger in While driving.');
-  if (usingExample && state.alternator.outputAmps > config.maxChargeAmps) faults.push('The Renogy setting exceeds your battery charge limit. Select a lower current in the driving preview.');
+  if (usingExample && (drivingOnly ? drivePreview.charger : state.alternator).outputAmps > config.maxChargeAmps) faults.push('The Renogy setting exceeds your battery charge limit. Select a lower current in the driving preview.');
   const inverterWatts = selected.inverterWatts.value;
   const inverterPeak = Math.max(inverterWatts, config.inverterSurgeWatts ?? 0);
   if (inverterWatts === 0 && (profile.acEnergyWh > 0 || config.inverterOnHours > 0)) {
@@ -3770,12 +3868,10 @@ function calculate() {
   const fridgeFallback = state.fridgePrecision.enabled && state.loads.fridge.enabled &&
     state.loads.fridge.measuredWh == null && fridgeClimateStatus !== 'ready';
 
-  renderLoadTotals(profile);
   const dailyUse = dailyEnergy(profile.dailyWh);
   byId('dailyUseBig').textContent = dailyUse;
   byId('navDailyUse').textContent = dailyUse.replace('/day', '');
   byId('testedBattery').textContent = `Testing ${formatValue(config.batteryAh)} Ah · ${systemVoltage} V`;
-  renderDriveEstimate(config, schedule, trip, selected.alternatorWatts.manual);
   byId('capacityHelp').textContent = `Amp-hours (Ah) tell you how much charge the battery holds. Starting at ${formatValue(config.startSocPct)}%, you have ${formatEnergy(trip.capacityWh * usableFraction)} to use before reaching ${reserve}%.`;
   byId('reserveHelp').textContent = `The dashed line marks the ${reserve}% you want left for unexpected needs. ${trip.reservePct > config.reservePct
     ? 'Your battery type raises the minimum above the value you entered.'
@@ -3788,18 +3884,6 @@ function calculate() {
       (minimumBank.exceeds ? 'That exceeds the listed sizes.' : `The smallest listed battery that covers it is ${minimumBank.value} Ah.`)
     : '';
   byId('autonomyTarget').textContent = state.autonomyDays === 1 ? '· 1 day' : `· ${formatValue(state.autonomyDays)} days`;
-  byId('estimatedSunHours').textContent = `${formatValue(sun.adjustedHours)} h`;
-  for (const [key, id, unit] of [['batteryAh', 'installedAh', 'Ah'], ['solarWatts', 'solarWatts', 'W'], ['alternatorWatts', 'altPower', 'W']]) {
-    const component = selected[key];
-    const notice = byId(`${id}Override`);
-    notice.hidden = !component.manual;
-    notice.textContent = component.manual
-      ? `Equipment settings override this input. The forecast uses ${component.value} ${unit}. Switch to Input setup in Equipment to use this slider.` : '';
-  }
-  const sunInput = byId('baseSunHours');
-  sunInput.disabled = sun.usingPvWatts;
-  if (sunInput !== document.activeElement) sunInput.value = String(sun.baseHours);
-  byId('sunHoursSource').textContent = `${sun.usingPvWatts ? 'Local data' : 'Your estimate'} gives ${formatValue(sun.baseHours)} hours before shade. With this trip’s weather and panel losses, solar can supply about ${dailyEnergy(avg('solarWh'))}.`;
   const solarSource = !config.solarWatts ? 'off' : sun.usingPvWatts ? 'historical irradiation' : 'manual peak sun-hours';
   const fridgeSource = !state.loads.fridge.enabled ? 'off' : state.loads.fridge.measuredWh != null ? 'measured energy'
     : fridgeFallback ? 'climate estimate or manual temperature' : fridgeClimateStatus === 'ready' ? 'historical outdoor temperatures' : 'manual ambient';
@@ -3895,22 +3979,13 @@ function calculate() {
     pill.textContent = selected[key].manual ? 'Override' : ['batteryAh','solarWatts','alternatorWatts','shoreAmps'].includes(key) ? 'Input' : 'Sized';
     pill.classList.toggle('manual', selected[key].manual);
   }
-  renderComparison({suggestion, minimumBank, config, selected, schedule, profile, trip, faults});
+  renderComparison({suggestion, minimumBank, config, selected, schedule, profile, trip, faults, drivingOnly});
   const warningBox = byId('systemWarnings');
   warningBox.classList.toggle('hidden', warnings.length + faults.length === 0);
   warningBox.innerHTML = [...faults, ...warnings].map(message => `<p class="system-warning">${escapeHtml(message)}</p>`).join('');
-  updateBreakdown(profile.entries);
   renderChart(trip);
-  lastPlan = { profile, flow, selected, config, trip, tripMinimum, minimumBank, suggestion, faults, minimumAh, backupOK };
-  refreshDriveGuide();
+  lastPlan = { ...plan, drivingOnly, tripMinimum, minimumBank, suggestion, faults, minimumAh, backupOK };
   refreshInspection();
-  if (!initializing && !applyingPreset && state.activePreset && JSON.stringify(buildSettingsPayload()) !== presetSignature) {
-    showActivePreset(null);
-  }
-  if (!initializing) {
-    clearTimeout(savedPlanTimer);
-    if (!previewingShare) savedPlanTimer = setTimeout(savePlan, 250);
-  }
 }
 
 function wirePlannerView() {

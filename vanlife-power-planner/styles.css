@@ -715,13 +715,26 @@ button:disabled:hover { background: transparent; }
 .drive-scale .text-btn { margin: 0; color: var(--accent); }
 .drive-outcome { padding: .75rem .9rem; margin: .6rem 0; border-radius: var(--radius); background: var(--accent-soft); }
 .drive-outcome.caution { background: var(--warning-soft); }
-.drive-outcome > strong { display: block; font-size: .8rem; color: var(--accent); margin-bottom: .25rem; }
-.drive-outcome.caution > strong { color: var(--warning); }
+.drive-caption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .2rem .45rem; font-size: .8rem; color: var(--accent); margin-bottom: .25rem; }
+.drive-outcome.caution .drive-caption { color: var(--warning); }
 #driveOutcome { font-weight: 600; line-height: 1.35; }
 #driveCharge { font-size: .88rem; margin-top: .23rem; }
 #driveAssumptions { margin: .15rem 0 .45rem; }
-.drive-actions { margin-top: .68rem; }
-.drive-actions [hidden] { display: none; }
+.drive-actions .text-btn { color: var(--accent); margin: .1rem 0 -.25rem; font-weight: 500; }
+#driveCurve, #driveReserve { display: none; }
+@media screen and (max-width: 860px) {
+  #driveReserve { display: flex; align-items: center; gap: .32rem; color: var(--warning); }
+  #driveReserve::before { content: ""; width: .9rem; border-top: 2px dashed currentColor; }
+  #driveCurve {
+    display: block;
+    width: 100%;
+    margin: .6rem 0;
+    color: var(--accent);
+    --chart-line: var(--accent);
+    --chart-reserve: var(--warning);
+  }
+  #driveCurve path { vector-effect: non-scaling-stroke; }
+}
 @media screen and (max-width: 480px) {
   .drive-guide-body, .drive-guide > summary { padding: .85rem; }
   .drive-guide > summary { gap: .65rem; }
@@ -854,6 +867,32 @@ button:disabled:hover { background: transparent; }
 }
 .trip-result h3 { font-size: .97rem; font-weight: 500; }
 .trip-result h3 .icon { color: var(--chart-line); width: 1.5rem; height: 1.5rem; }
+.forecast-switch {
+  display: flex;
+  align-items: stretch;
+  gap: .18rem;
+  width: fit-content;
+  padding: .17rem;
+  margin-top: .85rem;
+  background: #0002;
+  border: 1px solid var(--chart-rule);
+  border-radius: var(--radius);
+}
+.forecast-switch button {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--chart-muted);
+  cursor: pointer;
+  padding: .33rem .65rem;
+  min-height: 2rem;
+  font-size: .84rem;
+  font-weight: 550;
+}
+.forecast-switch button:first-child { white-space: nowrap; }
+.forecast-switch button:hover { color: var(--chart-ink); }
+.forecast-switch button[aria-pressed="true"] { background: var(--chart-line); color: #163d33; }
+.forecast-switch:not([hidden]) ~ #tripAdvice { min-height: 2.9em; }
 
 #tripVerdict {
   margin-top: 1rem;
@@ -1194,6 +1233,8 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
 }
 @media screen and (max-width: 860px) {
   :root { --nav-height: 3.2rem; }
+  /* Leave room for the full 100% tick as the chart expands to a single column. */
+  #batteryChart { margin-inline-start: .75rem; width: calc(100% - .75rem); }
   html { scroll-padding-bottom: 5.5rem; }
   .layout { max-width: 40rem; }
   .hero { padding-block: 1.25rem 1.55rem; }
@@ -1262,7 +1303,7 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
   .trip-result { padding: 1.15rem 1rem .6rem; }
   .forecast-heading, .trip-result h3 { font-size: .86rem; }
   #tripAdvice { font-size: .92rem; }
-  #batteryChart text { font-size: 20px; }
+  #batteryChart text { font-size: clamp(17px, calc(30px - 2.4vw), 22px); }
   .forecast-heading { gap: .22rem; flex-wrap: wrap; }
   .chart-summary { gap: .4rem; }
   .chart-summary dt { font-size: .8rem; gap: .25rem; }

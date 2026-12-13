@@ -18,10 +18,12 @@ server and open `/vanlife-power-planner/`.
    lists both, enter amps and add the watt limit under “Where do I find this
    number?” Set driving hours for all days or edit individual days in Trip.
    Open **Can I skip solar?** to test driving alone with a Renogy 12 V 40 A
-   example or your own charger. Move the slider to compare your planned drive
-   with the time needed to replace daily use. **Use this setup** turns off
-   solar, clears hookup hours and sets the same drive duration every day.
-   It keeps your drive start times. **Undo** restores the previous plan.
+   example or your own charger. Moving the slider updates the forecast, hourly
+   breakdown and battery sizing immediately. Switch between **My plan** and
+   **Driving only** above the chart, or close the guide to return to your plan.
+   The preview leaves your saved settings intact. **Save without solar or
+   hookups** turns off solar, clears hookup hours and sets the same drive
+   duration every day. It keeps your start times. **Undo** restores the plan.
 3. **Battery** sets the size to test, type, voltage and backup goal. Backup
    tests a stretch without any charging and does not change the trip schedule.
    The suggested battery is the smallest listed size that covers both goals

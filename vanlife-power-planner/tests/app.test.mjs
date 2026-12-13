@@ -169,7 +169,53 @@ test('amp ratings and the optional watt ceiling survive sharing, restoration and
   }
 });
 
-test('the Renogy preview leaves the plan intact until applied and matches the resulting forecast', () => {
+test('moving the driving slider updates the forecast and hour inspector without changing the plan', () => {
+  const {run,plain,element} = app();
+  run("applyPreset('weekender'); state.trip.schedule[0].shoreHours=2; calculate()");
+  const saved = plain('buildSettingsPayload()');
+  const original = element('batteryChart').innerHTML;
+  const daily = element('dailyResults').innerHTML;
+  element('driveGuide').open = true;
+  element('driveSource').querySelector = () => element('renogy');
+  element('driveSource').value = 'renogy';
+  element('driveOutcome').parentElement = element('outcome');
+  element('exampleCurrent').value = '40';
+  element('previewDrive').value = '0';
+  run('showDriving=true; inspectedHour=168; refreshDriveGuide()');
+  assert.equal(run('lastPlan.drivingOnly'),true);
+  assert.equal(run('lastPlan.trip.hasUnservedLoad'),true);
+  assert.match(element('hourReadout').textContent,/0.0% left/);
+  assert.equal(element('dailyRecharge').textContent,'0 Wh/day');
+  assert.notEqual(element('batteryChart').innerHTML,original);
+  const empty = element('batteryChart').innerHTML;
+  element('previewDrive').value = '95';
+  run('renderDriveTrial()');
+  assert.notEqual(element('batteryChart').innerHTML,empty);
+  assert.match(element('chartSummary').innerHTML,/86.3%.*91.3%/s);
+  assert.match(element('driveCharge').textContent,/86.3%.*91.3%/);
+  assert.match(element('hourReadout').textContent,/91.3% left/);
+  assert.equal(element('dailyRecharge').textContent,'855 Wh/day');
+  assert.equal(run("sumDays(lastPlan.trip,'solarWh')+sumDays(lastPlan.trip,'shoreWh')"),0);
+  assert.equal(run('lastPlan.flow.flat().some(s=>s.solarWh || s.shoreWh)'),false);
+  assert.equal(run('lastPlan.config.alternatorWatts'),540);
+  assert.notEqual(element('dailyResults').innerHTML,daily);
+  assert.deepEqual(plain('buildSettingsPayload()'),saved);
+  run('showDriving=false; renderDriveTrial()');
+  assert.equal(element('batteryChart').innerHTML,original);
+  assert.equal(element('dailyResults').innerHTML,daily);
+  assert.equal(element('saveDriving').hidden,true);
+  run('showDriving=true; renderDriveTrial()');
+  assert.equal(element('dailyRecharge').textContent,'855 Wh/day');
+  element('exampleCurrent').value='20';
+  run('refreshDriveGuide()');
+  assert.equal(element('dailyRecharge').textContent,'449.67 Wh/day');
+  element('driveGuide').open=false;
+  run('refreshDriveGuide()');
+  assert.equal(element('batteryChart').innerHTML,original);
+  assert.deepEqual(plain('buildSettingsPayload()'),saved);
+});
+
+test('the Renogy preview leaves the plan intact until saved and matches the resulting forecast', () => {
   const {run,plain,element} = app();
   run(`applyPreset('weekender'); state.trip.schedule[0].shoreHours=2; state.componentMode='manual';
     Object.assign(state.manualComponents,{solarWatts:'600', alternatorWatts:'900',batteryAh:'400'}); calculate();`);
