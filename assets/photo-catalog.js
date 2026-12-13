@@ -1,4 +1,4 @@
-import { photoPlaces } from './photo-places.js';
+import { photoPlaces } from './photo-places.js?v=20261212tour';
 
 const baseUrl = 'https://pub-d42396f675434597b9696afabeeaf051.r2.dev/';
 const featured = [

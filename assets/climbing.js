@@ -1,6 +1,6 @@
-import { readPhotos, filterPhotos, createPhotoTour } from './photo-catalog.js';
+import { readPhotos, filterPhotos, createPhotoTour } from './photo-catalog.js?v=20261212tour';
 import { bindPhotoPreview, renderPhoto, showPhotoViewer } from './photo-viewer.js';
-import { createPhotoMap } from './photo-map.js';
+import { createPhotoMap } from './photo-map.js?v=20261212tour';
 
 const $ = selector => document.querySelector(selector);
 const mapStatus = $('.map-status');
@@ -193,7 +193,7 @@ function connectControls() {
 
 async function init() {
     try {
-        const response = await fetch('photos.csv');
+        const response = await fetch('photos.csv', { cache: 'no-cache' });
         if (!response.ok) throw new Error();
         photos = readPhotos(await response.text());
         if (!photos.length) throw new Error();

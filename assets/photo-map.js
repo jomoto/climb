@@ -1,4 +1,4 @@
-import { groupPins } from './photo-catalog.js';
+import { groupPins } from './photo-catalog.js?v=20261212tour';
 import { renderPhoto } from './photo-viewer.js';
 import { terrainStyle } from './terrain.js';
 
