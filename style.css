@@ -132,6 +132,12 @@ iframe {
     text-transform: uppercase;
 }
 
+.home-nav,
+.site-nav {
+    font-family: var(--heading-font);
+    font-weight: 400;
+}
+
 .home-nav {
     display: flex;
     justify-content: center;
@@ -147,7 +153,6 @@ iframe {
     justify-content: center;
     gap: 0.4em;
     padding: 8px 10px;
-    font-family: var(--heading-font);
     font-size: clamp(0.9rem, 1.53vw, 1.152rem);
     text-align: center;
     text-wrap: balance;
