@@ -1,6 +1,6 @@
 # Shino Jomoto
 
-> Shino Jomoto is a climber and the creator of Find My Burrito.
+> Shino Jomoto is a climber sometimes and is fervently dedicated to helping people find a great burrito.
 
 ## Find My Burrito
 - Shino Jomoto built [Find My Burrito](https://findmyburrito.com/) to help people find a great burrito in the Bay Area and Los Angeles. The map combines recommendations from locals and food writers with each shop’s listed hours.
