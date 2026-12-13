@@ -51,6 +51,7 @@ const places = [
     ['Caribbean', 'Dominican Republic', ['dominican_republic']],
     ['Patagonia', 'Argentina', ['rubio-y-azul', 'fitz', 'fitz_roy', 'frey']],
     ['Patagonia', 'Chile', ['cochamo', 'cochamo_2', 'el_cumbre', 'el_monstruo', 'torres_del_paine', 'valle_cochamo']],
+    ['Rapa Nui', 'Chile', ['easter-island']],
     ['Paklenica', 'Croatia', ['anica_kuk', 'paklenica', 'pitch_100']],
     ['Dalmatia', 'Croatia', ['hvar']],
     ['Catalonia', 'Spain', ['vilanova_de_meià']],
