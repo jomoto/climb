@@ -345,6 +345,7 @@ iframe {
 }
 
 .climbing .site-nav {
+    flex-wrap: wrap;
     width: auto;
     gap: clamp(12px, 3vw, 32px);
     font-size: 0.8rem;
@@ -476,6 +477,10 @@ body.about {
         height: 25vh;
         min-height: 200px;
         justify-self: stretch;
+    }
+
+    .home-nav .nav-item:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
     }
 
     .nav-item {
