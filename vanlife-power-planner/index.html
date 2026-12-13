@@ -10,8 +10,8 @@
     <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <meta name="description" content="Plan your van's power system with timed appliances, driving and weather scenarios, and a battery reserve simulation." />
     <link rel="stylesheet" href="../assets/fonts/typography.css?v=20261213" />
-    <link rel="stylesheet" href="styles.css?v=20261213-driving" />
-    <script type="module" src="app.js?v=20261213-driving"></script>
+    <link rel="stylesheet" href="styles.css?v=20261213-guides" />
+    <script type="module" src="app.js?v=20261213-guides"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your daily energy use and show the battery forecast.</noscript>
@@ -157,7 +157,14 @@
                     </select>
                   </label>
                 </div>
-                <p class="assumption-note"><span id="driveSourceNote"></span> <a id="driveProduct" href="https://www.renogy.com/collections/dc-dc-battery-chargers/products/12v-40a-dc-to-dc-battery-charger" target="_blank" rel="noopener">Renogy specs</a></p>
+                <p class="assumption-note" id="driveSourceNote"></p>
+                <div id="renogyDocs" class="assumption-note" hidden>
+                  <p>Check your battery and alternator limits for this <a id="driveProduct" href="https://www.renogy.com/collections/dc-dc-battery-chargers/products/12v-40a-dc-to-dc-battery-charger" target="_blank" rel="noopener">Renogy 12 V charger</a>.</p>
+                  <div class="charger-docs">
+                    <a href="https://www.renogy.com/cdn/shop/files/QG_RENOGY_2012V_2020A40A_20Battery_20Charger_A0.pdf?v=3397711251124042211" target="_blank" rel="noopener" aria-label="Quick start guide (PDF) for the Renogy 40 A DC-DC charger">Quick start guide (PDF)</a>
+                    <a href="https://www.renogy.com/cdn/shop/files/RBC40D1U-G2_20RBC20D1U-G1_E3_80_9012V_2020A40A_20Battery_20Charger_20EN_E3_80_91_UM_A3.pdf?v=15654249396075011949#page=29" target="_blank" rel="noopener" aria-label="Data sheet (PDF) on page 29 of the Renogy 40 A DC-DC charger manual">Data sheet (PDF)</a>
+                  </div>
+                </div>
                 <div class="drive-goal">
                   <strong id="driveTarget"></strong>
                   <p id="driveTargetWhy"></p>
@@ -178,10 +185,7 @@
                   <p id="driveCharge"></p>
                 </div>
                 <details class="charger-help" id="driveAssumptions">
-                  <summary>How this works &amp; what to check</summary>
-                  <p id="driveMath"></p>
-                  <p>We test one drive each day at the start times in Trip, in five-minute steps. The daily target keeps up if the trip repeats. A shorter drive may work once by drawing on stored charge. Your separate backup goal affects battery sizing.</p>
-                  <p id="renogySpecs">The Renogy RBC40D1U is a 12 V to 12 V charger rated up to 40 A and 584 W. We assume 90% conversion from the <a href="https://www.renogy.com/cdn/shop/files/RBC40D1U-G2_20RBC20D1U-G1_E3_80_9012V_2020A40A_20Battery_20Charger_20EN_E3_80_91_UM_A3.pdf?v=15654249396075011949#page=29" target="_blank" rel="noopener">manual’s 600 W input limit</a>, so we model at most 540 W. Heat and limited alternator capacity can reduce output.</p>
+                  <summary>What to check before choosing a charger</summary>
                   <p>Check the battery charge limit, available alternator power and charger compatibility with a qualified installer. For a closer estimate, enter the <a href="#vehicleMaxWatts">power available from your van</a> or use your measured charger output in <a href="#while-driving">While driving</a>.</p>
                 </details>
                 <p class="assumption-note" id="driveApplyNote"></p>

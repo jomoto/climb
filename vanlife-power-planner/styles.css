@@ -695,6 +695,8 @@ button:disabled:hover { background: transparent; }
 .drive-options label { flex: 2 1 14rem; min-width: 0; font-size: .87rem; font-weight: 600; }
 .drive-options label + label { flex: 1 1 8rem; }
 .drive-options select { display: block; margin-top: .2rem; font-weight: 450; }
+.charger-docs { display: flex; flex-wrap: wrap; gap: 0 1.15rem; margin-top: .2rem; }
+.charger-docs a { display: inline-flex; align-items: center; min-height: 2rem; font-weight: 500; }
 .drive-goal { margin: 1rem 0; padding-top: .9rem; border-top: 1px solid var(--rule); }
 .drive-goal strong { font: 650 1.48rem/1.25 var(--display-face); letter-spacing: -.03em; color: var(--accent); }
 .drive-goal p + p { margin-top: .22rem; }

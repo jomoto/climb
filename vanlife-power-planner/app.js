@@ -2876,7 +2876,7 @@ function pauseInvalid() {
   for (const key of ['sharePlan', 'downloadSettings', 'printPlan', 'saveCopy']) byId(key).disabled = invalid;
   if (invalid) {
     byId('driveTarget').textContent = 'Check your inputs';
-    for (const id of ['driveTargetWhy','driveTripMinimum','driveOutcome','driveCharge','driveMath','driveApplyNote']) byId(id).textContent = '';
+    for (const id of ['driveTargetWhy','driveTripMinimum','driveOutcome','driveCharge','driveApplyNote']) byId(id).textContent = '';
     byId('driveMarker').hidden = true;
     byId('driveOutcome').parentElement.hidden = true;
     byId('applyDriving').disabled = byId('matchDriving').disabled = byId('previewDrive').disabled = true;
@@ -3500,12 +3500,12 @@ function refreshDriveGuide() {
     : chargerOutput(state.alternator, state.trip.chargeVoltage).outputWatts;
   byId('ownChargerOption').textContent = `My DC-DC charger · ${formatValue(own)} W`;
   drivePreview = buildDrivePreview(lastPlan, example, amps);
-  const { system, profile, watts, days, dailyMinutes, tripMinutes, issue, renogy } = drivePreview;
+  const { system, profile, days, dailyMinutes, tripMinutes, issue, renogy } = drivePreview;
   const reserve = formatValue(lastPlan.trip.reservePct, 1);
-  byId('driveProduct').hidden = byId('renogySpecs').hidden = !renogy;
+  byId('renogyDocs').hidden = !renogy;
+  byId('driveSourceNote').hidden = renogy;
   byId('driveSourceNote').textContent = !compatible
     ? 'The Renogy example needs a 12 V van and a 12 V AGM or LiFePO₄ battery. Check your charger in While driving.'
-    : renogy ? '12 V example. Check your battery and alternator limits.'
     : 'Uses the output in While driving or your Equipment override, even if driving is switched off.';
   byId('driveTarget').textContent = issue ? 'Check the setup' : dailyMinutes == null ? 'Driving alone falls short'
     : `About ${driveTime(dailyMinutes)} a day`;
@@ -3529,7 +3529,6 @@ function refreshDriveGuide() {
     byId('matchDriving').textContent = `Try ${driveTime(dailyMinutes)}`;
   }
   byId('matchDriving').disabled = false;
-  byId('driveMath').textContent = issue || `At ${formatValue(system.chargeVoltage)} V we model up to ${formatValue(watts, 1)} W while driving. The forecast powers appliances first and accounts for battery limits, charging losses and slower charging near full.`;
   renderDriveTrial();
 }
 
