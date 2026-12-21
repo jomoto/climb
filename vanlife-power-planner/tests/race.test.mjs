@@ -318,22 +318,119 @@ test('edition, crew, readings and steering survive a link and file for every val
   assert.deepEqual(regular, original);
 });
 
-test('capacity, night charging and AIS checks apply only to the solo edition', () => {
+function flagsFor(settings = {}, changes = {}, p = plan) {
+  const log = { ...newLog(), ...settings };
+  const sailing = sailingPlan(
+    p,
+    gear.map((d) => ({ ...d, ...changes[d.id] }))
+  );
+  const original = structuredClone({ sailing, log });
+  const { flags } = raceChecks(report(log, sailing), p, log);
+  assert.deepEqual({ sailing, log }, original);
+  return flags;
+}
+
+test('the original pilot request stays visible as a conflict only for fully crewed Transpac', () => {
+  const restricted = (settings, pilot) =>
+    flagsFor(settings, { pilot }).filter((f) => f.kind === 'restricted');
+  const [issue] = restricted({}, { hours: 16.5 });
+  assert.equal(issue.target, 'pilot');
+  assert.match(issue.message, /16.5 h.*doublehanded.*excludes/);
+  for (const setting of [
+    { crew: 'double' },
+    { autopilot: 'off' },
+    { race: 'pacific-cup-2026' },
+    { race: 'singlehanded-2027', crew: 'solo' },
+    { race: 'other' }
+  ]) {
+    assert.deepEqual(restricted(setting), []);
+  }
+  assert.deepEqual(restricted({}, { enabled: false }), []);
+  assert.deepEqual(restricted({}, { hours: 0 }), []);
+});
+
+test('settings that are off, too short or recorded at zero watts need different follow-ups', () => {
+  const changes = { vhf: { hours: 8 }, lights: { enabled: false }, plotter: { hours: 0 }, ais: { watts: 0 } };
+  const flags = flagsFor({ meters: { mini: '0' } }, changes);
+  assert.deepEqual(
+    flags.map((f) => [f.kind, f.target]),
+    [
+      ['restricted', 'pilot'],
+      ['missing', 'lights'],
+      ['missing', 'plotter'],
+      ['short', 'vhf'],
+      ['verify', 'ais'],
+      ['verify', 'meter-mini']
+    ]
+  );
+  assert.match(flags[3].message, /8 h.*Channel 16.*80 Wh\/day/);
+  const vhf = flagsFor({ meters: { vhf: '6.5' } }, changes).find((f) => f.target === 'vhf');
+  assert.match(vhf.message, /104 Wh\/day/);
+  assert.ok(flagsFor({ meters: { ais: '0' } }).some((f) => f.target === 'meter-ais'));
+  for (const race of ['transpac-2027', 'pacific-cup-2026', 'singlehanded-2027']) {
+    const off = Object.fromEntries(['ais', 'lights', 'plotter', 'vhf'].map((id) => [id, { enabled: false }]));
+    const issues = flagsFor({ race, crew: race === 'singlehanded-2027' ? 'solo' : 'full' }, off);
+    assert.deepEqual(
+      issues
+        .filter((f) => f.kind === 'missing')
+        .map((f) => f.target)
+        .sort(),
+      Object.keys(off).sort()
+    );
+  }
+  assert.deepEqual(flagsFor({ race: 'other' }, changes), []);
+});
+
+test('partial satellite hours prompt a coverage question without requiring a particular service', () => {
+  const texts = (changes) => flagsFor({ crew: 'double' }, changes).filter((f) => f.topic === 'text');
+  assert.match(texts()[0].message, /2 h.*Starlink Mini/);
+  assert.equal(texts({ mini: { enabled: false } })[0].kind, 'missing');
+  assert.deepEqual(texts({ iridium: { enabled: true, standby: true, hours: 0 } }), []);
+  assert.deepEqual(texts({ standard: { enabled: true, hours: 24 } }), []);
+  const overlap = texts({
+    mini: { hours: 12, startHour: 7 },
+    standard: { enabled: true, hours: 12, startHour: 7 }
+  });
+  assert.match(overlap[0].message, /overlap/);
+  const cup = { race: 'pacific-cup-2026' };
+  assert.equal(flagsFor(cup)[0].target, 'note-voice');
+  assert.equal(flagsFor(cup, { mini: { enabled: false } })[0].kind, 'missing');
+  assert.deepEqual(flagsFor(cup, { mini: { enabled: false }, iridium: { enabled: true } }), []);
+});
+
+test('the same AIS schedule triggers a timing check for Pacific Cup and a shortfall for the solo race', () => {
+  const ais = (settings) => flagsFor(settings, { ais: { hours: 12 } }).find((f) => f.target === 'ais');
+  assert.equal(ais({}), undefined);
+  const cup = ais({ race: 'pacific-cup-2026' });
+  assert.equal(cup.kind, 'verify');
+  assert.match(cup.message, /12 h.*overnight.*100 miles/);
+  const solo = ais({ race: 'singlehanded-2027', crew: 'solo' });
+  assert.equal(solo.kind, 'short');
+  assert.match(solo.message, /12 h.*60 Wh\/day/);
+});
+
+test('capacity and night charging checks apply to the solo edition', () => {
   const p = { ...plan, batteryAh: 100, solar: false };
   const sailing = sailingPlan(
     p,
     gear.map((d) => (d.id === 'ais' ? { ...d, hours: 12 } : d))
   );
   const log = { ...newLog(), race: 'singlehanded-2027', crew: 'solo' };
-  const { warnings, checks } = raceChecks(report(log, sailing), p, log);
-  assert.match(warnings.join(' '), /100 Ah.*120 Ah/);
-  assert.match(warnings.join(' '), /No charging/);
-  assert.match(warnings.join(' '), /AIS/);
+  const { flags, checks } = raceChecks(report(log, sailing), p, log);
+  const battery = flags.find((f) => f.target === 'battery');
+  assert.equal(battery.kind, 'verify');
+  assert.match(battery.message, /100 Ah.*all batteries.*120 Ah/);
+  assert.match(flags.find((f) => f.target === 'charging').message, /No charging/);
+  assert.ok(flags.some((f) => f.target === 'ais'));
   assert.match(checks.power[2], /inspection/);
   const atLimit = { ...plan, batteryAh: 120 };
-  assert.deepEqual(raceChecks(report(log, sailingPlan(atLimit, gear)), atLimit, log).warnings, []);
+  assert.deepEqual(raceChecks(report(log, sailingPlan(atLimit, gear)), atLimit, log).flags, []);
   const general = { ...log, race: 'other' };
-  assert.deepEqual(raceChecks(report(general, sailing), p, general).warnings, []);
+  assert.deepEqual(raceChecks(report(general, sailing), p, general).flags, []);
+  assert.deepEqual(
+    flagsFor({ ...log, runHours: '1', runWatts: '300' }, {}, { ...atLimit, solar: false }),
+    []
+  );
 });
 
 test('Pacific Cup separates fuel for propulsion from the charging allocation and checks backup power', () => {

@@ -31,6 +31,152 @@ export const pilotRestricted = (log) => log.race === 'transpac-2027' && log.crew
 // Keep each note associated with the same equipment or task across races.
 export const reviewKeys = ['helm', 'radio', 'text', 'voice', 'email', 'lights', 'nav', 'power'];
 
+// Only the standard rows have known equipment types. A missing entry says
+// nothing about a separately powered device or what a custom row represents.
+function planFlags(r, plan, log, load, satellites) {
+  if (log.race === 'other') return [];
+  const transpac = log.race === 'transpac-2027';
+  const cup = log.race === 'pacific-cup-2026';
+  const solo = log.race === 'singlehanded-2027';
+  const flags = [];
+  const add = (kind, topic, title, message, target) => flags.push({ kind, topic, title, message, target });
+  const hours = (n) => Number(n.toFixed(3)) + ' h/day';
+
+  // Inspect the original request, even though the forecast has removed the
+  // prohibited use. A deliberate opt-out in the report is different.
+  if (pilotRestricted(log) && log.autopilot === 'plan' && r.omitted?.hours) {
+    add(
+      'restricted',
+      'helm',
+      'Autopilot steering',
+      `Your plan includes ${hours(r.omitted.hours)}. Only doublehanded boats may use autopilot, so this forecast excludes it.`,
+      'pilot'
+    );
+  }
+
+  function device(id, topic, title, guidance, continuous = false) {
+    const entry = load(id);
+    if (!entry?.hours) {
+      add('missing', topic, title, guidance, id);
+    } else if (continuous && entry.hours < 24) {
+      const extra = (24 - entry.hours) * entry.watts;
+      const wh = extra < 0.1 ? '<0.1' : extra.toLocaleString('en-US', { maximumFractionDigits: 1 });
+      const cost = extra ? ` That adds ${wh} Wh/day.` : '';
+      add('short', topic, title, `You’ve planned ${hours(entry.hours)}. ${guidance}${cost}`, id);
+    } else if (!entry.watts) {
+      const metered = log.meters[id] != null;
+      add(
+        'verify',
+        topic,
+        title,
+        `The ${metered ? 'meter reading' : 'plan'} shows 0 W for ${hours(entry.hours)}. Check the draw or confirm a separate power source.`,
+        metered ? 'meter-' + id : id
+      );
+    } else if (cup && id === 'ais' && entry.hours < 24) {
+      add(
+        'verify',
+        topic,
+        'AIS schedule',
+        `You’ve budgeted ${hours(entry.hours)}. Check coverage overnight, within 100 miles of the start and finish, and until you dock.`,
+        id
+      );
+    }
+  }
+
+  device(
+    'vhf',
+    'radio',
+    'VHF listening',
+    transpac ? 'Monitor Channel 16 throughout the race.' : 'Include power for the VHF radio.',
+    transpac
+  );
+  device(
+    'ais',
+    'nav',
+    'AIS transponder',
+    solo ? 'Keep AIS transmitting throughout the race.' : 'Include power for AIS transmission and reception.',
+    solo
+  );
+  device('lights', 'lights', 'Navigation lights', 'Allow for the lights to run from dusk to dawn.');
+  device(
+    'plotter',
+    'nav',
+    'GPS',
+    solo
+      ? 'Check power for both GPS receivers. One must work independently of the main supply.'
+      : 'Include GPS power or confirm that another device provides it.'
+  );
+
+  if (transpac || cup) {
+    const active = satellites.filter((d) => (d.hours && d.watts > 0) || (d.standby && d.hours < 24));
+    if (!active.length && satellites.length) {
+      const { id } = satellites[0];
+      add(
+        'verify',
+        transpac ? 'text' : 'voice',
+        'Satellite power',
+        'Your satellite gear shows 0 W. Check the reading or account for a separate power source.',
+        log.meters[id] != null ? 'meter-' + id : id
+      );
+    } else if (!active.length) {
+      if (transpac)
+        add(
+          'missing',
+          'text',
+          'Offshore communications',
+          'No satellite power is budgeted. Allow for continuous two-way texting, calls from below deck and email.',
+          'radio'
+        );
+      else
+        add(
+          'missing',
+          'voice',
+          'Satellite calls',
+          'Budget power for a satellite voice system you can use below deck.',
+          'radio'
+        );
+    } else if (transpac && !active.some((d) => d.hours === 24 || d.standby)) {
+      // Hours from several devices may overlap. Even 24 combined hours
+      // cannot establish a continuous connection.
+      const total = active.reduce((sum, d) => sum + d.hours, 0);
+      const system = active.length === 1 ? active[0].name : 'satellite gear';
+      const detail =
+        total < 24
+          ? `You’ve budgeted ${hours(total)} for ${system}. How will you send and receive texts the rest of the day?`
+          : 'Satellite sessions may overlap. Check that you can send and receive texts between sessions.';
+      add('verify', 'text', 'Continuous texting', detail, active[0].id);
+    } else if (cup && !active.some((d) => d.id === 'iridium')) {
+      add(
+        'verify',
+        'voice',
+        'Satellite calls',
+        'You’ve included Starlink. Test voice calls below deck with the external antenna and check coverage along the route.',
+        'note-voice'
+      );
+    }
+  }
+  if (solo) {
+    if (plan.batteryAh < 120)
+      add(
+        'verify',
+        'power',
+        '120 Ah total capacity',
+        `Your house bank is ${plan.batteryAh} Ah. Check that all batteries together provide at least 120 Ah.`,
+        'battery'
+      );
+    if (!r.generatedWh)
+      add(
+        'missing',
+        'power',
+        'Charging at sea',
+        'No charging appears in the forecast. Check whether you can power the lights each night.',
+        'charging'
+      );
+  }
+  const priority = ['restricted', 'missing', 'short', 'verify'];
+  return flags.sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind));
+}
+
 export function raceChecks(r, plan, log) {
   const load = (id) => r.loads.find((d) => d.id === id);
   const hours = (id) => load(id)?.hours || 0;
@@ -46,7 +192,6 @@ export function raceChecks(r, plan, log) {
       : 'The budget shows intermittent satellite use.';
   const backupLights = `${lights} Check the longest night and a second set on a different power source.`;
   const checks = {};
-  const warnings = [];
 
   if (log.race === 'transpac-2027') {
     checks.helm = [
@@ -104,7 +249,7 @@ export function raceChecks(r, plan, log) {
     ];
     checks.radio = [
       'VHF watch',
-      'SI 4.5, 11.2–4',
+      'PCER 3.8 · SI 4.5, 11.2–4',
       `${radio} Check the start channel and finish calls. Monitor VHF 71 and leave the phone on after the 5-mile check-in.`
     ];
     checks.text = [
@@ -125,7 +270,7 @@ export function raceChecks(r, plan, log) {
     checks.lights = ['Night lighting', 'PCER 3.3', backupLights];
     checks.nav = [
       'AIS & navigation',
-      'SI 1.15 · PCER 3.9',
+      'SI 1.15, 11.2 · PCER 3.9, 3.14',
       `${nav} Plan for AIS transmit and receive from sunset to sunrise and within 100 miles of the start and finish. Keep it active until docked.`
     ];
     checks.power = [
@@ -134,14 +279,6 @@ export function raceChecks(r, plan, log) {
       `Allow fuel for ${fuel} at the required speed, in addition to daily charging fuel. Verify the rule for your propulsion system.`
     ];
   } else if (log.race === 'singlehanded-2027') {
-    if (plan.batteryAh < 120)
-      warnings.push(
-        `Your ${plan.batteryAh} Ah house bank is below 120 Ah. Check total capacity across all batteries.`
-      );
-    if (!r.generatedWh)
-      warnings.push('No charging at sea is budgeted. Check how you’ll power the lights each night.');
-    if (!hours('lights')) warnings.push('Add night navigation lights to the budget.');
-    if (hours('ais') < 24) warnings.push('Allow for AIS transmission throughout the race.');
     checks.helm = [
       'Solo steering',
       'Planning check',
@@ -216,5 +353,5 @@ export function raceChecks(r, plan, log) {
       'Test each charging source at sea. Separate propulsion reserves from the fuel or battery capacity available for house loads.'
     ];
   }
-  return { checks, warnings };
+  return { checks, flags: planFlags(r, plan, log, load, satellites) };
 }

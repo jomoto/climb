@@ -11,9 +11,9 @@
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
     <link rel="stylesheet" href="sail.css?v=20261221-share" />
-    <link rel="stylesheet" href="race.css?v=20261221-hawaii" />
+    <link rel="stylesheet" href="race.css?v=20261221-checks" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
-    <script type="module" src="app.js?v=20261221-hawaii"></script>
+    <script type="module" src="app.js?v=20261221-checks"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -253,7 +253,7 @@
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></svg>
               Race power budget
             </button>
-            <p class="assumption-note" id="raceHelp">Choose Transpac, Pacific Cup, Singlehanded Transpac or another offshore race. Add readings and share the budget with your crew.</p>
+            <p class="assumption-note" id="raceHelp">Check your gear and hours for Transpac, Pacific Cup or Singlehanded Transpac. You can also make a general offshore budget and share it with your crew.</p>
             <button id="resetPlan" class="text-btn" type="button">Reset plan</button>
           </section>
         </div>
@@ -374,7 +374,13 @@
           <strong id="pilotEnergy" aria-live="polite"></strong>
         </div>
         <p id="pilotNote" class="fine"></p>
-        <p id="raceFlags" role="status"></p>
+        <section id="raceCheckPanel" class="screen" aria-labelledby="raceCheckTitle">
+          <h2 id="raceCheckTitle">Race checks <span id="flagCount" role="status" aria-atomic="true"></span></h2>
+          <ul id="raceFlags" hidden></ul>
+          <button type="button" class="back" id="moreFlags" aria-expanded="false" aria-controls="raceFlags" hidden></button>
+          <p id="flagScope" class="fine"></p>
+        </section>
+        <p id="paperFlags" class="paper"></p>
         <div id="raceError" role="alert" hidden></div>
         <section aria-label="Passage forecast" id="raceSummary">
           <div class="race-hero">

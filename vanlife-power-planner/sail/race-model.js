@@ -5,7 +5,7 @@ import {
   defaultRace,
   pilotRestricted,
   reviewKeys
-} from './race-profiles.js?v=20261221-hawaii';
+} from './race-profiles.js?v=20261221-checks';
 import {
   readPlan,
   sailingPlan,

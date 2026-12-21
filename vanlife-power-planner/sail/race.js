@@ -9,14 +9,14 @@ import {
   readRaceFile,
   encodeRaceLink,
   decodeRaceLink
-} from './race-model.js?v=20261221-hawaii';
+} from './race-model.js?v=20261221-checks';
 import {
   races,
   crewNames,
   pilotRestricted,
   reviewKeys,
   raceChecks
-} from './race-profiles.js?v=20261221-hawaii';
+} from './race-profiles.js?v=20261221-checks';
 import { percent, clock } from './chart.js?v=passage-limits';
 import { maxFileBytes } from './plan-file.js?v=20261221-crew';
 
@@ -357,22 +357,95 @@ function makeReviews() {
   for (const key of reviewKeys) {
     const row = document.createElement('div');
     row.className = 'review';
-    row.innerHTML = `<div><h3 id="topic-${key}"></h3><small id="ref-${key}"></small></div>
+    row.innerHTML = `<div><h3 id="topic-${key}"></h3><small id="ref-${key}"></small><span class="review-flag" id="flag-${key}"></span></div>
       <div><p id="check-${key}"></p><input type="text" data-log="${key}" id="note-${key}" placeholder="Equipment, backup or test result" /></div>`;
     el('reviewRows').append(row);
   }
 }
 
+const flagLabels = {
+  restricted: 'Not allowed',
+  missing: 'Not budgeted',
+  short: 'Too few hours',
+  verify: 'Verify'
+};
+const visibleFlags = 2;
+
+function expandFlags(expand) {
+  const list = el('raceFlags');
+  const more = el('moreFlags');
+  const count = list.children.length - visibleFlags;
+  more.hidden = count <= 0;
+  more.setAttribute('aria-expanded', String(expand));
+  more.textContent = count <= 0 ? '' : expand ? 'Show fewer' : `Show ${count} more`;
+  [...list.children].forEach((row, i) => (row.hidden = !expand && i >= visibleFlags));
+}
+
+function showFlags(flags, checks, log) {
+  const list = el('raceFlags');
+  const generic = log.race === 'other';
+  const count = flags.length;
+  put(
+    'flagCount',
+    generic ? 'No event selected' : count ? `${count} to review` : 'No gaps found in the settings checked'
+  );
+  put(
+    'flagScope',
+    generic
+      ? 'Check your event’s rules with your crew. This budget applies no race restrictions.'
+      : 'Checks cover the built-in gear. Review custom loads, backups and current rules with your crew.'
+  );
+  el('pilotNote').classList.toggle(
+    'paper',
+    flags.some((flag) => flag.kind === 'restricted')
+  );
+  put(
+    'paperFlags',
+    count
+      ? 'Review with the crew · ' +
+          flags.map((f) => `${f.title} (${flagLabels[f.kind].toLowerCase()})`).join(' · ')
+      : ''
+  );
+  list.hidden = !count;
+  list.replaceChildren();
+  for (const { kind, title, message, topic, target } of flags) {
+    const row = document.createElement('li');
+    row.dataset.kind = kind;
+    row.innerHTML = `<div><span class="flag-kind"></span><strong></strong><small></small></div>
+      <p></p><button class="back" type="button"></button>`;
+    row.querySelector('.flag-kind').textContent = flagLabels[kind];
+    row.querySelector('strong').textContent = title;
+    row.querySelector('small').textContent = checks[topic][1];
+    row.querySelector('p').textContent = message;
+    const edit = row.querySelector('button');
+    edit.dataset.fix = target;
+    edit.textContent = target.startsWith('note-')
+      ? 'Notes'
+      : target.startsWith('meter-')
+        ? 'Reading'
+        : 'Edit';
+    edit.setAttribute('aria-label', edit.textContent + ' · ' + title);
+    list.append(row);
+  }
+  expandFlags(false);
+}
+
+let lastReview;
 function reviews(r, plan, log) {
-  const { checks, warnings } = raceChecks(r, plan, log);
+  const { checks, flags } = raceChecks(r, plan, log);
+  const reviewKey = JSON.stringify([log.race, log.crew, checks, flags]);
+  if (lastReview === reviewKey) return;
+  lastReview = reviewKey;
   for (const key of reviewKeys) {
     const [title, ref, message] = checks[key];
     put('topic-' + key, title);
     put('ref-' + key, ref);
     put('check-' + key, message);
+    const flagged = flags.find((f) => f.topic === key);
+    put('flag-' + key, flagged ? flagLabels[flagged.kind] : '');
     el('note-' + key).setAttribute('aria-label', title + ' crew notes');
   }
-  put('raceFlags', warnings.length ? 'Singlehanded Transpac · ' + warnings.join(' ') : '');
+  showFlags(flags, checks, log);
 }
 
 function makeRows(data, log) {
@@ -600,14 +673,14 @@ export function setupRace(applySailing) {
     if (!history.state?.raceBudget) history.pushState({ raceBudget: true }, '');
     open();
   }
-  function edit(id) {
+  function edit(id, gear) {
     const invalid = invalidField();
     if (invalid) {
       if (invalid.closest('details')) invalid.closest('details').open = true;
       invalid.reportValidity();
       return;
     }
-    editTarget = id;
+    editTarget = { id, gear };
     if (history.state?.raceBudget) history.back();
     else closeReport();
   }
@@ -616,16 +689,28 @@ export function setupRace(applySailing) {
     root.hidden = true;
     document.body.classList.remove('show-race');
     document.title = previousTitle;
-    const id = editTarget || 'save-plan';
+    const { id, gear } = editTarget || { id: 'save-plan' };
     editTarget = null;
     const target = el(id);
-    if (id !== 'save-plan') target.prepend(returnButton);
+    const card = gear && el('slider-' + gear)?.closest('.load-card');
+    if (card) {
+      card.closest('.load-group').open = true;
+      card.before(returnButton);
+    } else if (id !== 'save-plan') {
+      if (id === 'radio') target.closest('.load-group').open = true;
+      target.prepend(returnButton);
+    }
     target.tabIndex = -1;
     // Let native scroll restoration finish before heading to an edit field.
     requestAnimationFrame(() => {
       if (!root.hidden) return;
-      target.scrollIntoView({ block: 'start' });
-      target.focus({ preventScroll: true });
+      if (card) {
+        card.scrollIntoView({ block: 'center' });
+        card.querySelector('.device-toggle').focus({ preventScroll: true });
+      } else {
+        target.scrollIntoView({ block: 'start' });
+        target.focus({ preventScroll: true });
+      }
     });
   }
   window.addEventListener('popstate', (event) => {
@@ -633,6 +718,22 @@ export function setupRace(applySailing) {
     else if (!event.state?.raceBudget && !root.hidden) closeReport();
   });
   returnButton.onclick = visit;
+  el('moreFlags').onclick = (event) =>
+    expandFlags(event.currentTarget.getAttribute('aria-expanded') !== 'true');
+  el('raceFlags').onclick = (event) => {
+    const target = event.target.closest('[data-fix]')?.dataset.fix;
+    if (!target) return;
+    if (['battery', 'charging', 'radio'].includes(target)) return edit(target);
+    if (target.startsWith('meter-') || target.startsWith('note-')) {
+      const field = target.startsWith('meter-')
+        ? root.querySelector(`[data-meter="${target.slice(6)}"]`)
+        : el(target);
+      field.scrollIntoView({ block: 'center' });
+      field.focus({ preventScroll: true });
+      return;
+    }
+    edit('gear', target);
+  };
   el('editSail').onclick = () => edit('passage');
   el('raceLength').onclick = () => edit('passage');
   el('editGear').onclick = () => edit('gear');

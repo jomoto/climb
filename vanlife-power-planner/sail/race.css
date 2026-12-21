@@ -9,6 +9,8 @@ body.show-race > :is(.masthead, .skip-link, .layout) {
 }
 .race-link .icon { width: 1rem; height: 1rem; }
 .race-return { margin-bottom: 1rem; }
+.load-group .race-return { margin: .75rem 1rem; }
+.race-return + .load-card { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 5px; }
 #race {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -62,7 +64,6 @@ body.show-race > :is(.masthead, .skip-link, .layout) {
   outline: none;
 }
 #raceNotice:not(:empty),
-#raceFlags:not(:empty),
 #raceError,
 #runCaution {
   padding: 0.6rem 1rem;
@@ -71,7 +72,6 @@ body.show-race > :is(.masthead, .skip-link, .layout) {
   background: var(--accent-soft);
 }
 #race #raceError,
-#race #raceFlags,
 #runCaution,
 #raceNotice.danger {
   color: var(--warning);
@@ -267,13 +267,93 @@ body.opening-crew .skip-link {
   color: var(--accent);
   white-space: nowrap;
 }
+#raceCheckPanel {
+  margin-top: .85rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: .85rem 1rem;
+  background: var(--surface);
+}
+#race #raceCheckTitle {
+  display: flex;
+  align-items: baseline;
+  gap: .35rem .75rem;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: 1.13rem;
+  letter-spacing: -.02em;
+}
+#flagCount {
+  color: var(--muted);
+  font-size: .92rem;
+  font-weight: 500;
+  letter-spacing: normal;
+}
 #raceFlags {
-  font-size: .91rem;
+  padding: 0;
+  margin: .7rem 0 0;
+  list-style: none;
+  font-size: .93rem;
+  border-bottom: 1px solid var(--rule);
+}
+#raceFlags li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: .2rem .9rem;
+  padding: .65rem 0;
+  border-top: 1px solid var(--rule);
+}
+#raceFlags li > div {
+  display: flex;
+  align-items: center;
+  gap: .25rem .55rem;
+  flex-wrap: wrap;
+}
+#raceFlags .flag-kind {
+  padding: .13rem .45rem;
+  border-radius: 4px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-weight: 650;
+  font-size: .82rem;
+}
+#raceFlags [data-kind="restricted"] .flag-kind {
+  background: var(--warning);
+  color: var(--surface);
+}
+#raceFlags [data-kind="verify"] .flag-kind {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+#raceFlags li button {
+  grid-area: 1 / 2 / 3;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  text-decoration: underline;
+  text-underline-offset: .23em;
+}
+#race #flagScope { margin-top: .55rem; }
+#race #moreFlags:not([hidden]) + #flagScope { margin-top: 0; }
+#race .review-flag:not(:empty) {
+  display: block;
+  font-weight: 650;
+  font-size: .84em;
+  color: var(--warning);
+}
+#paperFlags { color: var(--warning); font-weight: 600; font-size: 9pt; }
+@media screen and (max-width: 565px) {
+  #raceCheckPanel { padding: .8rem; }
+  #raceFlags li { gap: .18rem .3rem; padding-block: .5rem .7rem; }
+  #raceFlags li button { grid-row: 1; }
+  #raceFlags p { grid-column: 1 / -1; }
+  #raceFlags li > div { gap: .2rem .4rem; }
+  #raceFlags li small { font-size: .8rem; }
 }
 #race footer [data-refs] {
   margin-block: .4rem;
 }
-#race.bad-input :is(#raceFlags, #pilotNote, #pilotHours, #pilotEnergy) {
+#race.bad-input :is(#raceCheckPanel, #pilotNote, #pilotHours, #pilotEnergy) {
   display: none;
 }
 @media screen and (max-width: 985px) {
@@ -684,6 +764,7 @@ body.opening-crew .skip-link {
   }
   #race .review > div:first-child {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 0.5rem;
