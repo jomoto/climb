@@ -1,6 +1,6 @@
-import { equipment, planPassage, savedGear, marginCase } from './passage.js?v=passage-limits';
-import { sailingPlan } from './plan-file.js?v=20261221-share';
-import { setupSharing } from './sharing.js?v=20261221-share';
+import { equipment, planPassage, savedGear, marginCase } from './passage.js?v=20261221-race';
+import { sailingPlan } from './plan-file.js?v=20261221-race';
+import { setupSharing } from './sharing.js?v=20261221-race';
 import { clock, elapsed, percent, renderChart } from './chart.js?v=passage-limits';
 
 const byId = id => document.getElementById(id);
@@ -422,6 +422,7 @@ function recalculate() {
     for (const { total } of rows.values()) total.textContent = '—';
     setText('arrivalTime', '');
     showNavWarning('Check inputs');
+    updateReport(null);
     sharing.changed(null);
     return;
   }
@@ -434,13 +435,32 @@ function recalculate() {
   showGear(result, gear);
   showForecast(result, plan);
   showBudget(result);
-  sharing.changed(sailingPlan(plan, gear));
+  const current = sailingPlan(plan, gear);
+  sharing.changed(current);
+  updateReport(current);
 }
 
 hoursMenu(byId('departure'), defaultDeparture);
-const sharing = setupSharing(data => {
+let race, reportPlan;
+function updateReport(data) {
+  reportPlan = data;
+  race?.update(data);
+}
+function applyPlan(data) {
   loadPlan(data);
   recalculate();
+}
+const sharing = setupSharing(data => {
+  race?.resetLog();
+  if (data) applyPlan(data);
+}, () => race?.hasChanges() ?? false);
+
+// A failed or slow report download must never block the ordinary calculator.
+import('./race.js?v=20261221-race').then(({ setupRace }) => {
+  race = setupRace(applyPlan);
+  race.update(reportPlan);
+}).catch(() => {
+  setText('raceHelp', 'The race report couldn’t load. Reload the page to try again.');
 });
 loadPlan(sharing.initial);
 byId('planner-controls').addEventListener('input', event => {

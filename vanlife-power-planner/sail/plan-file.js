@@ -1,4 +1,4 @@
-import { equipment } from './passage.js?v=passage-limits';
+import { equipment } from './passage.js?v=20261221-race';
 
 const builtins = new Map(Object.values(equipment).flat().map(item => [item.id, item]));
 export const maxFileBytes = 150000;

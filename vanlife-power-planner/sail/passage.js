@@ -72,16 +72,23 @@ function passageFlow(config, profile, plan, { draw = 1, supply = 1 } = {}) {
   const duration = plan.days * 24 + plan.hours;
   const otherWatts = plan.wind + plan.hydro;
   const solarLevels = profile.segments.map(s => s.watts * draw / supply - otherWatts);
-  const [day] = prepareTrip(config, profile, [{ solarFactor: 1, solarLevels }]);
+  const run = config.alternatorWatts > 0;
+  if (run) solarLevels.push(...solarLevels.map(level => level - config.alternatorWatts));
+  const schedule = { solarFactor: 1, solarLevels, driveStartHour: config.runStart, driveHours: config.runHours };
+  // Include a previous day's run so a daily charge session can cross midnight.
+  const day = run ? prepareTrip(config, profile, [schedule, schedule])[1]
+    : prepareTrip(config, profile, [schedule])[0];
+  const offset = run ? 24 : 0;
   const flow = [];
   for (let midnight = -plan.departure; midnight < duration; midnight += 24) {
     const segments = [];
     for (const segment of day) {
-      const start = midnight + segment.start;
+      const start = midnight + segment.start - offset;
       if (start < 0 || start >= duration) continue;
       segments.push({
-        ...segment, start, end: midnight + segment.end, loadWh: segment.loadWh * draw,
-        solarWh: segment.solarWh * supply, otherWh: otherWatts * segment.duration * supply
+        ...segment, start, end: midnight + segment.end - offset, loadWh: segment.loadWh * draw,
+        solarWh: segment.solarWh * supply, alternatorWh: segment.alternatorWh * supply,
+        otherWh: otherWatts * segment.duration * supply
       });
     }
     flow.push(segments);
@@ -109,7 +116,7 @@ function solarTarget(config, profile, plan, scenario) {
   return high * step;
 }
 
-export function planPassage(plan, gear) {
+export function planPassage(plan, gear, run = null) {
   const { days, hours, departure, chemistry, voltage, batteryAh, startSocPct, reservePct } = plan;
   const duration = days * 24 + hours;
   const lithium = chemistry === 'lifepo4';
@@ -124,7 +131,8 @@ export function planPassage(plan, gear) {
     maxChargeAmps: plan.maxChargeAmps ?? Infinity, solarChargerAmps: plan.solarChargerAmps ?? Infinity,
     solarStepHours: 1 / 12,
     solarWatts: plan.solar ? plan.panels : 0, solarEfficiency: plan.yieldPct / 100,
-    sunHours: plan.sunHours, daylightHours: 12, alternatorWatts: 0, shoreAmps: 0
+    sunHours: plan.sunHours, daylightHours: 12, shoreAmps: 0,
+    alternatorWatts: run?.watts ?? 0, runHours: run?.hours, runStart: run?.start
   };
   const loads = gear.filter(load => load.enabled);
   let extraFlexibleWh = 0;
@@ -162,13 +170,14 @@ export function planPassage(plan, gear) {
   const required = sizeBatteryForTrip(config, profile, [], MAX_BANK_AH, flow);
   const loadWh = entries.reduce((total, item) => total + item.wh, 0);
   const solarWh = trip.daily.reduce((total, day) => total + day.solarWh, 0);
-  const generatedWh = solarWh + (plan.wind + plan.hydro) * duration;
+  const alternatorWh = trip.daily.reduce((sum, day) => sum + day.alternatorWh, 0);
+  const generatedWh = solarWh + alternatorWh + (plan.wind + plan.hydro) * duration;
   const usedWh = trip.daily.reduce((total, day) => total + day.directWh + day.acceptedWh, 0);
   // Reuse the identical schedule for a no-generation comparison, including
   // any part of a run that straddles the beginning or end of the sail.
   const batteryOnlyAh = generatedWh > 0
     ? sizeBatteryForTrip(config, profile, [], MAX_BANK_AH,
-        flow.map(day => day.map(s => ({ ...s, solarWh: 0, otherWh: 0 })))).value
+        flow.map(day => day.map(s => ({ ...s, solarWh: 0, alternatorWh: 0, otherWh: 0 })))).value
     : required.value;
   const marginFlow = passageFlow(config, profile, plan, marginCase);
   const marginTrip = simulateTrip(config, profile, [], marginFlow);
@@ -181,7 +190,7 @@ export function planPassage(plan, gear) {
   const arrival = trip.samples.at(-1).socPct;
   const lowest = trip.samples.find(point => point.socPct === trip.minimumSocPct);
   return {
-    duration, nominalVoltage, entries, dailyWh: profile.dailyWh, loadWh, solarWh, generatedWh,
+    duration, nominalVoltage, entries, dailyWh: profile.dailyWh, loadWh, solarWh, alternatorWh, generatedWh,
     usedWh, trip, requiredAh: required.value, batteryOnlyAh, arrival, lowHour: lowest.hour,
     fullChargeEnough, suggestedSolarW, margin, extraFlexibleWh
   };

@@ -1,4 +1,4 @@
-import { encodePlan, decodePlan, readPlan, maxFileBytes } from './plan-file.js?v=20261221-share';
+import { encodePlan, decodePlan, readPlan, maxFileBytes } from './plan-file.js?v=20261221-race';
 
 const storageKey = 'sailboat-power-plan-v1';
 const copyKey = storageKey + '-copy';
@@ -8,7 +8,7 @@ function stored(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 }
 
-export function setupSharing(importPlan) {
+export function setupSharing(importPlan, hasRaceChanges = () => false) {
   let key = storageKey;
   let preview = false;
   let current;
@@ -160,9 +160,14 @@ export function setupSharing(importPlan) {
     if (!file) return;
     try {
       if (file.size > maxFileBytes) throw new Error('The file is too large.');
-      const data = readPlan(JSON.parse(await file.text()));
+      const value = JSON.parse(await file.text());
+      if (value?.type === 'race-power-budget') {
+        throw new Error('Choose Race power budget, then Open file to restore this worksheet.');
+      }
+      const data = readPlan(value);
       const target = preview ? 'this preview' : key === copyKey ? 'your saved copy' : 'your sailing plan';
-      if (!confirm('Replace ' + target + ' with the plan from this file?')) return;
+      const warning = hasRaceChanges() ? ' This will discard unsaved race readings and notes.' : '';
+      if (!confirm('Replace ' + target + ' with the plan from this file?' + warning)) return;
       importPlan(data);
       message('Sailing plan imported.');
     } catch (error) {
@@ -174,8 +179,11 @@ export function setupSharing(importPlan) {
   };
 
   byId('resetPlan').onclick = () => {
-    if (preview || !confirm(key === copyKey ? 'Delete this saved copy and return to your original plan?' :
-      'Reset this sailing plan and remove custom gear?')) return;
+    const question = key === copyKey ? 'Delete this saved copy and return to your original plan?' :
+      'Reset this sailing plan and remove custom gear?';
+    const warning = hasRaceChanges() ? ' This will discard unsaved race readings and notes.' : '';
+    if (preview || !confirm(question + warning)) return;
+    importPlan(null);
     try { localStorage.removeItem(key); } catch {}
     location.replace(location.pathname);
   };

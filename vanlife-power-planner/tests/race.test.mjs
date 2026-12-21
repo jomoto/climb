@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { equipment, planPassage, hoursOn } from '../sail/passage.js';
+import { sailingPlan, encodePlan, decodePlan } from '../sail/plan-file.js';
+import { newLog, raceForecast, readRaceFile, daily } from '../sail/race-model.js';
+
+const gear = Object.values(equipment).flat();
+const plan = {
+  days: 3,
+  hours: 0,
+  departure: 8,
+  chemistry: 'lifepo4',
+  voltage: 12,
+  batteryAh: 400,
+  startSocPct: 100,
+  reservePct: 20,
+  capacityPct: 100,
+  maxChargeAmps: null,
+  solar: true,
+  panels: 300,
+  yieldPct: 75,
+  sunHours: 4,
+  solarChargerAmps: null,
+  wind: 0,
+  hydro: 0
+};
+const regular = sailingPlan(plan, gear);
+const report = (options = {}, base = regular) => raceForecast(base, { ...newLog(), ...options });
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' vs ' + b);
+
+test('the racing overlay filters the pilot by crew without overwriting the sailing plan', () => {
+  const full = report(),
+    doubled = report({ crew: 'double' }),
+    normal = planPassage(plan, gear);
+  close(doubled.dailyWh, normal.dailyWh);
+  close(doubled.trip.minimumSocPct, normal.trip.minimumSocPct);
+  close(doubled.dailyWh - full.dailyWh, 432);
+  assert.ok(full.omitted);
+  assert.ok(regular.gear.find((d) => d.id === 'pilot').enabled);
+  assert.equal(doubled.omitted, null);
+  assert.ok(full.trip.daily.every((d) => !d.alternatorWh && !d.shoreWh));
+});
+
+test('an onboard measurement supersedes estimated watts only in the report, including a reading of zero', () => {
+  const base = report(),
+    r = report({ meters: { fridge: '24' } }),
+    zero = report({ meters: { fridge: '0' } });
+  assert.equal(r.measured.length, 1);
+  close(r.dailyWh - base.dailyWh, 144);
+  close(r.delta, 144);
+  close(zero.delta, -432);
+  close(gear.find((d) => d.id === 'fridge').watts, 18);
+  assert.deepEqual(report({ actualUse: '9999', actualGen: '0', actualLow: '10' }).trip, base.trip);
+});
+test('Iridium uses measured draw only during active hours, with standby counted once', () => {
+  const radio = { ...gear.find((d) => d.id === 'iridium'), standby: true, enabled: true };
+  const source = { plan, gear: [radio] };
+  const r = report({ meters: { iridium: '12' } }, source);
+  close(r.dailyWh, 123.5);
+  close(r.dailyWh, daily({ ...radio, watts: 12 }));
+  close(r.loadWh, 370.5);
+  close(r.delta, -1.5);
+});
+test('the example changes from above reserve to first crossing on day nine at 24 W', () => {
+  const sample = gear.map((d) => ({ ...d }));
+  for (const d of sample) {
+    if (['talk', 'iridium', 'laptop', 'maker', 'radar'].includes(d.id)) d.enabled = true;
+    if (d.id === 'iridium') d.standby = true;
+    if (d.id === 'pilot') d.enabled = false;
+    if (d.id === 'lights') d.startHour = 18;
+  }
+  const data = sailingPlan({ ...plan, days: 10, panels: 650 }, sample);
+  const a = report({}, data),
+    b = report({ meters: { fridge: '24' } }, data);
+  close(a.dailyWh, 2068.5);
+  close(a.trip.minimumSocPct, 38.268361913);
+  close(b.trip.minimumSocPct, 12.208414);
+  close(b.loadWh - a.loadWh, 1440);
+  assert.ok(a.trip.passes && !b.trip.passes);
+  assert.ok(b.trip.firstReserveHour >= 192 && b.trip.firstReserveHour < 216);
+  assert.ok(a.margin.trip.firstReserveHour >= 48 && a.margin.trip.firstReserveHour < 72);
+  assert.equal(b.requiredAh, 439);
+  assert.equal(b.suggestedSolarW, 700);
+});
+test('engine sessions wrap midnight, honor partial passages, and do not inflate the charging failure case', () => {
+  for (const [departure, hours, start, run] of [
+    [22, 7, 23, 3.5],
+    [0, 1, 23, 4],
+    [6, 17, 23, 3],
+    [17, 2, 18, 0.25],
+    [6, 24, 23, 24],
+    [0, 9, 11, 1],
+    [0, 30, 22, 4]
+  ]) {
+    const p = { ...plan, departure, days: Math.floor(hours / 24), hours: hours % 24, solar: false };
+    const r = report(
+      { runWatts: '500', runHours: String(run), runStart: String(start), litres: '2', available: '1' },
+      sailingPlan(p, gear)
+    );
+    const actual = hoursOn({ hours: run, startHour: start }, departure, hours);
+    close(r.generatedWh, 500 * actual);
+    close(r.alternatorWh, 500 * actual);
+    close(r.runHours, actual);
+    close(r.fuel, actual * 2);
+    assert.equal(r.fuelShort, actual * 2 > 1);
+    close(r.noCharge.minimumSocPct, report({}, sailingPlan(p, gear)).trip.minimumSocPct);
+    close(
+      r.margin.trip.daily.reduce((s, d) => s + d.alternatorWh, 0),
+      250 * actual
+    );
+  }
+});
+test('the charge limit applies after source summation and the fuel comparison uses only the charging allocation', () => {
+  const p = { ...plan, days: 1, solar: false, maxChargeAmps: 0, startSocPct: 60 };
+  const r = report({ runWatts: '800', runHours: '2', litres: '0.8', available: '1' }, sailingPlan(p, gear));
+  close(r.fuel, 1.6);
+  assert.equal(r.fuelShort, true);
+  close(r.generatedWh, 1600);
+  assert.ok(r.trip.daily.every((d) => d.acceptedWh === 0));
+  close(r.usedWh + r.trip.curtailedWh + r.trip.chargeLossWh, r.generatedWh);
+  assert.equal(report({ runWatts: '50' }).run, null);
+  assert.equal(report({ runHours: '1' }).run, null);
+  assert.equal(report({ runHours: '2', runWatts: '300' }).fuel, null);
+});
+test('boat notes remain separate from link data, reading imports preserve custom loads, bad files are rejected', () => {
+  const sailing = sailingPlan(plan, [
+    ...gear,
+    { id: 'custom-16', name: 'Router', hours: 24, startHour: null, watts: 8, enabled: true }
+  ]);
+  const file = {
+    type: 'race-power-budget',
+    version: 1,
+    sailing,
+    log: {
+      ...newLog(),
+      method: 'Shunt',
+      boat: '私',
+      trialDay: '2026-12-21',
+      meters: { 'custom-16': '5.25' }
+    }
+  };
+  const parsed = readRaceFile(file);
+  assert.equal(parsed.log.meters['custom-1'], '5.25');
+  assert.equal(parsed.log.boat, '私');
+  close(report(parsed.log, parsed.sailing).delta, -66);
+  assert.equal(readRaceFile(regular).log.method, '');
+  assert.ok(!JSON.stringify(decodePlan(encodePlan(parsed.sailing))).includes('Shunt'));
+  for (const patch of [
+    { meters: { ais: '-3' } },
+    { meters: { unknown: '4' } },
+    { trialDay: '2026-02-31' },
+    { runStart: '24' },
+    { runHours: '25' },
+    { crew: '0' },
+    { boat: 3 },
+    { actualLow: '101' }
+  ]) {
+    assert.throws(() => readRaceFile({ ...file, log: { ...file.log, ...patch } }));
+  }
+  assert.throws(() => readRaceFile({ type: 'van-power-plan' }));
+});

@@ -11,8 +11,9 @@
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
     <link rel="stylesheet" href="sail.css?v=20261221-share" />
+    <link rel="stylesheet" href="race.css?v=20261221-race" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
-    <script type="module" src="app.js?v=20261221-share"></script>
+    <script type="module" src="app.js?v=20261221-race"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -248,6 +249,11 @@
             </div>
             <input id="shareLink" class="hidden" type="text" readonly aria-label="Shareable plan URL" />
             <p id="settingsStatus" class="settings-status" role="status"></p>
+            <button type="button" class="ghost-btn race-link" id="openRace" data-race-open disabled aria-describedby="raceHelp">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></svg>
+              Race power budget
+            </button>
+            <p class="assumption-note" id="raceHelp">Turn this plan into a printable crew worksheet with sea-trial readings and Transpac 2027 checks.</p>
             <button id="resetPlan" class="text-btn" type="button">Reset plan</button>
           </section>
         </div>
@@ -318,6 +324,133 @@
           <p class="assumption-note caution">Check battery condition, charging limits and peak current on board. Allow for longer passages, missed charging and essential gear.</p>
           <a href="#passage" class="return">Edit passage ↑</a>
         </aside>
+      </div>
+    </main>
+
+    <main id="race" hidden aria-labelledby="raceTitle">
+      <nav class="race-bar screen" aria-label="Race report">
+        <div class="race-wrap">
+          <button type="button" class="back" id="editSail">← <span>Edit plan</span></button>
+          <button type="button" id="raceImport" class="ghost-btn">Open file</button>
+          <input type="file" id="raceFile" accept=".json,application/json" hidden/>
+          <button type="button" id="raceSave" class="ghost-btn">Save file</button>
+          <button type="button" class="primary-btn" id="racePrint">Print<span> / PDF</span></button>
+        </div>
+      </nav>
+      <div class="race-wrap">
+        <div id="raceNotice" class="screen" role="status"></div>
+        <header class="race-title">
+          <div>
+            <p class="kicker">Transpac 2027 &nbsp; / &nbsp; Los Angeles to Honolulu</p>
+            <h1 id="raceTitle" tabindex="-1">Race power budget</h1>
+            <p class="screen" id="raceIntro">Add readings from the boat to update this forecast. Use Save file to keep readings and crew notes. They stay out of sailing plan links.</p>
+            <p class="paper" id="paperTitle"></p>
+          </div>
+          <img src="sloop.webp" alt="" width="1120" height="560" />
+        </header>
+        <div id="raceMeta" class="race-fields screen">
+          <label>Boat name<input type="text" data-log="boat" placeholder="Optional" /></label>
+          <label>Crew<select data-log="crew"><option value="full">Fully crewed</option><option value="double">Doublehanded</option></select></label>
+          <label>Propulsion<select data-log="drive"><option value="inboard">Inboard</option><option value="outboard">Outboard</option><option value="other">Other</option></select></label>
+          <div>Passage<button type="button" class="ghost-btn" id="raceLength"></button></div>
+        </div>
+        <p id="pilotNote" class="fine"></p>
+        <div id="raceError" role="alert" hidden></div>
+        <section aria-label="Passage forecast" id="raceSummary">
+          <div class="race-hero">
+            <div class="headline">
+              <p class="kicker">Battery forecast</p>
+              <h2 id="raceVerdict"></h2>
+              <p id="raceStress"></p>
+            </div>
+            <figure>
+              <svg id="racePlot" role="img" aria-label="Battery forecast comparison"></svg>
+              <figcaption><span>As planned</span><span>Stress test</span><span id="plotReserve"></span></figcaption>
+            </figure>
+          </div>
+          <p id="runCaution" hidden></p>
+          <div class="metrics">
+            <div><div>Daily use</div><b id="dayUse"></b><small id="dayAh"></small></div>
+            <div><div>Daily generation</div><b id="raceGen"></b><small id="sourceLabel"></small></div>
+            <div><div>Passage use</div><b id="raceTotal"></b><small id="totalAh"></small></div>
+            <div><div>Above reserve at start</div><b id="startUsable"></b><small id="raceBank"></small></div>
+          </div>
+          <p class="fine" id="raceEvidence"></p>
+          <div class="jump screen">
+            <button type="button" data-jump="readings">Add readings ↓</button>
+            <button type="button" data-jump="raceReview">Crew checks ↓</button>
+          </div>
+          <h2>How long will the bank last?</h2>
+          <table class="scenarios">
+            <thead><tr><th scope="col">Scenario</th><th scope="col">Low</th><th scope="col">Finish</th><th scope="col">First below reserve</th></tr></thead>
+            <tbody id="scenarios"></tbody>
+          </table>
+          <p class="fine" id="stressTerms"></p>
+          <div class="advice"><strong id="raceAdvice"></strong><span id="raceExplain"></span></div>
+          <h2>Charging at sea</h2>
+          <p id="supplyInputs" class="fine"></p>
+          <div class="sources" id="sourceRows"></div>
+          <p id="raceLoss"></p>
+        </section>
+        <details id="runPanel" class="screen">
+          <summary>Include alternator or generator charging</summary>
+          <p class="fine">Count one daily run. Use average watts delivered to the DC system before subtracting house loads. Leave both fields blank to omit the run.</p>
+          <div class="race-fields">
+            <label>Output (W)<input data-log="runWatts" /></label>
+            <label>Hours per day<input data-log="runHours" /></label>
+            <label>Fuel rate (L/h)<input data-log="litres" /></label>
+            <label>Fuel for charging (L)<input data-log="available" /></label>
+          </div>
+          <details><summary>Run time and fuel assumptions</summary>
+            <label>Daily start<select data-log="runStart"></select></label>
+            <p class="fine">The model assumes an evening run unless you change it. Enter only the fuel allocated to charging after allowing for propulsion and other uses. The forecast repeats the run even if fuel falls short.</p>
+          </details>
+        </details>
+        <div class="run-summary" id="runSummary"></div>
+        <p class="fine" id="raceAssumptions"></p>
+        <p class="pagefoot paper">01 &nbsp; Passage brief &nbsp; / &nbsp; Crew planning estimate only. Check the current race documents and your installation.</p>
+
+        <section class="race-page" id="readings" tabindex="-1">
+          <div class="pagehead"><div><p class="kicker">Sea trial &nbsp; / &nbsp; <span class="identity"></span></p><h2>What’s drawing power?</h2></div>
+            <button class="ghost-btn screen" type="button" id="editGear">Edit gear</button>
+          </div>
+          <p>Enter the average watts each device draws from the house bank while it’s in use. Include conversion losses. For cycling equipment, measure across full cycles.</p>
+          <div class="evidence"><strong id="meterCount"></strong><span id="meterEffect"></span><p class="screen" id="meterStatus" role="status"></p></div>
+          <p class="screen fine">A reading replaces the planned watts in this report only. Clear it to use the plan again. Hours and charging remain estimates.</p>
+          <table class="race-loads">
+            <thead><tr><th scope="col">Equipment</th><th scope="col">Plan W</th><th scope="col">Measured W</th><th scope="col">h/day</th><th scope="col">Wh/day</th><th scope="col">Ah/day</th></tr></thead>
+            <tbody id="meterRows"></tbody>
+            <tfoot><tr><th scope="row" colspan="4">Daily use</th><td id="meterWh"></td><td id="meterAh"></td></tr></tfoot>
+          </table>
+          <p id="meterNote" class="fine"></p>
+
+          <h3>Log one full day aboard</h3>
+          <div class="trial race-fields">
+            <label>Trial date<input type="date" data-log="trialDay" /></label>
+            <label>House loads (Wh)<input data-log="actualUse" /></label>
+            <label>Generation (Wh)<input data-log="actualGen" /></label>
+            <label>Lowest charge (%)<input data-log="actualLow" /></label>
+          </div>
+          <p class="fine">Use separate 24-hour totals for loads and generation. A battery’s net change alone won’t give you either total. This log is for comparison only.</p>
+          <p id="trialComparison"></p>
+          <label class="trialNote">Meter, conditions and watch notes<textarea data-log="method" rows="2" placeholder="Record the instrument, test duration, sea state, shade and any gear that ran differently."></textarea></label>
+          <p class="pagefoot paper">02 &nbsp; Sea trial &nbsp; / &nbsp; Blank cells are unmeasured. Daily totals extrapolate the planned hours.</p>
+        </section>
+
+        <section class="race-page" id="raceReview" tabindex="-1">
+          <div class="pagehead"><div><p class="kicker">Transpac 2027 &nbsp; / &nbsp; <span class="identity"></span></p><h2>Crew checks before the start</h2></div></div>
+          <p>Record the equipment, power source and test result for each check. A device in the budget can’t establish coverage, backup power or rule compliance.</p>
+          <div id="reviewRows"></div>
+          <footer>
+            <h3>Race references</h3>
+            <p>This independent worksheet covers selected electrical topics. It cannot certify a boat or replace inspection.</p>
+            <p><a href="https://assets.nautical-cloud.com/customerspublic/Transpacific%20Yacht%20Club_38dc3e50-971e-48d0-ac70-06e7ed2d9337/races/raceid_7a891f66-32fc-47a3-8280-7abef5eb1152/documents/Notice%20of%20Race.pdf">Transpac 2027 Notice of Race</a> (May 28, 2026) · <a href="https://assets.nautical-cloud.com/customerspublic/Transpacific%20Yacht%20Club_38dc3e50-971e-48d0-ac70-06e7ed2d9337/races/raceid_7a891f66-32fc-47a3-8280-7abef5eb1152/documents/Amendment%20One%20to%20the%20Notice%20of%20Race.pdf">Amendment 1</a> (jury) · <a href="https://racing.transpacyc.com/notice-board/7a891f66-32fc-47a3-8280-7abef5eb1152/Race">Official notice board</a></p>
+            <p>US Sailing Ocean Safety Equipment Requirements (SER), version 2027.0 · <a href="https://www.ussailing.org/wp-content/uploads/2026/10/SER-2027.0-Mo-Ocean.pdf">Monohull</a> · <a href="https://www.ussailing.org/wp-content/uploads/2026/10/SER-2027.0-Mu-Ocean.pdf">Multihull</a></p>
+            <p>Sources reviewed December 21, 2026. Check for later amendments and sailing instructions.</p>
+          </footer>
+          <p class="pagefoot paper">03 &nbsp; Crew checks &nbsp; / &nbsp; Transpacific Yacht Club race from Los Angeles to Honolulu</p>
+        </section>
+        <div class="screen endnote"><p>Save a file before you leave. It includes your plan, readings and notes. Your normal sailing link includes only the sailing plan.</p><button type="button" id="raceTop" class="ghost-btn">Back to forecast ↑</button></div>
       </div>
     </main>
 
