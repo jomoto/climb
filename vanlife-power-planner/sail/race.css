@@ -202,14 +202,20 @@ body.opening-crew .skip-link {
 }
 #crewPreview span { flex: 1 1 21rem; }
 #crewPreview a { white-space: nowrap; }
-#race .crew-share { margin-top: .85rem; }
+#race .crew-share { margin-top: .85rem; column-gap: .65rem; }
+#race .compare-rules {
+  min-height: 2.65rem;
+  gap: .45rem;
+  font-size: .94rem;
+  text-decoration: none;
+}
 #shareRace {
   gap: .45rem;
   background: var(--accent-soft);
 }
-#shareRace .icon { width: 1.05rem; height: 1.05rem; }
+#race .crew-share .icon { width: 1.05rem; height: 1.05rem; }
 #shareRace:hover:not(:disabled) { border-color: var(--accent); }
-#raceShareHelp { flex: 1 1 19rem; max-width: 53ch; }
+#raceShareHelp { flex-basis: 100%; }
 #race #raceShareLink { margin: 0 0 .35rem; }
 #raceShareStatus:not(:empty) {
   color: var(--accent);
@@ -218,9 +224,17 @@ body.opening-crew .skip-link {
 }
 #race #raceShareStatus.danger { color: var(--warning); }
 @media screen and (max-width: 565px) {
-  #race .crew-share { margin-top: .7rem; }
-  #race .crew-share button { width: 100%; }
+  #race .crew-share { margin-top: .7rem; column-gap: .45rem; }
+  #race .crew-share .ghost-btn {
+    flex: 1 0 auto;
+    padding-inline: .4rem;
+    font-size: .89rem;
+    gap: .35rem;
+  }
   #race .race-intro { font-size: .94rem; }
+}
+@media screen and (max-width: 370px) {
+  #race .crew-share .icon { display: none; }
 }
 #race p {
   line-height: 1.43;

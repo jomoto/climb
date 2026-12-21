@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
     <link rel="stylesheet" href="sail.css?v=20261221-duration" />
-    <link rel="stylesheet" href="race.css?v=20261221-budget-edit" />
+    <link rel="stylesheet" href="race.css?v=20261221-comparison" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
     <script type="module" src="app.js?v=20261221-duration"></script>
   </head>
@@ -339,11 +339,15 @@
             <h1 id="raceTitle" tabindex="-1">Race power budget</h1>
             <p class="screen race-intro">Choose Transpac, Pacific Cup, Singlehanded Transpac or another offshore race. Add readings and share the budget with your crew.</p>
             <div class="screen crew-share">
+              <a class="ghost-btn compare-rules" href="race-rules/" target="_blank" rel="noopener noreferrer" aria-label="Compare race rules (opens in a new tab)">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M2 9h20M2 15h20M9 9v12m6-12v12"/></svg>
+                Compare race rules
+              </a>
               <button type="button" id="shareRace" class="ghost-btn" aria-describedby="raceShareHelp">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5m-11 3H4v11h16V10h-2"/></svg>
                 Copy share link
               </button>
-              <p class="fine" id="raceShareHelp">Anyone with the link can see the selected race, boat name, readings and crew notes.</p>
+              <p class="fine" id="raceShareHelp">Anyone with the share link can see the selected race, boat name, readings and crew notes.</p>
             </div>
             <p class="paper" id="paperTitle"></p>
           </div>

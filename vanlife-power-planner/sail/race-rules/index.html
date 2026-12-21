@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script defer src="/assets/clean-url.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compare race rules · Sailboat power planner</title>
+    <meta name="description" content="Compare the power, navigation and communications rules for Transpac 2027, Pacific Cup 2026 and Singlehanded Transpac 2027. Open the source for each rule." />
+    <link rel="canonical" href="https://shinojomoto.com/vanlife-power-planner/sail/race-rules/" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23106377'/%3E%3Cpath d='M7 5v23' stroke='white' stroke-width='2'/%3E%3Cpath d='M9 5l19 6L9 17Z' fill='%23a3e8df'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="../../../assets/fonts/typography.css?v=20261213" />
+    <link rel="stylesheet" href="rules.css?v=20261221" />
+    <script>
+      let theme;
+      try { theme = localStorage.getItem('vanlife-power-theme'); } catch {}
+      document.documentElement.dataset.theme = ['light', 'dark'].includes(theme) ? theme :
+        matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    </script>
+    <script type="module" src="app.js?v=20261221"></script>
+  </head>
+  <body>
+    <a class="skip" href="#rules">Skip to the comparison</a>
+    <header class="tools">
+      <a class="home" href="../">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        <span><span class="wide">Sailboat Power </span>Planner</span>
+      </a>
+      <button id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g></svg>
+      </button>
+      <button id="copy" type="button" aria-label="Copy link to comparison" title="Copy link to comparison">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4m-5 1 5-5a4 4 0 1 1 6 6l-4 4m-1-1-5 5a4 4 0 1 1-6-6l4-4"/></svg>
+        <span>Copy link</span>
+      </button>
+      <button id="print" type="button" aria-label="Print / PDF comparison" title="Print comparison or save as PDF">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zm11-2h1"/></svg>
+        <span>Print / PDF</span>
+      </button>
+      <div id="copyFeedback" role="status"></div>
+    </header>
+    <main>
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Offshore racing &nbsp; / &nbsp; Hawaiʻi</p>
+          <h1>Compare race rules</h1>
+          <p>See how each race affects your power budget. Select any rule number to read the official wording.</p>
+        </div>
+        <img src="../sloop.webp" width="1120" height="560" alt="" />
+      </header>
+      <noscript>Enable JavaScript to view the comparison. The official documents are linked below.</noscript>
+      <div class="controls">
+        <div role="group" aria-label="Filter by topic" class="topics">
+          <button data-topic="all" aria-pressed="true" type="button">All topics</button>
+          <button data-topic="power" aria-pressed="false" type="button">Power</button>
+          <button data-topic="navigation" aria-pressed="false" type="button">Navigation</button>
+          <button data-topic="communications" aria-pressed="false" type="button">Communications</button>
+        </div>
+        <label class="hull">Hull type
+          <select id="hull">
+            <option value="mono">Monohull</option>
+            <option value="multi">Multihull</option>
+          </select>
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table id="rules" role="table" aria-label="Hawaiʻi offshore race rules by topic" tabindex="-1">
+          <thead role="rowgroup"><tr id="columns" role="row"><th role="columnheader" scope="col" id="summary"><span id="hullName"></span><strong id="count" role="status" aria-atomic="true"></strong></th></tr></thead>
+          <tbody id="entries" role="rowgroup"></tbody>
+        </table>
+      </div>
+      <p class="notes"><strong>Reading the references</strong> &nbsp; NOR = Notice of Race &nbsp; · &nbsp; SI = Sailing Instructions &nbsp; · &nbsp; SER = Safety Equipment Requirements &nbsp; · &nbsp; PCER = Pacific Cup Equipment Requirements &nbsp; · &nbsp; RRS = Racing Rules of Sailing</p>
+      <footer>
+        <p>These are selected power-related rules. Check the latest amendments, class rules and sailing instructions before racing. This guide can’t determine compliance.</p>
+        <p>Reviewed December 21, 2026</p>
+      </footer>
+    </main>
+    <noscript><a href="https://assets.nautical-cloud.com/customerspublic/Transpacific%20Yacht%20Club_38dc3e50-971e-48d0-ac70-06e7ed2d9337/races/raceid_7a891f66-32fc-47a3-8280-7abef5eb1152/documents/Notice%20of%20Race.pdf">Transpac 2027</a> · <a href="https://admin.pacificcup.org/docs">Pacific Cup 2026</a> · <a href="https://www.jibeset.net/JACKY000.php?RG=T006143678">Singlehanded Transpac 2027</a></noscript>
+  </body>
+</html>
