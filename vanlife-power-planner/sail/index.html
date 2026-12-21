@@ -11,9 +11,9 @@
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
     <link rel="stylesheet" href="sail.css?v=20261221-share" />
-    <link rel="stylesheet" href="race.css?v=20261221-race" />
+    <link rel="stylesheet" href="race.css?v=20261221-crew" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
-    <script type="module" src="app.js?v=20261221-race"></script>
+    <script type="module" src="app.js?v=20261221-crew"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -338,16 +338,30 @@
         </div>
       </nav>
       <div class="race-wrap">
+        <div class="screen" id="crewPreview" hidden>
+          <span>Shared race budget. Your edits stay in this tab. Use <strong>Save file</strong> to keep a copy.</span>
+          <a href="./">My sailing plan</a>
+        </div>
         <div id="raceNotice" class="screen" role="status"></div>
         <header class="race-title">
           <div>
             <p class="kicker">Transpac 2027 &nbsp; / &nbsp; Los Angeles to Honolulu</p>
             <h1 id="raceTitle" tabindex="-1">Race power budget</h1>
-            <p class="screen" id="raceIntro">Add readings from the boat to update this forecast. Use Save file to keep readings and crew notes. They stay out of sailing plan links.</p>
+            <div class="screen crew-share">
+              <button type="button" id="shareRace" class="ghost-btn" aria-describedby="raceShareHelp">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5m-11 3H4v11h16V10h-2"/></svg>
+                Copy share link
+              </button>
+              <p class="fine" id="raceShareHelp">Anyone with the link can see this snapshot, including the boat name, readings and crew notes.</p>
+            </div>
             <p class="paper" id="paperTitle"></p>
           </div>
           <img src="sloop.webp" alt="" width="1120" height="560" />
         </header>
+        <div class="screen crew-link">
+          <input id="raceShareLink" class="hidden" type="text" readonly aria-label="Shareable race power budget link" />
+          <p id="raceShareStatus" role="status"></p>
+        </div>
         <div id="raceMeta" class="race-fields screen">
           <label>Boat name<input type="text" data-log="boat" placeholder="Optional" /></label>
           <label>Crew<select data-log="crew"><option value="full">Fully crewed</option><option value="double">Doublehanded</option></select></label>
@@ -450,7 +464,7 @@
           </footer>
           <p class="pagefoot paper">03 &nbsp; Crew checks &nbsp; / &nbsp; Transpacific Yacht Club race from Los Angeles to Honolulu</p>
         </section>
-        <div class="screen endnote"><p>Save a file before you leave. It includes your plan, readings and notes. Your normal sailing link includes only the sailing plan.</p><button type="button" id="raceTop" class="ghost-btn">Back to forecast ↑</button></div>
+        <div class="screen endnote"><p>Use Save file to keep a copy. If you make changes, copy a new link for the crew. Ordinary sailing links only include your sailing plan.</p><button type="button" id="raceTop" class="ghost-btn">Back to forecast ↑</button></div>
       </div>
     </main>
 

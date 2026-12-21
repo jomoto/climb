@@ -1,6 +1,6 @@
 import { equipment, planPassage, savedGear, marginCase } from './passage.js?v=20261221-race';
-import { sailingPlan } from './plan-file.js?v=20261221-race';
-import { setupSharing } from './sharing.js?v=20261221-race';
+import { sailingPlan } from './plan-file.js?v=20261221-crew';
+import { setupSharing } from './sharing.js?v=20261221-crew';
 import { clock, elapsed, percent, renderChart } from './chart.js?v=passage-limits';
 
 const byId = id => document.getElementById(id);
@@ -456,11 +456,21 @@ const sharing = setupSharing(data => {
 }, () => race?.hasChanges() ?? false);
 
 // A failed or slow report download must never block the ordinary calculator.
-import('./race.js?v=20261221-race').then(({ setupRace }) => {
+import('./race.js?v=20261221-crew').then(({ setupRace }) => {
   race = setupRace(applyPlan);
   race.update(reportPlan);
+  if (sharing.raceFragment !== null) {
+    try {
+      race.showShared(sharing.raceFragment);
+      setText('sharedNote', 'You’re editing a shared race budget. Your saved plan is separate.');
+      document.body.classList.remove('opening-crew');
+    } catch {
+      setText('sharedNote', 'This race budget link is incomplete or invalid. Ask the sender for a new link. Your saved plan is unchanged.');
+    }
+  }
 }).catch(() => {
-  setText('raceHelp', 'The race report couldn’t load. Reload the page to try again.');
+  const target = sharing.raceFragment === null ? 'raceHelp' : 'sharedNote';
+  setText(target, 'The race report couldn’t load. Reload the page to try again.');
 });
 loadPlan(sharing.initial);
 byId('planner-controls').addEventListener('input', event => {

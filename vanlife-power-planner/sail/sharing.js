@@ -1,4 +1,4 @@
-import { encodePlan, decodePlan, readPlan, maxFileBytes } from './plan-file.js?v=20261221-race';
+import { encodePlan, decodePlan, readPlan, maxFileBytes } from './plan-file.js?v=20261221-crew';
 
 const storageKey = 'sailboat-power-plan-v1';
 const copyKey = storageKey + '-copy';
@@ -6,6 +6,24 @@ const byId = id => document.getElementById(id);
 
 function stored(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+}
+
+// Write in the original click gesture so Safari can use the clipboard.
+// An edit clears the field and invalidates any pending clipboard feedback.
+export async function copySnapshot(kind, payload, link, message, success) {
+  const url = new URL(location.pathname, location.origin);
+  url.hash = kind + '=' + payload;
+  link.value = url.href;
+  link.classList.remove('hidden');
+  try {
+    await navigator.clipboard.writeText(url.href);
+    if (link.value === url.href) message(success);
+  } catch {
+    if (link.value !== url.href) return;
+    link.focus();
+    link.select();
+    message('Copy the selected link to share a preview.');
+  }
 }
 
 export function setupSharing(importPlan, hasRaceChanges = () => false) {
@@ -34,7 +52,16 @@ export function setupSharing(importPlan, hasRaceChanges = () => false) {
     byId('saveCopy').hidden = byId('keepCopy').hidden = byId('openCopy').hidden = true;
   }
 
-  if (location.hash.startsWith('#plan=')) {
+  const raceFragment = location.hash.startsWith('#race=') ? location.hash.slice(6) : null;
+  if (raceFragment !== null) {
+    // Isolate the recipient's plan before the optional report code loads.
+    // Never write a default or partially decoded worksheet to browser storage.
+    preview = true;
+    document.body.classList.add('opening-crew');
+    banner.hidden = false;
+    note.textContent = 'Opening the shared race budget…';
+    byId('resetPlan').hidden = true;
+  } else if (location.hash.startsWith('#plan=')) {
     banner.hidden = false;
     try {
       initial = decodePlan(location.hash.slice(6));
@@ -74,7 +101,7 @@ export function setupSharing(importPlan, hasRaceChanges = () => false) {
     target.focus({ preventScroll: true });
   });
   window.addEventListener('hashchange', () => {
-    if (preview || location.hash.startsWith('#plan=')) location.reload();
+    if (preview || /^#(plan|race)=/.test(location.hash)) location.reload();
   });
 
   function changed(data) {
@@ -88,7 +115,9 @@ export function setupSharing(importPlan, hasRaceChanges = () => false) {
     if (!data) {
       status.textContent = 'Fix the highlighted fields to save or share this plan.';
     } else if (preview) {
-      status.textContent = 'You’re previewing a shared plan. Save a copy to keep your changes.';
+      status.textContent = raceFragment !== null
+        ? 'Use Save file in the race report to keep the full budget. These plan controls only include sailing settings.'
+        : 'You’re previewing a shared plan. Save a copy to keep your changes.';
     } else {
       try {
         localStorage.setItem(key, JSON.stringify(data));
@@ -115,26 +144,13 @@ export function setupSharing(importPlan, hasRaceChanges = () => false) {
   }
   byId('saveCopy').onclick = byId('keepCopy').onclick = saveCopy;
 
-  byId('sharePlan').onclick = async () => {
-    const snapshot = current;
-    if (!snapshot) return;
+  byId('sharePlan').onclick = () => {
+    if (!current) return;
     try {
-      const url = new URL(location.pathname, location.origin);
-      url.hash = 'plan=' + encodePlan(snapshot);
-      link.value = url.href;
-      link.classList.remove('hidden');
+      copySnapshot('plan', encodePlan(current), link, message,
+        'Link copied. Anyone who opens it will see a separate preview.');
     } catch (error) {
       message(error.message, true);
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(link.value);
-      if (current === snapshot) message('Link copied. Anyone who opens it will see a separate preview.');
-    } catch {
-      if (current !== snapshot) return;
-      link.focus();
-      link.select();
-      message('Copy the selected link to share a preview.');
     }
   };
 
@@ -187,5 +203,5 @@ export function setupSharing(importPlan, hasRaceChanges = () => false) {
     try { localStorage.removeItem(key); } catch {}
     location.replace(location.pathname);
   };
-  return { initial, changed };
+  return { initial, changed, raceFragment };
 }

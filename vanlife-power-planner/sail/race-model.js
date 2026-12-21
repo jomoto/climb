@@ -1,5 +1,5 @@
 import { planPassage, marginCase, equipment } from './passage.js?v=20261221-race';
-import { readPlan, sailingPlan } from './plan-file.js?v=20261221-race';
+import { readPlan, sailingPlan, compactPlan, restorePlan, encodePayload, decodePayload } from './plan-file.js?v=20261221-crew';
 
 // Only the report gets the optional charging run, trial data and crew notes.
 // A link to the ordinary sailing plan must not disclose those entries.
@@ -117,6 +117,30 @@ export function readRaceFile(value) {
   }
   return { sailing: sailingPlan(plan, gear), log };
 }
+// A distinct, versioned fragment keeps worksheet data out of ordinary links.
+// Blank fields are omitted for shorter links. Preserve explicit zero readings.
+export function encodeRaceLink(sailing, log) {
+  const snapshot = readRaceFile({ type: 'race-power-budget', version: 1, sailing, log });
+  const entries = Object.entries(snapshot.log).filter(([, value]) => value !== '');
+  return encodePayload(
+    { version: 1, sailing: compactPlan(snapshot.sailing), log: Object.fromEntries(entries) },
+    'This worksheet is too large for a link. Use Save file to share the complete budget.'
+  );
+}
+
+export function decodeRaceLink(value) {
+  const data = decodePayload(value);
+  if (data?.version !== 1 || !data.log?.meters || !data.log.crew || !data.log.drive || !data.log.runStart) {
+    throw new Error('Incomplete race budget.');
+  }
+  return readRaceFile({
+    type: 'race-power-budget',
+    version: 1,
+    sailing: restorePlan(data.sailing),
+    log: { ...newLog(), ...data.log }
+  });
+}
+
 function validNumber(s, min, max) {
   return (
     typeof s === 'string' &&

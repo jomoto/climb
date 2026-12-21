@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { equipment, planPassage, hoursOn } from '../sail/passage.js';
-import { sailingPlan, encodePlan, decodePlan } from '../sail/plan-file.js';
-import { newLog, raceForecast, readRaceFile, daily } from '../sail/race-model.js';
+import { sailingPlan, encodePlan, decodePlan, encodePayload, decodePayload } from '../sail/plan-file.js';
+import { newLog, raceForecast, readRaceFile, daily, encodeRaceLink, decodeRaceLink } from '../sail/race-model.js';
 
 const gear = Object.values(equipment).flat();
 const plan = {
@@ -122,7 +122,7 @@ test('the charge limit applies after source summation and the fuel comparison us
   assert.equal(report({ runHours: '1' }).run, null);
   assert.equal(report({ runHours: '2', runWatts: '300' }).fuel, null);
 });
-test('boat notes remain separate from link data, reading imports preserve custom loads, bad files are rejected', () => {
+test('boat notes remain separate from ordinary sailing links, reading imports preserve custom loads, bad files are rejected', () => {
   const sailing = sailingPlan(plan, [
     ...gear,
     { id: 'custom-16', name: 'Router', hours: 24, startHour: null, watts: 8, enabled: true }
@@ -158,4 +158,69 @@ test('boat notes remain separate from link data, reading imports preserve custom
     assert.throws(() => readRaceFile({ ...file, log: { ...file.log, ...patch } }));
   }
   assert.throws(() => readRaceFile({ type: 'van-power-plan' }));
+});
+
+test('a crew link recreates the whole worksheet and forecast without adding notes to plan links', () => {
+  const sailing = sailingPlan(plan, [
+    ...gear,
+    { id: 'custom-20', name: 'Éclairage ⚓', hours: 6, startHour: 0, watts: 4, enabled: true }
+  ]);
+  const log = {
+    ...newLog(),
+    boat: 'Hōkū',
+    crew: 'double',
+    drive: 'outboard',
+    runStart: '0',
+    runWatts: '500',
+    runHours: '1.5',
+    litres: '1.2',
+    available: '1',
+    meters: { 'custom-20': '0', fridge: '24' },
+    trialDay: '2026-12-01',
+    method: 'Night test ✓',
+    actualLow: '0',
+    radio: 'Handheld in the cockpit',
+    voice: 'Iridium & backup',
+    text: '確認済み'
+  };
+  const expected = readRaceFile({ type: 'race-power-budget', version: 1, sailing, log });
+  const token = encodeRaceLink(sailing, log);
+  assert.match(token, /^[A-Za-z0-9_-]+$/);
+  assert.ok(encodeRaceLink(regular, newLog()).length < 2000);
+  assert.equal(encodePlan({ ...sailing, log }), encodePlan(sailing));
+  log.boat = 'Edited later';
+  log.meters.fridge = '7';
+  const copy = decodeRaceLink(token);
+  assert.deepEqual(copy, expected);
+  assert.equal(copy.log.meters['custom-1'], '0');
+  assert.deepEqual(raceForecast(copy.sailing, copy.log).trip, raceForecast(expected.sailing, expected.log).trip);
+  assert.equal(encodeRaceLink(copy.sailing, copy.log), token);
+});
+
+test('invalid links fail before applying the budget and the two link types cannot be mixed', () => {
+  const token = encodeRaceLink(regular, newLog());
+  assert.throws(() => decodePlan(token));
+  for (const bad of ['', token.slice(0, -3), token + '#', 'a'.repeat(16001), encodePlan(regular)]) {
+    assert.throws(() => decodeRaceLink(bad));
+  }
+  for (const alter of [
+    data => { data.version = 2; },
+    data => { delete data.log; },
+    data => { delete data.log.crew; },
+    data => { data.log.meters.fridge = '-1'; },
+    data => { data.log.meters.unknown = '10'; },
+    data => { data.sailing.plan.days = 91; },
+    data => { data.sailing.gear.pop(); }
+  ]) {
+    const data = decodePayload(token);
+    alter(data);
+    assert.throws(() => decodeRaceLink(encodePayload(data)));
+  }
+});
+
+test('large budgets are never silently shortened to fit a crew link', () => {
+  const custom = Array.from({ length: 220 }, (_, n) => ({
+    id: 'custom-' + n, name: 'A'.repeat(60), hours: 1, startHour: null, watts: 1, enabled: true
+  }));
+  assert.throws(() => encodeRaceLink(sailingPlan(plan, [...gear, ...custom]), newLog()), /Save file/);
 });

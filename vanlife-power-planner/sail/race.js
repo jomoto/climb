@@ -1,6 +1,7 @@
-import { daily, newLog, fields, raceForecast, readRaceFile } from './race-model.js?v=20261221-race';
+import { copySnapshot } from './sharing.js?v=20261221-crew';
+import { daily, newLog, fields, raceForecast, readRaceFile, encodeRaceLink, decodeRaceLink } from './race-model.js?v=20261221-crew';
 import { percent, clock } from './chart.js?v=passage-limits';
-import { maxFileBytes } from './plan-file.js?v=20261221-race';
+import { maxFileBytes } from './plan-file.js?v=20261221-crew';
 
 const el = (id) => document.getElementById(id);
 const put = (id, text) => {
@@ -471,6 +472,17 @@ export function setupRace(applySailing) {
     put('raceNotice', text);
     el('raceNotice').classList.toggle('danger', fail);
   };
+  const link = el('raceShareLink');
+  function shareStatus(text, error = false) {
+    put('raceShareStatus', text);
+    el('raceShareStatus').classList.toggle('danger', error);
+  }
+  function clearLink() {
+    if (!link.value && !el('raceShareStatus').textContent) return;
+    link.value = '';
+    link.classList.add('hidden');
+    shareStatus('');
+  }
   makeReviews();
   const controls = [...root.querySelectorAll('[data-log]')];
   for (const field of controls) {
@@ -515,7 +527,7 @@ export function setupRace(applySailing) {
     const invalid = invalidField();
     el('raceError').hidden = !invalid;
     root.classList.toggle('bad-input', !!invalid);
-    el('raceSave').disabled = el('racePrint').disabled = !!invalid;
+    for (const id of ['raceSave', 'racePrint', 'shareRace']) el(id).disabled = !!invalid;
     if (invalid) {
       const field = invalid.getAttribute('aria-label') || invalid.labels[0]?.firstChild.textContent;
       put('raceError', field + ' · ' + invalid.validationMessage);
@@ -619,6 +631,7 @@ export function setupRace(applySailing) {
     const { log: key, meter: id } = target.dataset;
     if (!key && !id) return;
     setDirty(true);
+    clearLink();
     status('');
     if (key) log[key] = target.value;
     if (id && target.value === '') delete log.meters[id];
@@ -650,6 +663,18 @@ export function setupRace(applySailing) {
     render();
     if (!el('racePrint').disabled) window.print();
   };
+  el('shareRace').onclick = () => {
+    render();
+    if (!ready || el('shareRace').disabled) return;
+    status('');
+    try {
+      copySnapshot('race', encodeRaceLink(data, log), link, shareStatus,
+        'Link copied. Your crew will see this version. Copy a new link after making changes.');
+    } catch (error) {
+      clearLink();
+      shareStatus(error.message, true);
+    }
+  };
   el('raceSave').onclick = () => {
     render();
     if (el('raceSave').disabled) return;
@@ -670,6 +695,12 @@ export function setupRace(applySailing) {
     setDirty(false);
     status('Download requested. Reopen this file here to continue editing the plan and notes.');
   };
+  function loadBudget(next) {
+    applySailing(next.sailing);
+    log = next.log;
+    setDirty(false);
+    open();
+  }
   el('raceImport').onclick = () => el('raceFile').click();
   el('raceFile').onchange = async (event) => {
     const file = event.target.files[0];
@@ -678,10 +709,7 @@ export function setupRace(applySailing) {
       if (file.size > maxFileBytes) throw new Error('File is too large.');
       const next = readRaceFile(JSON.parse(await file.text()));
       if (!confirm('Replace the current plan and trial notes with this file?')) return;
-      applySailing(next.sailing);
-      log = next.log;
-      setDirty(false);
-      open();
+      loadBudget(next);
       status('Opened ' + file.name + '. Save a new file to keep any changes.');
     } catch (error) {
       status(
@@ -694,7 +722,13 @@ export function setupRace(applySailing) {
   };
   return {
     hasChanges: () => dirty,
+    showShared(fragment) {
+      const snapshot = decodeRaceLink(fragment);
+      el('crewPreview').hidden = false;
+      loadBudget(snapshot);
+    },
     update(next) {
+      clearLink();
       ready = !!next;
       // Keep the last valid snapshot while a sailor clears and retypes a field.
       if (next) {

@@ -124,9 +124,45 @@ body.show-race > :is(.masthead, .skip-link, .layout) {
   letter-spacing: -0.024em;
   margin: 1.4rem 0 0.55rem;
 }
-#raceIntro {
-  color: var(--muted);
-  max-width: 60ch;
+body.opening-crew > .layout > :not(#sharedBanner),
+body.opening-crew .tools a,
+body.opening-crew .skip-link {
+  display: none;
+}
+#race .race-title > div { min-width: 0; }
+#race .crew-share, #crewPreview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem 1rem;
+}
+#crewPreview {
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+  padding: .8rem 1rem;
+  margin-top: 1rem;
+  font-size: .92rem;
+}
+#crewPreview span { flex: 1 1 21rem; }
+#crewPreview a { white-space: nowrap; }
+#race .crew-share { margin-top: .85rem; }
+#shareRace {
+  gap: .45rem;
+  background: var(--accent-soft);
+}
+#shareRace .icon { width: 1.05rem; height: 1.05rem; }
+#shareRace:hover:not(:disabled) { border-color: var(--accent); }
+#raceShareHelp { flex: 1 1 19rem; max-width: 53ch; }
+#race #raceShareLink { margin: 0 0 .35rem; }
+#raceShareStatus:not(:empty) {
+  color: var(--accent);
+  font-weight: 550;
+  margin-bottom: 1rem;
+}
+#race #raceShareStatus.danger { color: var(--warning); }
+@media screen and (max-width: 565px) {
+  #race .crew-share { margin-top: .7rem; }
+  #race .crew-share button { width: 100%; }
 }
 #race p {
   line-height: 1.43;

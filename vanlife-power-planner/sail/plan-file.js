@@ -49,21 +49,39 @@ export function readPlan(data) {
 
 // Short rows keep typical URLs small. Synchronous encoding lets Safari copy
 // directly in the button's click handler, while the user gesture is active.
-export function encodePlan(data) {
-  const gear = data.gear.map(({ id, enabled, watts, hours, startHour, standby, name }) =>
+export function compactPlan({ type, version, plan, gear }) {
+  const rows = gear.map(({ id, enabled, watts, hours, startHour, standby, name }) =>
     [id, enabled, watts, hours, startHour, builtins.has(id) ? standby : name]);
-  const bytes = new TextEncoder().encode(JSON.stringify({ ...data, gear }));
-  if (bytes.length * 4 / 3 > maxLinkLength) throw new Error('This plan is too large for a link. Export it instead.');
-  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+  return { type, version, plan, gear: rows };
 }
 
-export function decodePlan(value) {
-  if (value.length > maxLinkLength) throw new Error('Link too long.');
-  const binary = atob(value.replaceAll('-', '+').replaceAll('_', '/'));
-  const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, c => c.charCodeAt(0))));
-  data.gear = data.gear.map(([id, enabled, watts, hours, startHour, extra]) => ({
+export function restorePlan(data) {
+  if (!Array.isArray(data?.gear)) throw new Error('Invalid gear list.');
+  const gear = data.gear.map(([id, enabled, watts, hours, startHour, extra]) => ({
     id, enabled, watts, hours, startHour, name: builtins.get(id)?.name ?? extra,
     standby: id === 'iridium' ? extra : undefined
   }));
-  return readPlan(data);
+  return readPlan({ type: data.type, version: data.version, plan: data.plan, gear });
+}
+
+export function encodePayload(data, tooLong) {
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  if (bytes.length * 4 / 3 > maxLinkLength) throw new Error(tooLong);
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+export function decodePayload(value) {
+  if (typeof value !== 'string' || value.length > maxLinkLength || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new Error('Invalid link.');
+  }
+  const binary = atob(value.replaceAll('-', '+').replaceAll('_', '/'));
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, c => c.charCodeAt(0))));
+}
+
+export function encodePlan(data) {
+  return encodePayload(compactPlan(data), 'This plan is too large for a link. Export it instead.');
+}
+
+export function decodePlan(value) {
+  return restorePlan(decodePayload(value));
 }
