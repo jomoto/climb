@@ -1,6 +1,40 @@
 body.show-race > :is(.masthead, .skip-link, .layout) {
   display: none;
 }
+.race-invite {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  margin-top: .95rem;
+  padding: .55rem .9rem;
+  min-height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--ink);
+  text-align: left;
+  font-size: .96rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.race-invite .icon { color: var(--accent); }
+.race-invite span { display: flex; align-items: baseline; flex-wrap: wrap; gap: .14rem .45rem; }
+.race-invite strong {
+  color: var(--accent);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.race-invite:hover:enabled { border-color: var(--accent); }
+@media screen and (max-width: 610px) {
+  .race-invite {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-content: center;
+    margin-top: .25rem;
+    font-size: .93rem;
+  }
+}
 .race-link {
   width: 100%;
   margin: .7rem 0 .45rem;
@@ -135,6 +169,7 @@ body.opening-crew .skip-link {
   display: none;
 }
 #race .race-title > div { min-width: 0; }
+#race .race-intro { color: var(--muted); max-width: 62ch; text-wrap: pretty; }
 #race .crew-share, #crewPreview {
   display: flex;
   flex-wrap: wrap;
@@ -168,6 +203,7 @@ body.opening-crew .skip-link {
 @media screen and (max-width: 565px) {
   #race .crew-share { margin-top: .7rem; }
   #race .crew-share button { width: 100%; }
+  #race .race-intro { font-size: .94rem; }
 }
 #race p {
   line-height: 1.43;
@@ -950,6 +986,7 @@ body.opening-crew .skip-link {
   }
 }
 @media print {
+  .race-invite { display: none; }
   @page raceReport {
     margin: 0.45in 0.53in;
   }

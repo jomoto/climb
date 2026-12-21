@@ -11,9 +11,9 @@
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
     <link rel="stylesheet" href="sail.css?v=20261221-share" />
-    <link rel="stylesheet" href="race.css?v=20261221-checks" />
+    <link rel="stylesheet" href="race.css?v=20261221-invite" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
-    <script type="module" src="app.js?v=20261221-checks"></script>
+    <script type="module" src="app.js?v=20261221-invite"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -60,6 +60,10 @@
         <div>
           <h1>Sailboat power planner</h1>
           <p class="subtitle">How long will your house batteries last under sail?</p>
+          <button type="button" class="race-invite" id="planRace" data-race-open disabled>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></svg>
+            <span>Are you racing your boat? <strong>Plan your race power budget</strong></span>
+          </button>
         </div>
         <img class="van-sketch" src="sloop.webp" alt="Ink sketch of a cruising sloop under full sail" width="1120" height="560" />
       </header>
@@ -253,7 +257,7 @@
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></svg>
               Race power budget
             </button>
-            <p class="assumption-note" id="raceHelp">Check your gear and hours for Transpac, Pacific Cup or Singlehanded Transpac. You can also make a general offshore budget and share it with your crew.</p>
+            <p class="assumption-note" id="raceHelp" role="status"></p>
             <button id="resetPlan" class="text-btn" type="button">Reset plan</button>
           </section>
         </div>
@@ -347,6 +351,7 @@
           <div>
             <p class="kicker" id="raceKicker"></p>
             <h1 id="raceTitle" tabindex="-1">Race power budget</h1>
+            <p class="screen race-intro">Choose Transpac, Pacific Cup, Singlehanded Transpac or another offshore race. Add readings and share the budget with your crew.</p>
             <div class="screen crew-share">
               <button type="button" id="shareRace" class="ghost-btn" aria-describedby="raceShareHelp">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5m-11 3H4v11h16V10h-2"/></svg>

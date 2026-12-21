@@ -640,6 +640,7 @@ export function setupRace(applySailing) {
   returnButton.className = 'ghost-btn race-return';
   returnButton.dataset.raceOpen = '';
   returnButton.textContent = 'Return to race report';
+  const openButtons = [...document.querySelectorAll('[data-race-open]'), returnButton];
 
   function open() {
     if (!ready) return;
@@ -668,8 +669,10 @@ export function setupRace(applySailing) {
   // Keep the shared-plan fragment and copy query intact. Store no worksheet
   // contents in browser history. Back returns to the planner without a reload.
   let editTarget;
-  function visit() {
+  let launcher = el('planRace');
+  function visit(event) {
     if (!ready || !root.hidden) return;
+    if (event.currentTarget !== returnButton) launcher = event.currentTarget;
     if (!history.state?.raceBudget) history.pushState({ raceBudget: true }, '');
     open();
   }
@@ -689,18 +692,18 @@ export function setupRace(applySailing) {
     root.hidden = true;
     document.body.classList.remove('show-race');
     document.title = previousTitle;
-    const { id, gear } = editTarget || { id: 'save-plan' };
+    const { id, gear } = editTarget || {};
     editTarget = null;
-    const target = el(id);
+    const target = id ? el(id) : launcher;
     const card = gear && el('slider-' + gear)?.closest('.load-card');
     if (card) {
       card.closest('.load-group').open = true;
       card.before(returnButton);
-    } else if (id !== 'save-plan') {
+    } else if (id) {
       if (id === 'radio') target.closest('.load-group').open = true;
       target.prepend(returnButton);
     }
-    target.tabIndex = -1;
+    if (id) target.tabIndex = -1;
     // Let native scroll restoration finish before heading to an edit field.
     requestAnimationFrame(() => {
       if (!root.hidden) return;
@@ -708,7 +711,7 @@ export function setupRace(applySailing) {
         card.scrollIntoView({ block: 'center' });
         card.querySelector('.device-toggle').focus({ preventScroll: true });
       } else {
-        target.scrollIntoView({ block: 'start' });
+        target.scrollIntoView({ block: id ? 'start' : 'center' });
         target.focus({ preventScroll: true });
       }
     });
@@ -717,7 +720,7 @@ export function setupRace(applySailing) {
     if (event.state?.raceBudget && root.hidden) open();
     else if (!event.state?.raceBudget && !root.hidden) closeReport();
   });
-  returnButton.onclick = visit;
+  for (const button of openButtons) button.onclick = visit;
   el('moreFlags').onclick = (event) =>
     expandFlags(event.currentTarget.getAttribute('aria-expanded') !== 'true');
   el('raceFlags').onclick = (event) => {
@@ -747,7 +750,6 @@ export function setupRace(applySailing) {
       target.scrollIntoView({ block: 'start' });
       target.focus({ preventScroll: true });
     };
-  for (const button of document.querySelectorAll('[data-race-open]')) button.onclick = visit;
   root.addEventListener('input', ({ target }) => {
     const { log: key, meter: id } = target.dataset;
     if (!key && !id) return;
@@ -879,7 +881,7 @@ export function setupRace(applySailing) {
         }
       }
       if (next) data = next;
-      returnButton.disabled = el('openRace').disabled = !ready;
+      for (const button of openButtons) button.disabled = !ready;
     },
     resetLog() {
       returnButton.remove();

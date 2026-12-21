@@ -456,7 +456,7 @@ const sharing = setupSharing(data => {
 }, () => race?.hasChanges() ?? false);
 
 // A failed or slow report download must never block the ordinary calculator.
-import('./race.js?v=20261221-checks').then(({ setupRace }) => {
+import('./race.js?v=20261221-invite').then(({ setupRace }) => {
   race = setupRace(applyPlan);
   race.update(reportPlan);
   if (sharing.raceFragment !== null) {
@@ -469,8 +469,9 @@ import('./race.js?v=20261221-checks').then(({ setupRace }) => {
     }
   }
 }).catch(() => {
-  const target = sharing.raceFragment === null ? 'raceHelp' : 'sharedNote';
-  setText(target, 'The race report couldn’t load. Reload the page to try again.');
+  const message = 'The race report couldn’t load. Reload the page to try again.';
+  setText('planRace', message);
+  setText(sharing.raceFragment === null ? 'raceHelp' : 'sharedNote', message);
 });
 loadPlan(sharing.initial);
 byId('planner-controls').addEventListener('input', event => {
