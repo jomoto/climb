@@ -25,6 +25,46 @@ test('the three-day example has no shore or engine input and the bank is sized t
   assert.equal(forecast({ solar: false }).requiredAh, batteryOnlyAh);
 });
 
+test('either upgrade covers the passage with the other settings unchanged', () => {
+  for (const plan of [{ batteryAh: 250 }, { solar: false }, { batteryAh: 250, chemistry: 'agm' },
+    { days: 8, panels: 325, wind: 4, hydro: 5 }]) {
+    const { trip, requiredAh, suggestedSolarW } = forecast(plan);
+    assert.ok(!trip.passes);
+    assert.ok(forecast({ ...plan, batteryAh: requiredAh }).trip.passes);
+    assert.ok(suggestedSolarW > (plan.solar === false ? 0 : plan.panels ?? defaults.panels));
+    assert.equal(suggestedSolarW % 50, 0);
+    const solar = panels => forecast({ ...plan, solar: true, panels }).trip.passes;
+    assert.ok(solar(suggestedSolarW));
+    assert.ok(!solar(suggestedSolarW - 50));
+  }
+  assert.equal(forecast({ batteryAh: 250 }).suggestedSolarW, 350);
+  assert.equal(forecast({}).suggestedSolarW, null);
+  assert.equal(forecast({ days: 6, panels: 325, wind: 4, hydro: 5 }).suggestedSolarW, null);
+});
+
+test('check the starting charge before suggesting new panels', () => {
+  const partial = forecast({ startSocPct: 50 });
+  assert.ok(!partial.trip.passes);
+  assert.ok(partial.fullChargeEnough);
+  assert.equal(partial.suggestedSolarW, null);
+  const short = forecast({ startSocPct: 50, days: 6 });
+  assert.ok(!short.fullChargeEnough);
+  assert.ok(!forecast({ days: 6 }).trip.passes);
+});
+
+test('solar cannot fix a shortfall before daylight, even if the bank fills up later', () => {
+  const overnight = { days: 0, hours: 18, departure: 0, batteryAh: 40, panels: 2000 };
+  const result = forecast(overnight);
+  assert.ok(result.trip.firstReserveHour < 6);
+  assert.ok(result.arrival > 90);
+  assert.equal(result.suggestedSolarW, null);
+  for (const plan of [{ ...overnight, hours: 6 }, { sunHours: 0 }, { yieldPct: 0 }]) {
+    const estimate = forecast(plan);
+    assert.ok(!estimate.trip.passes);
+    assert.equal(estimate.suggestedSolarW, null);
+  }
+});
+
 test('untimed devices spread daily use across the whole day, regardless of departure', () => {
   assert.ok(all.every(load => load.startHour === null));
   const mini = all.find(load => load.id === 'mini');

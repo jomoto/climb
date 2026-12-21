@@ -58,7 +58,7 @@
 #navWarning .icon { width: 1.05em; height: 1.05em; stroke-width: 2; }
 .preset-btn { min-height: 3.8rem; gap: .7rem; }
 .preset-btn small { display: block; font-size: .83rem; font-weight: 400; margin-top: .15rem; }
-.timing { grid-template-columns: 1fr 1fr 1.2fr; margin: 1.15rem 0 .6rem; }
+.timing { margin: 1.15rem 0 .25rem; }
 .planning-fields label, .custom-load-form label { font-size: .93rem; color: var(--ink); }
 .planning-fields :is(input, select), .custom-load-form input { font-weight: 450; }
 .planning-fields select, .start select {
@@ -71,8 +71,11 @@
   background-repeat: no-repeat;
 }
 .planning-fields p { align-self: center; }
-#passage + .panel-section { margin-top: 1.55rem; padding-top: 1.6rem; }
-#arrivalTime { min-height: 1.36rem; color: var(--accent); font-weight: 500; }
+#passage + .panel-section { margin-top: 1rem; padding-top: 1.6rem; }
+#timingDetails summary { font-size: .9rem; font-weight: 500; }
+#timingDetails .planning-fields { margin-top: .25rem; }
+#arrivalTime { align-self: end; padding-block: .5rem; }
+#passageIssue { color: var(--warning); }
 .group-note { color: var(--muted); font-size: .88rem; margin: 0 1.1rem .95rem; }
 .group-note:empty, .notice:empty { display: none; }
 #satBudget { border-top: 1px solid var(--rule); padding-top: .7rem; }

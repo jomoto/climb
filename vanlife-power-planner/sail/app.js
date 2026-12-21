@@ -1,15 +1,22 @@
-import { equipment, planPassage, savedGear } from './passage.js?v=hours';
-import { clock, elapsed, percent, renderChart } from './chart.js';
+import { equipment, planPassage, savedGear } from './passage.js?v=estimate';
+import { clock, percent, renderChart } from './chart.js';
 
 const byId = id => document.getElementById(id);
 const setText = (id, value) => { byId(id).textContent = value; };
 const storageKey = 'sailboat-power-plan-v1';
 const settings = [...document.querySelectorAll('.planning-fields input, .planning-fields select, #solar')];
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+const sourceList = new Intl.ListFormat('en-US');
 const format = n => number.format(n);
 const energy = wh => wh >= 1000 ? Number((wh / 1000).toFixed(2)) + ' kWh' : format(wh) + ' Wh';
 const ampHours = (wh, voltage) => format(wh / voltage) + ' Ah';
-const bankSize = ah => ah == null ? 'over 20,000 Ah' : format(ah) + ' Ah';
+function bankSize(ah, available = Infinity) {
+  if (ah == null) return 'over 20,000 Ah';
+  // Rounding shouldn't suggest a bigger bank when the installed one already works.
+  const rounded = ah < 100 ? ah : Math.ceil(ah / 10) * 10;
+  return format(available >= ah && available < rounded ? ah : rounded) + ' Ah';
+}
+const defaultDeparture = 8;
 const groups = [...Object.keys(equipment), 'custom'];
 const rows = new Map();
 let customId = 0;
@@ -100,7 +107,7 @@ function addRow(group, load) {
 function loadPlan() {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
-  hoursMenu(byId('departure'), 8);
+  hoursMenu(byId('departure'), defaultDeparture);
   for (const field of settings) {
     const value = saved?.plan?.[field.id];
     if (value == null) continue;
@@ -187,75 +194,109 @@ function showNavWarning(message) {
   byId('navWarning').hidden = !message;
 }
 
+function passageLength(hours) {
+  const days = Math.floor(hours / 24);
+  const extra = hours % 24;
+  return [days && days + (days === 1 ? ' day' : ' days'),
+    extra && extra + (extra === 1 ? ' hour' : ' hours')].filter(Boolean).join(' and ');
+}
+
+function whenDuringTrip(hours) {
+  if (hours < 1) return 'in the first hour';
+  if (hours >= 24) return 'on day ' + (Math.floor(hours / 24) + 1);
+  return 'after about ' + passageLength(Math.round(hours));
+}
+
 function showForecast(result, plan) {
-  const { trip, requiredAh, arrival, duration, nominalVoltage, loadWh, generatedWh, lowHour } = result;
+  const { trip, requiredAh, arrival, duration, nominalVoltage, loadWh, lowHour } = result;
   const reserve = percent(trip.reservePct);
   const bank = format(plan.batteryAh) + ' Ah';
-  const charge = percent(arrival);
-  const atStart = trip.firstReserveHour === 0;
-  const size = bankSize(requiredAh);
-  const insufficientStart = plan.startSocPct <= trip.reservePct && !trip.passes;
-  let headline = charge + ' left at landfall';
-  const sources = [
-    result.solarWh && plan.panels + ' W of solar',
-    plan.wind && 'wind',
-    plan.hydro && 'hydro'
-  ].filter(Boolean);
-  let advice = `Your gear uses ${energy(loadWh)}. `;
-  advice += generatedWh > 0
-    ? `With ${sources.join(' + ')}, you could generate ${energy(generatedWh)} on this passage.`
-    : 'Your house bank supplies all of it.';
-  if (!loadWh) {
-    headline = 'No gear running this passage';
-    advice = 'Check which devices are on and their hours per day.';
-  }
+  const low = Math.round(trip.minimumSocPct);
+  const startingLow = plan.startSocPct <= trip.reservePct && !trip.passes;
+  let headline = 'Enough power for ' + passageLength(duration);
+  let advice = `Your lowest charge should be about ${low}%, above your ${reserve} reserve.`;
   if (!trip.passes) {
-    headline = atStart ? 'Check your starting charge' : 'Below reserve after ' + elapsed(trip.firstReserveHour);
+    headline = trip.firstReserveHour === 0 ? 'Check your starting charge'
+      : 'Below reserve ' + whenDuringTrip(trip.firstReserveHour);
     if (plan.startSocPct < trip.reservePct) {
-      advice = `You leave with ${plan.startSocPct}% charge, below the ${reserve} reserve.`;
+      advice = `You’d leave with ${plan.startSocPct}% charge, already below your ${reserve} reserve.`;
     } else if (trip.hasUnservedLoad) {
-      advice = `The bank runs empty after ${elapsed(lowHour)}, leaving ${energy(trip.unservedWh)} of demand unmet.`;
+      advice = `Your batteries could run out ${whenDuringTrip(lowHour)}.`;
+    } else if (low === trip.reservePct) {
+      advice = `Your charge could dip just below your ${reserve} reserve.`;
     } else {
-      advice = `Charge falls to ${percent(trip.minimumSocPct)} during the passage. Your target is ${reserve}.`;
+      advice = `Your charge could drop to about ${low}%. Your reserve is ${reserve}.`;
     }
+  } else if (!loadWh) {
+    headline = 'No gear running on this trip';
+    advice = 'Check which devices are on and their hours per day.';
+  } else if (low === trip.reservePct) {
+    headline = 'Just enough power for this trip';
+    advice = `Your charge could reach your ${reserve} reserve, leaving little room for extra use.`;
   }
   setText('bankLabel', bank + ' · ' + nominalVoltage + ' V');
   setText('tripVerdict', headline);
   setText('tripAdvice', advice);
   setText('navUse', energy(loadWh));
-  setText('navSize', insufficientStart ? 'Check start' : requiredAh === 0 ? '—' : size);
+  setText('navSize', startingLow || requiredAh === 0 || result.fullChargeEnough ? '—' : bankSize(requiredAh, plan.batteryAh));
   showNavWarning(trip.firstReserveHour == null ? '' : `Below ${reserve} reserve`);
   byId('forecast').classList.toggle('trip-fails', !trip.passes);
   setText('low', percent(trip.minimumSocPct));
-  setText('arrival', charge);
+  setText('arrival', percent(arrival));
   setText('reserve', reserve);
   renderChart(result, plan.departure);
 
-  let label = 'House bank estimate · ' + size;
-  let goal = `Starting at ${plan.startSocPct}% charge, this keeps ${reserve} in reserve at ${nominalVoltage} V.`;
-  if (insufficientStart) {
-    label = 'Start with more charge';
-    goal = `There’s no usable charge above your ${reserve} reserve at departure. Increasing bank size alone won’t cover that gap.`;
-  } else if (requiredAh === 0) {
-    label = loadWh ? 'Charging covers the scheduled draw' : 'No battery draw';
-    goal = 'Allow a backup margin for changing conditions and equipment you haven’t included.';
-  } else if (requiredAh === null) {
-    label = 'More than 20,000 Ah needed';
-    goal = 'This plan exceeds the sizing range. Check your equipment hours, available charging and starting charge.';
-  }
-  if (result.batteryOnlyAh !== requiredAh && !insufficientStart) {
-    goal += ` Without charging, you’d need ${bankSize(result.batteryOnlyAh)}.`;
-  }
-  setText('bankSize', label);
-  setText('goalStatus', goal);
+  showSizing(result, plan);
   setText('batteryNote', `At ${nominalVoltage} V, the model uses the higher of your reserve and ${plan.chemistry === 'agm' ? 50 : 10}%. The forecast uses ${reserve}.`);
   setText('chargeNote', `Solar ${energy(result.solarWh)} · Wind ${energy(plan.wind * duration)} · Hydro ${energy(plan.hydro * duration)}`);
 }
 
-function showBudget({ duration, entries, loadWh, nominalVoltage, generatedWh, usedWh, dailyWh, trip }, plan) {
+function showSizing(result, plan) {
+  const { trip, requiredAh, batteryOnlyAh, suggestedSolarW, fullChargeEnough } = result;
+  const reserve = percent(trip.reservePct);
+  const size = bankSize(requiredAh, plan.batteryAh);
+  let label, goal;
+  if (fullChargeEnough) {
+    label = 'Start with a full charge';
+    goal = 'Charging your batteries to 100% before you leave should cover the trip without adding batteries or solar.';
+  } else if (!trip.passes && trip.reservePct === 100) {
+    label = 'Your reserve is set to 100%';
+    goal = 'That leaves no stored energy for your gear. Check how much charge you want to keep in reserve.';
+  } else if (!trip.passes && plan.startSocPct <= trip.reservePct) {
+    label = 'No charge to spare at departure';
+    goal = `Your starting charge needs to be above ${reserve} before you can draw on the battery. Check your starting charge and reserve.`;
+  } else if (!trip.passes) {
+    const battery = requiredAh == null ? '' : `${size} of battery capacity`;
+    const solar = suggestedSolarW == null ? '' : `${format(suggestedSolarW)} W of solar in total`;
+    const options = [battery, solar].filter(Boolean);
+    label = options.length === 2 ? 'Two ways to cover this trip' : 'What could help?';
+    goal = options.length ? `To keep ${reserve} in reserve, try ${options.join(' or ')}.`
+      : 'Try reducing power use or shortening the trip. The planner couldn’t find a battery or solar option that covers it.';
+    if (solar && !plan.solar) {
+      goal += ` That assumes ${plan.sunHours} peak sun ${plan.sunHours === 1 ? 'hour' : 'hours'} a day and ${plan.yieldPct}% output.`;
+    } else if (!solar && battery && !result.solarWh) {
+      goal += 'The forecast includes no solar charging during this trip.';
+    }
+  } else {
+    const sources = [result.solarWh && format(plan.panels) + ' W of solar', plan.wind && 'wind', plan.hydro && 'hydro'].filter(Boolean);
+    label = 'Battery capacity for this trip';
+    const charging = sources.length ? 'With ' + sourceList.format(sources) : 'Without charging';
+    goal = requiredAh ? `${charging}, you’d need about ${size}.` :
+      result.loadWh ? 'Charging covers your gear as it runs.' : 'Turn on your gear to estimate battery capacity.';
+    const withoutCharging = bankSize(batteryOnlyAh, plan.batteryAh);
+    if (withoutCharging !== size) {
+      goal += batteryOnlyAh == null ? ' Without charging, you’d need over 20,000 Ah.'
+        : ` Without charging, you’d need about ${withoutCharging}.`;
+    }
+  }
+  setText('bankSize', label);
+  setText('goalStatus', goal);
+}
+
+function showBudget({ duration, entries, loadWh, nominalVoltage, generatedWh, usedWh, dailyWh, trip }) {
   const combined = wh => energy(wh) + ' · ' + ampHours(wh, nominalVoltage);
   setText('dailyUse', combined(dailyWh));
-  setText('elapsed', elapsed(duration) + ' from ' + clock(plan.departure));
+  setText('elapsed', passageLength(duration));
   setText('totalUse', combined(loadWh));
   setText('generation', energy(generatedWh));
   setText('delivered', energy(usedWh));
@@ -299,12 +340,15 @@ function recalculate() {
   byId('printPlan').disabled = !!issue;
   byId('inputIssue').hidden = !issue;
   setText('inputIssue', issue);
+  byId('passageIssue').hidden = !issue;
+  setText('passageIssue', issue);
+  setText('timingSummary', plan.departure === defaultDeparture ? 'Departure time (optional)' : 'Departure at ' + clock(plan.departure));
   if (issue) {
     byId('satBudget').hidden = true;
     for (const id of ['navUse', 'navSize', 'chargeNote', 'batteryNote']) setText(id, '—');
     for (const group of groups) setText(group + 'Total', '—');
     for (const { total } of rows.values()) total.textContent = '—';
-    setText('arrivalTime', issue);
+    setText('arrivalTime', '');
     showNavWarning('Check inputs');
     setText('saveStatus', 'Fix the highlighted fields to resume saving.');
     return;
@@ -314,10 +358,10 @@ function recalculate() {
   const result = planPassage(plan, gear);
   const daysLater = Math.floor((plan.departure + duration) / 24);
   const day = daysLater === 0 ? 'the same day' : daysLater === 1 ? 'the next day' : daysLater + ' days later';
-  setText('arrivalTime', `Landfall at ${clock(plan.departure + duration)} ${day} · ${duration} ${duration === 1 ? 'hour' : 'hours'} under sail`);
+  setText('arrivalTime', `Landfall at ${clock(plan.departure + duration)} ${day}`);
   showGear(result, gear);
   showForecast(result, plan);
-  showBudget(result, plan);
+  showBudget(result);
   savePlan(plan, gear);
 }
 

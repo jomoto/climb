@@ -10,8 +10,8 @@
     <meta name="description" content="Estimate house battery use on a sailboat away from shore power. Plan for autopilot, navigation, Starlink, Iridium, refrigeration, solar and more." />
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261213-live" />
-    <link rel="stylesheet" href="sail.css?v=reserve" />
-    <script type="module" src="app.js?v=reserve"></script>
+    <link rel="stylesheet" href="sail.css?v=estimate" />
+    <script type="module" src="app.js?v=estimate"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -92,7 +92,7 @@
         <div class="controls-panel" id="planner-controls">
           <section class="panel-section" id="passage" aria-labelledby="passage-title">
             <h2 id="passage-title">How long are you sailing?</h2>
-            <p class="section-copy">Pick a passage or enter your own time away from shore power.</p>
+            <p class="section-copy">Pick a trip or enter how long you’ll be away from shore power.</p>
             <div class="presets" role="group" aria-label="Passage duration">
               <button class="preset-btn" type="button" data-duration="8">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
@@ -110,9 +110,16 @@
             <div class="planning-fields timing">
               <label>Days<input id="days" type="number" min="0" max="90" value="3" inputmode="numeric" required /></label>
               <label>Hours<input id="hours" type="number" min="0" max="23" value="0" inputmode="numeric" required /></label>
-              <label>Cast off at<select id="departure" required></select></label>
             </div>
-            <p id="arrivalTime" class="assumption-note"></p>
+            <p id="passageIssue" class="assumption-note" hidden></p>
+            <details id="timingDetails">
+              <summary id="timingSummary">Departure time (optional)</summary>
+              <div class="planning-fields">
+                <label>Cast off at<select id="departure"></select></label>
+                <p id="arrivalTime" class="assumption-note"></p>
+              </div>
+              <p class="assumption-note">The default is 08:00. Departure time affects solar charging and any gear you’ve put on a schedule.</p>
+            </details>
           </section>
 
           <section class="panel-section" id="gear" aria-labelledby="gear-title">
@@ -243,7 +250,7 @@
           <section class="size-answer">
             <h3 id="bankSize"></h3>
             <p id="goalStatus"></p>
-            <p class="assumption-note">This covers energy use only. Check peak current and allow for poor weather.</p>
+            <p class="assumption-note">These are rough estimates. Allow extra power for cloudy days and delays.</p>
           </section>
           <section class="result-section" id="budget">
             <h3>Passage energy</h3>
@@ -263,9 +270,10 @@
             <summary>How the forecast works</summary>
             <p class="section-copy">By default, the forecast spreads each device’s use evenly over 24 hours. A 12-hour sail counts half a day’s use. If you set a start time in Details, only the hours that overlap your passage count.</p>
             <p class="section-copy">Power goes to running gear first. The bank stores surplus energy until full. Estimated storage efficiency is 92% for lithium and 85% for AGM. The estimate uses nominal capacity, with a correction for higher AGM discharge rates.</p>
-            <p class="section-copy">The minimum bank is the smallest whole Ah capacity that covers this passage without dipping below reserve. The model assumes the same sun and equipment schedule each day. Try switching off solar to see the effect of poor weather.</p>
+            <p class="section-copy">The forecast assumes an 08:00 departure unless you change it, with the same sun and equipment schedule each day. It checks your reserve throughout the trip, including overnight.</p>
+            <p class="section-copy">Battery and solar estimates show total capacity. Each option changes one thing at a time. We round larger battery estimates up to the next 10 Ah and test solar in 50 W steps up to 10,000 W.</p>
           </details>
-          <p class="assumption-note caution">Use this as an estimate. Check actual draw, battery condition and charging limits on board. Allow extra power for bad weather, delays and essential equipment.</p>
+          <p class="assumption-note caution">Check actual draw, battery condition, peak current and charging limits on board. Keep a margin for essential equipment.</p>
           <a href="#passage" class="return">Edit passage ↑</a>
         </aside>
       </div>

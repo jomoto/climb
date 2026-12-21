@@ -62,6 +62,45 @@ export function hoursOn(load, departure, duration) {
   return cumulative(elapsed + duration) - cumulative(elapsed);
 }
 
+// Repeat the daily schedule from departure to landfall. Use the same daylight
+// and load windows for the forecast and for each alternative solar array.
+function passageFlow(config, profile, plan) {
+  const [day] = prepareTrip(config, profile, [{ solarFactor: 1 }]);
+  const duration = plan.days * 24 + plan.hours;
+  const otherWatts = plan.wind + plan.hydro;
+  const flow = [];
+  for (let midnight = -plan.departure; midnight < duration; midnight += 24) {
+    const segments = [];
+    for (const segment of day) {
+      const start = midnight + segment.start;
+      if (start < 0 || start >= duration) continue;
+      segments.push({ ...segment, start, end: midnight + segment.end, otherWh: otherWatts * segment.duration });
+    }
+    flow.push(segments);
+  }
+  return flow;
+}
+
+// Search total panel watts, not average daily energy. More panels cannot
+// rescue a bank that runs short before sunrise, even with plenty of sun later.
+function solarTarget(config, profile, plan) {
+  if (!config.sunHours || !config.solarEfficiency) return null;
+  const step = 50;
+  let low = Math.floor(config.solarWatts / step);
+  let high = 10000 / step;
+  const coversTrip = steps => {
+    const trial = { ...config, solarWatts: steps * step };
+    return simulateTrip(trial, profile, [], passageFlow(trial, profile, plan)).passes;
+  };
+  if (low >= high || !coversTrip(high)) return null;
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (coversTrip(mid)) high = mid;
+    else low = mid;
+  }
+  return high * step;
+}
+
 export function planPassage(plan, gear) {
   const { days, hours, departure, chemistry, voltage, batteryAh, startSocPct, reservePct } = plan;
   const duration = days * 24 + hours;
@@ -93,25 +132,16 @@ export function planPassage(plan, gear) {
   const profile = buildLoadProfile(loads.map(load => load.startHour == null
     ? { ...load, hours: 24, dutyFactor: load.hours / 24 }
     : load));
-  // Departure and length are whole hours. prepareTrip already splits every hour,
-  // at solar intervals and at exact equipment changes, including fractional hours.
-  const [day] = prepareTrip(config, profile, [{ solarFactor: 1 }]);
-  const otherWatts = plan.wind + plan.hydro;
-  const flow = [];
-  for (let midnight = -departure; midnight < duration; midnight += 24) {
-    const segments = [];
-    for (const segment of day) {
-      const start = midnight + segment.start;
-      if (start < 0 || start >= duration) continue;
-      segments.push({ ...segment, start, end: midnight + segment.end, otherWh: otherWatts * segment.duration });
-    }
-    flow.push(segments);
-  }
+  const flow = passageFlow(config, profile, plan);
   const trip = simulateTrip(config, profile, [], flow);
+  const fullChargeEnough = !trip.passes && startSocPct < 100 &&
+    simulateTrip({ ...config, startSocPct: 100 }, profile, [], flow).passes;
+  const suggestedSolarW = !trip.passes && !fullChargeEnough && startSocPct > trip.reservePct
+    ? solarTarget(config, profile, plan) : null;
   const required = sizeBatteryForTrip(config, profile, [], MAX_BANK_AH, flow);
   const loadWh = trip.daily.reduce((total, day) => total + day.loadWh, 0);
   const solarWh = trip.daily.reduce((total, day) => total + day.solarWh, 0);
-  const generatedWh = solarWh + otherWatts * duration;
+  const generatedWh = solarWh + (plan.wind + plan.hydro) * duration;
   const usedWh = trip.daily.reduce((total, day) => total + day.directWh + day.acceptedWh, 0);
   // Reuse the identical schedule for a no-generation comparison, including
   // any part of a run that straddles the beginning or end of the sail.
@@ -123,6 +153,7 @@ export function planPassage(plan, gear) {
   const lowest = trip.samples.find(point => point.socPct === trip.minimumSocPct);
   return {
     duration, nominalVoltage, entries, dailyWh: profile.dailyWh, loadWh, solarWh, generatedWh,
-    usedWh, trip, requiredAh: required.value, batteryOnlyAh, arrival, lowHour: lowest.hour
+    usedWh, trip, requiredAh: required.value, batteryOnlyAh, arrival, lowHour: lowest.hour,
+    fullChargeEnough, suggestedSolarW
   };
 }
