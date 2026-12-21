@@ -46,50 +46,17 @@
 }
 #printPlan:hover { text-decoration: underline; text-underline-offset: .2em; }
 .hero .van-sketch { width: min(35%, 23rem); margin-right: 4%; }
-/* Offset section jumps and field focus without pushing the sticky navigation
-   itself outside the browser's scrollable target area. */
-html { scroll-padding-block: 0; }
-.controls-panel :is(section, input, button, select, summary, a), .results-panel {
-  scroll-margin-top: calc(var(--nav-height) + 1.5rem);
-}
-.forecast-action {
-  display: grid;
-  justify-items: end;
-  align-content: center;
-  gap: .1rem;
-  min-height: 2.75rem;
-  text-decoration: none;
-}
-.results-link .forecast-action:not(:hover) .results-link-label { text-decoration: none; }
-#navWarning {
-  display: flex;
-  align-items: center;
-  gap: .25rem;
-  color: var(--warning);
-  font-size: .8rem;
-  font-weight: 600;
-}
-#navWarning .icon { width: 1.05em; height: 1.05em; stroke-width: 2; }
 .preset-btn { min-height: 3.8rem; gap: .7rem; }
 .preset-btn small { display: block; font-size: .83rem; font-weight: 400; margin-top: .15rem; }
 .timing { margin: 1.15rem 0 .25rem; }
 .planning-fields label, .custom-load-form label { font-size: .93rem; color: var(--ink); }
 .planning-fields :is(input, select), .custom-load-form input { font-weight: 450; }
-.planning-fields select, .start select {
-  appearance: none;
-  padding-right: 1.5rem;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right .8rem center, right .51rem center;
-  background-size: .3rem .3rem;
-  background-repeat: no-repeat;
-}
 .planning-fields p { align-self: center; }
 #passage + .panel-section { margin-top: 1rem; padding-top: 1.6rem; }
 #timingDetails summary { font-size: .9rem; font-weight: 500; }
 #timingDetails .planning-fields { margin-top: .25rem; }
 #arrivalTime { align-self: end; padding-block: .5rem; }
-#passageIssue { color: var(--warning); }
+#fieldIssue { color: var(--warning); margin-block: .5rem; overflow-wrap: anywhere; }
 .group-note { color: var(--muted); font-size: .88rem; margin: 0 1.1rem .95rem; }
 .group-note:empty, .notice:empty { display: none; }
 #satBudget { border-top: 1px solid var(--rule); padding-top: .7rem; }
@@ -98,13 +65,11 @@ html { scroll-padding-block: 0; }
 #satBudget th { text-align: left; font-weight: 400; padding: .16rem 0; }
 #satBudget td { padding: .16rem 0 .16rem .6rem; text-align: right; white-space: nowrap; }
 #satPlan td { color: var(--accent); font-weight: 600; }
-.load-details > summary { width: 4.6rem; justify-content: flex-end; }
 .start { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .4rem; color: var(--ink); font-weight: 500; }
 .start select { min-height: 2.1rem; font-size: .875rem; padding-block: .25rem; width: auto; }
 .load-card .checkbox-field { margin: .6rem 0 .2rem 3rem; }
 .load-card.disabled .checkbox-field { display: none; }
 .device-total { white-space: nowrap; }
-.load-card .text-btn { justify-self: end; margin: .25rem 0 0; }
 .load-card.disabled .unit-field input:disabled { opacity: 1; color: var(--muted); }
 #charging .checkbox-field { align-items: center; gap: .5rem; font-size: 1rem; font-weight: 600; color: var(--ink); }
 #charging input[type="checkbox"] { width: 1.05rem; height: 1.05rem; margin: 0; }
@@ -119,6 +84,7 @@ html { scroll-padding-block: 0; }
 .plot { position: relative; margin-block: .55rem .25rem; }
 #batteryChart { margin: 0; width: 100%; }
 #batteryChart text { font-size: 16px; }
+#batteryChart text[text-anchor="start"] { transform: translateX(9px); }
 #batteryChart .night { fill: #001524; opacity: .34; }
 #batteryChart .boat { fill: var(--chart-ink); stroke: var(--chart-paper); stroke-width: .8; }
 #batteryChart .boat-flag { fill: var(--chart-reserve); }
@@ -164,15 +130,11 @@ html { scroll-padding-block: 0; }
   #batteryChart text { font-size: 18px; }
 }
 @media (max-width: 860px) {
-  .app-grid :is(section, input, button, select, summary, a, #results) {
-    scroll-margin-block: calc(var(--nav-height) + 1.5rem) 5.5rem;
-  }
   .hero .van-sketch { width: 36%; margin-right: 0; }
   .forecast-heading h3 { display: none; }
   .back-to-inputs { white-space: nowrap; }
   .return { display: inline-block; }
-  .unit-field input[type="number"], .start select, .planning-fields :is(select, input[type="number"]) { font-size: 1rem; }
-  .start select { min-height: 2.4rem; }
+  .start select { min-height: 2.4rem; font-size: 1rem; }
 }
 @media (max-width: 610px) {
   .hero .van-sketch { width: 100%; }
@@ -197,8 +159,6 @@ html { scroll-padding-block: 0; }
 }
 @media (max-width: 375px) {
   .site-home .icon { display: none; }
-  .results-link { gap: .35rem; padding-inline: .75rem; }
-  #navWarning { font-size: .75rem; }
   .chart-summary dt { font-size: .74rem; }
   .timing input, .timing select, .start select { padding-left: .25rem; }
   .night-key { display: none; }
@@ -209,5 +169,7 @@ html { scroll-padding-block: 0; }
   #batteryChart .night { fill: #cddde4; }
   .breakdown, .result-section { break-inside: avoid; }
   .break-fill { print-color-adjust: exact; }
-  .result-details > summary { display: none; }
+  .return { display: none; }
+  #breakdown > summary { color: var(--ink); break-after: avoid; }
+  #breakdown > summary::before { display: none; }
 }

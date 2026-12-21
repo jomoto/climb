@@ -494,6 +494,27 @@ test('startup duration can block a surge that fits the stated wattage and curren
   assert.ok(run('Number.isFinite(lastPlan.minimumAh)'));
 });
 
+test('leaving a tab with no further edits preserves a newer plan saved by another tab', () => {
+  const { run } = app();
+  run(`applyPreset('weekender');
+    initializing = false;
+    window.localStorage = {
+      setItem(key, value) { this[key] = value; },
+      getItem(key) { return this[key]; }
+    };
+    state.trip.days = 3;
+    savePlan();`);
+  const storedDays = () => run('JSON.parse(window.localStorage.getItem(PLAN_STORAGE_KEY)).defaults.trip.days');
+  assert.equal(storedDays(), 3);
+  run(`const other = buildSettingsPayload();
+    other.defaults.trip.days = 6;
+    window.localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(other));
+    savePlan();`);
+  assert.equal(storedDays(), 6);
+  run('state.trip.days = 5; savePlan()');
+  assert.equal(storedDays(), 5);
+});
+
 test('the forecast link keeps its label while reserve, equipment and backup warnings change', () => {
   const { run, element } = app();
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');

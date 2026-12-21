@@ -1359,7 +1359,7 @@ function createLoadCard(device) {
           if (state.fridgePrecision.hasPinned) {
             scheduleFridgeClimateResolve(120);
           } else {
-            openMapModal();
+            openMapModal("fridge", button);
           }
         } else {
           fridgeElevationStatus = "idle";
@@ -1738,12 +1738,6 @@ function wireChargerControls() {
     value => `${formatValue(value)} ${chargerUnit()}`, value => setChargerRating(chargerUnit(), value));
   addRangeUnit('altPower', chargerUnit());
   byId('altPowerExact').setAttribute('aria-describedby', 'chargerConversion');
-  for (const link of document.querySelectorAll('#charging a[href^="#"]')) {
-    link.addEventListener('click', () => {
-      const details = byId(link.hash.slice(1))?.closest('details');
-      if (details) details.open = true;
-    });
-  }
   setChargerUnitUi = wireChoiceToggle('chargerUnit', 'data-unit', chargerUnit(), changeChargerUnit);
   byId('chargerMaxWatts').addEventListener('input', ({ target }) => {
     if (!target.checkValidity()) return;
@@ -1801,7 +1795,7 @@ function wireSolarPrecisionControls() {
   });
 
   pinButton.addEventListener("click", () => {
-    openMapModal("solar");
+    openMapModal("solar", pinButton);
   });
 
   refreshSolarPrecisionUi();
@@ -1830,10 +1824,32 @@ function updateMapSelectionLabel() {
   }
 }
 
-function initPrecisionMap() {
-  if (precisionMap || typeof window.L === "undefined") {
-    return;
+// The optional map must never hold up the planner on a slow connection.
+let mapLibrary;
+function loadMapLibrary() {
+  if (!mapLibrary) {
+    const base = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.';
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = base + 'css';
+    const script = document.createElement('script');
+    script.src = base + 'js';
+    mapLibrary = Promise.all([css, script].map(asset => new Promise((resolve, reject) => {
+      asset.onload = resolve;
+      asset.onerror = reject;
+      document.head.append(asset);
+    }))).catch(error => {
+      css.remove();
+      script.remove();
+      mapLibrary = null;
+      throw error;
+    });
   }
+  return mapLibrary;
+}
+
+function initPrecisionMap() {
+  if (precisionMap) return;
 
   const mapState = activeMapContext === "solar" ? state.solarPrecision : state.fridgePrecision;
 
@@ -1845,7 +1861,9 @@ function initPrecisionMap() {
   window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 16,
     attribution: "&copy; OpenStreetMap contributors"
-  }).addTo(precisionMap);
+  }).on('tileerror', () => {
+    byId('mapStatus').textContent = 'Some of the map couldn’t load. Check your connection before placing a pin.';
+  }).on('tileload', () => { byId('mapStatus').textContent = ''; }).addTo(precisionMap);
 
   if (mapState.hasPinned) {
     precisionMarker = window.L.marker([mapState.lat, mapState.lon]).addTo(precisionMap);
@@ -1884,37 +1902,38 @@ function initPrecisionMap() {
   });
 }
 
-function openMapModal(context = "fridge") {
+async function openMapModal(context, trigger) {
   const modal = byId("mapModal");
-  if (!modal) {
-    return;
-  }
-
-  activeMapContext = context === "solar" ? "solar" : "fridge";
-  mapReturnFocus = document.activeElement;
+  activeMapContext = context;
+  mapReturnFocus = trigger;
   modal.classList.remove("hidden");
   modal.setAttribute("aria-hidden", "false");
-  initPrecisionMap();
+  modal.querySelector('.map-dialog').scrollTop = 0;
   updateMapSelectionLabel();
   byId('closeMapModal').focus();
-
-  const activeState = activeMapContext === "solar" ? state.solarPrecision : state.fridgePrecision;
-
-  if (precisionMap) {
-    setTimeout(() => {
-      precisionMap.invalidateSize();
-      precisionMap.setView([activeState.lat, activeState.lon]);
-      if (activeState.hasPinned) {
-        if (precisionMarker) {
-          precisionMarker.setLatLng([activeState.lat, activeState.lon]);
-        } else {
-          precisionMarker = window.L.marker([activeState.lat, activeState.lon]).addTo(precisionMap);
-        }
-      } else if (precisionMarker) {
-        precisionMap.removeLayer(precisionMarker);
-        precisionMarker = null;
-      }
-    }, 60);
+  if (!precisionMap) byId('mapStatus').textContent = 'Loading map…';
+  try {
+    await loadMapLibrary();
+    if (modal.classList.contains('hidden') || mapReturnFocus !== trigger) return;
+    byId('precisionMap').hidden = false;
+    initPrecisionMap();
+  } catch {
+    byId('precisionMap').hidden = true;
+    byId('mapStatus').textContent = 'Map unavailable. Reopen it to try again or close it and use your own estimates.';
+    return;
+  }
+  byId('mapStatus').textContent = '';
+  byId('pinCenter').hidden = false;
+  const active = context === 'solar' ? state.solarPrecision : state.fridgePrecision;
+  const center = [active.lat, active.lon];
+  precisionMap.invalidateSize();
+  precisionMap.setView(center);
+  if (active.hasPinned) {
+    if (precisionMarker) precisionMarker.setLatLng(center);
+    else precisionMarker = window.L.marker(center).addTo(precisionMap);
+  } else if (precisionMarker) {
+    precisionMap.removeLayer(precisionMarker);
+    precisionMarker = null;
   }
 }
 
@@ -1930,6 +1949,9 @@ function closeMapModal() {
 }
 
 function wireMapModal() {
+  byId('pinCenter').addEventListener('click', () => {
+    precisionMap.fire('click', { latlng: precisionMap.getCenter() });
+  });
   byId("closeMapModal").addEventListener("click", closeMapModal);
   byId("mapModal").addEventListener("click", (event) => {
     if (event.target.id === "mapModal") {
@@ -1941,7 +1963,7 @@ function wireMapModal() {
     if (modal.classList.contains('hidden')) return;
     if (event.key === 'Escape') { event.preventDefault(); closeMapModal(); }
     if (event.key === 'Tab') {
-      const focusable = [...modal.querySelectorAll('button, a[href], input, select, [tabindex="0"]')].filter(element => !element.disabled);
+      const focusable = [...modal.querySelectorAll('button, a[href], input, select, [tabindex="0"]')].filter(element => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length);
       const first = focusable[0]; const last = focusable.at(-1);
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
@@ -1950,11 +1972,21 @@ function wireMapModal() {
 }
 
 function refreshRechargeVisibility() {
-  byId("solarControls").classList.toggle("hidden", !state.solar.enabled && resolveComponentValue('solarWatts', 0).value === 0);
-  const hideCharger = !state.alternator.enabled && resolveComponentValue('alternatorWatts', 0).value === 0;
-  const controls = byId('alternatorControls');
-  controls.classList.toggle('hidden', hideCharger);
-  controls.querySelectorAll('input').forEach(input => { input.disabled = hideCharger; });
+  function toggleSource(id, hidden) {
+    const controls = byId(id);
+    controls.classList.toggle('hidden', hidden);
+    for (const input of controls.querySelectorAll('input')) {
+      // Half-edited values must not pause a plan after the source is off.
+      if (hidden && !input.validity.valid) {
+        const range = input.closest('.range-control')?.querySelector('input[type="range"]');
+        input.value = range?.value ?? (input.id === 'baseSunHours'
+          ? state.assumptions.baseSunHours : state.alternator.maxOutputWatts ?? '');
+      }
+      input.disabled = hidden;
+    }
+  }
+  toggleSource('solarControls', !state.solar.enabled && resolveComponentValue('solarWatts', 0).value === 0);
+  toggleSource('alternatorControls', !state.alternator.enabled && resolveComponentValue('alternatorWatts', 0).value === 0);
   refreshSolarPrecisionUi();
 }
 
@@ -2621,15 +2653,19 @@ function addLoadDetails(card, device) {
     details.append(note);
   }
   const pin = card.querySelector('[data-change-location]');
-  if (pin) pin.addEventListener('click', () => openMapModal('fridge'));
+  if (pin) pin.addEventListener('click', () => openMapModal('fridge', pin));
   if (!BUILTIN_IDS.has(device.id)) {
     const remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'text-btn'; remove.textContent = 'Remove appliance';
+    remove.setAttribute('aria-label', 'Remove appliance ' + device.name);
     remove.addEventListener('click', () => {
       DEVICE_LIBRARY.splice(DEVICE_LIBRARY.indexOf(device), 1);
-      delete state.loads[device.id]; loadUiMap.delete(device.id); card.remove(); calculate();
+      delete state.loads[device.id]; loadUiMap.delete(device.id); card.remove();
+      byId('customLoadName').setCustomValidity('');
+      byId('customLoadName').focus();
+      calculate();
     });
-    details.append(remove);
+    card.append(remove);
   }
 }
 
@@ -2867,6 +2903,7 @@ function pauseInvalid() {
   if (!document.querySelector) return false;
   const t = state.trip;
   let reason = '';
+  invalidField?.removeAttribute('aria-invalid');
   invalidField = document.querySelector('main input[type="number"]:invalid');
   if (!invalidField) {
     if (t.dischargeMinTempF > t.dischargeMaxTempF) {
@@ -2885,10 +2922,12 @@ function pauseInvalid() {
     }
   }
   const invalid = Boolean(invalidField);
-  byId('inputIssue').hidden = !invalid;
+  byId('inputIssue').hidden = byId('saveIssue').hidden = !invalid;
+  byId('settingsStatus').hidden = invalid;
   byId('results').classList.toggle('paused', invalid);
   for (const key of ['sharePlan', 'downloadSettings', 'printPlan', 'saveCopy']) byId(key).disabled = invalid;
   if (invalid) {
+    invalidField.setAttribute('aria-invalid', 'true');
     byId('driveShareNote').hidden = true;
     byId('driveTarget').textContent = 'Check your inputs';
     for (const id of ['driveTargetWhy','driveTripMinimum','driveOutcome','driveCharge']) byId(id).textContent = '';
@@ -2934,13 +2973,19 @@ function wireValidation() {
 
 const COPY_KEY = PLAN_STORAGE_KEY + '-copy';
 let activeStorageKey = PLAN_STORAGE_KEY;
+let lastSavedPlan;
 const SHARE_LIMIT = 150000;
 
 function savePlan() {
   if (initializing || previewingShare || invalidField) return;
   const payload = buildSettingsPayload();
   if (scenarioBaseline) payload.localTest = { name: activeScenario, baseline: scenarioBaseline };
-  if (!safeLocalStorageSet(activeStorageKey, JSON.stringify(payload))) {
+  // Closing a stale tab must not overwrite newer edits made in another tab.
+  const serialized = JSON.stringify(payload);
+  if (serialized === lastSavedPlan) return;
+  if (safeLocalStorageSet(activeStorageKey, serialized)) {
+    lastSavedPlan = serialized;
+  } else {
     byId('settingsStatus').textContent = 'Autosave unavailable. Export a file to keep this plan.';
   }
 }
@@ -3052,20 +3097,29 @@ function wireSharing() {
   byId('saveCopy').addEventListener('click', () => {
     if (invalidField || initializing) return;
     if (safeLocalStorageGet(COPY_KEY) && !window.confirm('Replace the previously saved copy? Your original plan will stay separate.')) return;
-    if (!safeLocalStorageSet(COPY_KEY, JSON.stringify(buildSettingsPayload()))) {
+    const copy = JSON.stringify(buildSettingsPayload());
+    if (!safeLocalStorageSet(COPY_KEY, copy)) {
       byId('sharedNote').textContent = 'Storage unavailable. Export a settings file to keep this plan.';
       return;
     }
     activeStorageKey = COPY_KEY;
+    lastSavedPlan = copy;
     previewingShare = false;
     history.replaceState(null, '', '?copy=1');
     showSavedCopy();
   });
   document.addEventListener('click', event => {
     const anchor = event.target.closest('a[href^="#"]');
-    if (!previewingShare || !anchor || event.defaultPrevented) return;
+    if (!anchor || event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const target = byId(anchor.hash.slice(1));
     if (!target) return;
+    // Some browsers leave targets inside disclosures hidden. Shared plans
+    // also need to keep their encoded fragment when jumping between sections.
+    for (let details = target.closest('details'); details; details = details.parentElement.closest('details')) {
+      details.open = true;
+    }
+    if (!previewingShare) return;
     event.preventDefault();
     target.scrollIntoView();
     target.focus({preventScroll: true});
@@ -3128,10 +3182,19 @@ function wirePlanningControls() {
   wireScenarioControls();
   wireChart();
   wireValidation();
+  byId('customLoadName').addEventListener('input', event => event.target.setCustomValidity(''));
   byId('addLoadForm').addEventListener('submit', event => {
     event.preventDefault();
-    const name = byId('customLoadName').value.trim();
-    if (!name || DEVICE_LIBRARY.filter(device => !BUILTIN_IDS.has(device.id)).length >= 30) return;
+    const field = byId('customLoadName');
+    const name = field.value.trim();
+    if (!name) {
+      field.value = '';
+      return field.reportValidity();
+    }
+    if (DEVICE_LIBRARY.filter(device => !BUILTIN_IDS.has(device.id)).length >= 30) {
+      field.setCustomValidity('Remove an appliance before adding more than 30 custom appliances.');
+      return field.reportValidity();
+    }
     addCustomLoad({ id: `custom-${crypto.randomUUID()}`, name, watts: 50 });
     byId('customLoadName').value = ''; calculate();
     loadUiMap.get(DEVICE_LIBRARY.at(-1).id).wattEdit.focus();
@@ -3150,9 +3213,7 @@ function wirePlanningControls() {
   });
   wireSharing();
   byId('printPlan').addEventListener('click', () => window.print());
-  document.querySelector('label[for="uploadSettings"]').addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); byId('uploadSettings').click(); }
-  });
+  byId('importPlan').addEventListener('click', () => byId('uploadSettings').click());
 }
 
 function makeLoadProfile() {
@@ -3432,7 +3493,8 @@ function renderChart(trip) {
   const ticks = Math.min(days, days > 5 && svg.clientWidth < 380 ? 4 : days > 9 ? 6 : 7);
   const tickLabels = Array.from({length: ticks}, (_, i) => {
     const day = ticks === 1 ? 1 : 1 + Math.round(i * (days - 1) / (ticks - 1));
-    const position = clamp(x((day - 0.5) * 24), 64, 517);
+    // Leave space between the first day label and the 0% tick on small charts.
+    const position = clamp(x((day - 0.5) * 24), 80, 510);
     return `<text x="${position}" y="181" text-anchor="middle">Day ${day}</text>`;
   }).join('');
   const description = `Battery charge over ${days} ${days === 1 ? 'day' : 'days'}. Lowest charge ${trip.minimumSocPct.toFixed(1)}% (${lowestTime}). ${endCharge}% left at trip end. Reserve ${reserve}%.`;
@@ -4010,31 +4072,11 @@ function renderForecast(plan, drivingOnly = false) {
 }
 
 function wirePlannerView() {
-  const links = [...document.querySelectorAll('.planner-links a')];
-  const sections = links.map(a => byId(a.hash.slice(1)));
-  const highlight = () => {
-    const index = sections.findLastIndex(section => section.getBoundingClientRect().top <= 120);
-    links.forEach((link, i) => {
-      if (i === Math.max(index, 0)) link.setAttribute('aria-current', 'step');
-      else link.removeAttribute('aria-current');
-    });
-  };
-  window.addEventListener('scroll', highlight, {passive: true});
-  highlight();
   const results = byId('results');
   byId('resultDetails').addEventListener('toggle', event => {
     event.target.querySelector('summary').textContent = event.target.open ? 'Hide details' : 'Show details';
   });
   const desktop = window.matchMedia('screen and (min-width: 861px)');
-  document.querySelector('.results-link').addEventListener('click', event => {
-    results.scrollTop = 0;
-    if (!desktop.matches) return;
-    // Keep the active inputs in place when the forecast is already beside them.
-    event.preventDefault();
-    const offset = byId('planner-controls').getBoundingClientRect().top - parseFloat(getComputedStyle(results).top);
-    if (offset > 0) window.scrollBy(0, offset);
-    results.focus({preventScroll: true});
-  });
   const chart = byId('batteryChart');
   let narrow;
   new ResizeObserver(() => {

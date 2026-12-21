@@ -9,9 +9,10 @@
     <link rel="canonical" href="https://shinojomoto.com/vanlife-power-planner/sail/" />
     <meta name="description" content="Estimate house battery use on a sailboat away from shore power. Plan for autopilot, navigation, Starlink, Iridium, refrigeration, solar and more." />
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
-    <link rel="stylesheet" href="../styles.css?v=20261213-live" />
-    <link rel="stylesheet" href="sail.css?v=passage-nav" />
-    <script type="module" src="app.js?v=passage-nav"></script>
+    <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
+    <link rel="stylesheet" href="sail.css?v=20261221-ui" />
+    <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
+    <script type="module" src="app.js?v=20261221-ui"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -78,13 +79,15 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="6" width="18" height="12" rx="2"/><path d="M22.5 10v4M5 10v4m4-4v4m4-4v4"/></svg>
             With margin <strong id="navSize"></strong>
           </span>
-          <a class="forecast-action" href="#results" aria-labelledby="navForecast" aria-describedby="navPassage navBank navWarning">
-            <span class="results-link-label"><span id="navForecast">Battery forecast</span> <span aria-hidden="true">↓</span></span>
+          <div class="forecast-link">
+            <a class="forecast-action" href="#results" aria-labelledby="navForecast" aria-describedby="navPassage navBank navWarning">
+              <span id="navForecast">Battery forecast</span> <span aria-hidden="true">↓</span>
+            </a>
             <span id="navWarning" hidden>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1.5 21h21ZM12 9v5m0 3v.25"/></svg>
               <span id="navWarningText"></span>
             </span>
-          </a>
+          </div>
         </div>
       </nav>
 
@@ -111,7 +114,7 @@
               <label>Days<input id="days" type="number" min="0" max="90" value="3" inputmode="numeric" required /></label>
               <label>Hours<input id="hours" type="number" min="0" max="23" value="0" inputmode="numeric" required /></label>
             </div>
-            <p id="passageIssue" class="assumption-note" hidden></p>
+            <p id="fieldIssue" class="assumption-note" hidden></p>
             <details id="timingDetails">
               <summary id="timingSummary">Departure time (optional)</summary>
               <div class="planning-fields">
@@ -234,7 +237,10 @@
             <h2>Battery forecast</h2>
             <a class="back-to-inputs" href="#passage">Edit passage ↑</a>
           </div>
-          <p id="inputIssue" role="alert" class="notice" hidden></p>
+          <div id="inputIssue" role="alert" class="notice" hidden>
+            <p id="issueText"></p>
+            <button id="fixInput" class="ghost-btn compact-btn" type="button">Go to field</button>
+          </div>
           <section class="trip-result" id="forecast">
             <div class="forecast-heading">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="6" width="18" height="12" rx="2"/><path d="M22.5 10v4M5 10v4m4-4v4m4-4v4"/></svg>

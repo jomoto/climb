@@ -50,7 +50,11 @@
 
 html {
   background: var(--paper);
-  scroll-padding-top: calc(var(--nav-height) + 1.5rem);
+}
+
+/* Apply offsets to jump targets, never to the sticky links themselves. */
+.controls-panel, .controls-panel :is(section, details, input, button, select, summary, a, #tripSchedule), .results-panel {
+  scroll-margin-top: calc(var(--nav-height) + 1.5rem);
 }
 
 body {
@@ -211,6 +215,7 @@ a:hover { text-decoration-thickness: 2px; }
 }
 
 .planner-nav {
+  container: planner / inline-size;
   position: sticky;
   z-index: 5;
   top: 0;
@@ -255,14 +260,22 @@ a:hover { text-decoration-thickness: 2px; }
   height: 3px;
   background: var(--accent);
 }
-.planner-links a:hover, .results-link:hover .results-link-label { color: var(--accent); text-decoration: underline; }
+.planner-links a:hover, .forecast-action:hover { color: var(--accent); text-decoration: underline; }
 
 .results-link { font-size: .89rem; gap: clamp(.8rem, 1.65vw, 1.65rem); }
 .nav-stat { gap: .45rem; font-weight: 400; }
 .nav-stat .icon { color: var(--accent); width: 1.1rem; }
 .nav-stat strong { color: var(--ink); font-weight: 650; }
-.results-link-label { color: var(--accent); font-weight: 600; }
-.forecast-action { display: grid; justify-items: end; gap: .1rem; }
+.forecast-link {
+  position: relative;
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  gap: .1rem;
+  min-height: 2.75rem;
+}
+.forecast-action { color: var(--accent); font-weight: 600; text-decoration: none; }
+.forecast-action::after { content: ""; position: absolute; inset: 0; }
 #navWarning {
   display: flex;
   align-items: center;
@@ -377,7 +390,7 @@ a:hover { text-decoration-thickness: 2px; }
 .preset-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
 .preset-btn.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .input-guide { margin: 1.25rem 0 .9rem; font-size: .96rem; }
-.input-guide summary { font-size: .88rem; min-height: 2rem; font-weight: 500; width: fit-content; }
+.input-guide summary { font-size: .88rem; min-height: 2rem; font-weight: 500; width: max-content; max-width: 100%; }
 .input-guide details p { margin: .25rem 0 .6rem; font-size: .9rem; max-width: 60ch; }
 #bankHint { margin-top: .5rem; }
 .loads-grid { display: grid; gap: 1rem; }
@@ -412,7 +425,7 @@ a:hover { text-decoration-thickness: 2px; }
 .load-card { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 1.1rem; padding-block: .87rem; }
 .load-runtime, .load-options { grid-column: 1; grid-row: 2; }
 .load-options { margin-top: .4rem; }
-.load-options summary { width: fit-content; margin-left: auto; }
+.load-options summary { width: 4.6rem; justify-content: flex-end; margin-left: auto; }
 .load-card + .load-card { border-top: 1px solid var(--rule); }
 .load-title, .load-runtime { display: grid; align-items: center; gap: .85rem; }
 .load-title { grid-template-columns: minmax(0,1fr) 5.3rem minmax(6rem,auto); }
@@ -587,6 +600,16 @@ input[type="number"], input[type="text"], #customLoadName, select {
   line-height: 1.2;
 }
 
+select {
+  appearance: none;
+  padding-right: 1.5rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right .8rem center, right .51rem center;
+  background-size: .3rem .3rem;
+  background-repeat: no-repeat;
+}
+
 input::placeholder { color: var(--muted); opacity: 1; }
 
 input[type="number"]:user-invalid { border-color: var(--warning); }
@@ -655,6 +678,7 @@ button:disabled:hover { background: transparent; }
 .primary-btn:disabled { background: var(--surface); color: var(--muted); }
 .compact-btn { min-height: 2.15rem; }
 
+.load-card > .text-btn { justify-self: end; min-height: 2.4rem; }
 .text-btn {
   min-height: 2rem;
   margin-top: 0.25rem;
@@ -768,7 +792,7 @@ button:disabled:hover { background: transparent; }
 .charger-heading .seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .charger-conversion { margin-top: -.5rem; }
 .charger-help { margin: -.4rem 0 .3rem; color: var(--muted); font-size: .88rem; }
-.charger-help summary { width: fit-content; font-size: inherit; font-weight: 500; }
+.charger-help summary { width: max-content; max-width: 100%; font-size: inherit; font-weight: 500; }
 .charger-help p { max-width: 62ch; margin-bottom: .55rem; }
 .charger-help .field-row { margin-bottom: .55rem; color: var(--ink); }
 .drive-estimate { margin-top: -.5rem; }
@@ -1078,6 +1102,7 @@ button:disabled:hover { background: transparent; }
 .break-track { height: 0.25rem; background: var(--rule); }
 .break-fill { height: 100%; background: var(--accent); }
 
+html:has(.map-modal:not(.hidden)) { overflow: hidden; }
 .map-modal {
   position: fixed;
   z-index: 20;
@@ -1093,13 +1118,27 @@ button:disabled:hover { background: transparent; }
   width: min(100%, 48rem);
   max-height: calc(100dvh - 1.7rem);
   overflow: auto;
-  padding: clamp(0.8rem, 3vw, 1.5rem);
+  overscroll-behavior: contain;
+  --map-padding: clamp(0.8rem, 3vw, 1.5rem);
+  padding: var(--map-padding);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: var(--paper);
 }
 
-.map-header { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; }
+.map-header {
+  position: sticky;
+  top: calc(-1 * var(--map-padding));
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  background: var(--paper);
+  padding-block: .45rem;
+}
+#mapStatus:empty { display: none; }
+.map-dialog .button-row { margin-top: .5rem; }
 .map-header h3 { font: 600 clamp(1.35rem, 3vw, 1.92rem)/1.12 var(--display-face); letter-spacing: -0.035em; }
 .map-copy, .map-selection { margin-block: 0.45rem; color: var(--muted); font-size: 0.87rem; }
 .precision-map { height: min(52vh, 30rem); min-height: 14rem; border: 1px solid var(--rule); }
@@ -1129,7 +1168,10 @@ button:disabled:hover { background: transparent; }
   .hero .subtitle { display: none; }
   .app-grid { display: block; padding: 0; }
   .results-panel { position: static; max-height: none; overflow: visible; padding: 0; border: 0; }
-  #inspectChart, #equipment > summary, #resultDetails > summary { display: none; }
+  #inspectChart, #equipment > .section-copy, #resultDetails > summary,
+  #resultDetails details:not([open]) { display: none; }
+  #equipment > summary, #resultDetails details > summary { color: var(--ink); break-after: avoid; }
+  #equipment > summary::before, #resultDetails details > summary::before { display: none; }
   .van-sketch { display: none; }
   .trip-result, .result-section { break-inside: avoid; }
   .trip-result { border-color: var(--rule); }
@@ -1150,8 +1192,9 @@ button:disabled:hover { background: transparent; }
   background: var(--accent-soft);
 }
 .notice p { flex: 1 1 14rem; }
-#inputIssue { color: var(--warning); background: var(--warning-soft); }
-input[type="number"]:invalid { outline: 2px solid var(--warning); }
+#inputIssue { overflow-wrap: anywhere; color: var(--warning); background: var(--warning-soft); }
+input[type="number"]:invalid, input[aria-invalid="true"] { outline: 2px solid var(--warning); }
+.unit-field:has(input:invalid) { outline: 2px solid var(--warning); }
 #dailySummary .plan-table { min-width: 0; font-variant-numeric: tabular-nums; }
 #dailySummary :is(th,td) { padding-inline: .28rem; text-align: end; }
 #dailySummary :is(th,td):first-child { text-align: start; }
@@ -1183,13 +1226,13 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
 #alternatives strong { text-align: end; }
 #alternatives small { display: block; color: var(--muted); margin-top: .55rem; }
 #undoSizes { margin: .6rem .4rem 0 0; }
-#tripSchedule select { min-height: 2rem; padding: .25rem .15rem; font-size: .85rem; min-width: 4.4rem; }
+#tripSchedule select { min-height: 2rem; padding: .25rem 1.35rem .25rem .15rem; font-size: .85rem; min-width: 4.4rem; }
 #save-plan .checkbox-field, #trip .checkbox-field { margin-block: .7rem .3rem; }
 #save-plan .button-row { margin-top: 1rem; }
 #openCopy { display: inline-block; margin-block: .45rem; }
 
 @media (max-width: 1110px) {
-   .nav-stat { display: grid; gap: 0; font-size: .81rem; }
+  .nav-stat { display: grid; gap: 0; font-size: .81rem; }
   .nav-stat strong { font-size: .92rem; }
   .nav-stat .icon { display: none; }
   .app-grid { gap: 1.65rem; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); }
@@ -1221,7 +1264,7 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
   #tripSchedule th { font-size: 1.05rem; }
   #tripSchedule th::before { content: 'Day '; }
   #tripSchedule td::before { display: block; content: attr(data-label); text-transform: capitalize; color: var(--muted); padding-bottom: .2rem; }
-  #tripSchedule :is(input,select) { min-height: 2.45rem; width: 100%; padding-inline: .4rem; font-size: 1rem; }
+  #tripSchedule :is(input,select) { min-height: 2.45rem; width: 100%; padding-left: .4rem; font-size: 1rem; }
 }
 @media screen and (min-width: 861px) and (max-height: 810px) {
   .trip-result { padding-block: 1rem .5rem; }
@@ -1241,7 +1284,9 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
   :root { --nav-height: 3.2rem; }
   /* Leave room for the full 100% tick as the chart expands to a single column. */
   #batteryChart { margin-inline-start: .75rem; width: calc(100% - .75rem); }
-  html { scroll-padding-bottom: 5.5rem; }
+  .app-grid :is(section, details, input, button, select, summary, a, #tripSchedule, #results) {
+    scroll-margin-block: calc(var(--nav-height) + 1.5rem) calc(5.5rem + env(safe-area-inset-bottom));
+  }
   .layout { max-width: 40rem; }
   .hero { padding-block: 1.25rem 1.55rem; }
   .hero h1 { font-size: clamp(1.95rem, 6.7vw, 2.6rem); }
@@ -1263,19 +1308,29 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
     background: var(--surface);
     gap: .45rem;
   }
-  .results-link-label { font-size: .9rem; }
+  .forecast-action { font-size: .9rem; }
   .nav-stat { gap: .1rem; white-space: normal; }
   .nav-stat strong { font-size: 1rem; }
   .app-grid { grid-template-columns: minmax(0,1fr); gap: 2.4rem; padding: 1.4rem 0 calc(6rem + env(safe-area-inset-bottom)); }
   .results-panel { position: static; max-height: none; overflow: visible; }
   .results-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; }
   #tripResultTitle { display: none; }
-  .back-to-inputs { white-space: nowrap; }
+  .back-to-inputs { white-space: nowrap; display: inline-flex; align-items: center; min-height: 2.5rem; }
   .preset-btn, .seg-btn { min-height: 2.5rem; }
   .preset-btn { min-height: 3rem; }
   .device-toggle, .load-details > summary, .unit-field input[type="number"] { min-height: 2.4rem; }
   .ghost-btn, .file-input, .primary-btn { min-height: 2.65rem; }
+  .checkbox-field { min-height: 2rem; padding-block: .25rem; }
+  .drive-estimate a { min-height: 2rem; padding-block: .35rem; }
+  .checkbox-field input { flex-shrink: 0; width: 1.05rem; height: 1.05rem; margin: .1rem 0; }
+  .unit-field input[type="number"], .planning-fields :is(select, input[type="number"]) { font-size: 1rem; }
   input[type="number"], input[type="text"], #customLoadName, select { font-size: 1rem; }
+}
+@media screen and (max-width: 860px) and (max-height: 480px) and (min-width: 560px) {
+  :root { --nav-height: 2.75rem; }
+  .results-link { min-height: 3rem; padding-block: .15rem calc(.15rem + env(safe-area-inset-bottom)); }
+  .nav-stat { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .nav-stat strong { font-size: .91rem; }
 }
 @media screen and (max-width: 610px) {
   .hero { display: grid; grid-template-columns: 1.6fr minmax(0, 1fr); gap: .45rem .25rem; }
@@ -1326,7 +1381,7 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
   .planner-links a { gap: .23rem; font-size: .8rem; }
   .nav-stat { font-size: .77rem; }
   .nav-stat strong { font-size: .91rem; }
-  .results-link-label { font-size: .82rem; }
+  .forecast-action { font-size: .82rem; }
   .device-total { max-width: 4.6rem; line-height: 1.25; }
   .load-title { gap: .4rem; }
   .device-toggle { font-size: .91rem; }
@@ -1352,8 +1407,23 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
   .device-total, .load-card.disabled .device-total { display: none; }
   .load-runtime { margin-right: 0; }
   .load-options { grid-row: 3; }
-  .results-link-label > span + span { display: none; }
+  .forecast-action { font-size: .8rem; }
   .chart-summary dt::before { display: none; }
+}
+/* Keep the links and totals readable with larger browser text settings. */
+@media screen and (min-width: 861px) {
+  @container planner (max-width: 63rem) {
+   .nav-stat { display: grid; gap: 0; font-size: .81rem; }
+    .nav-stat strong { font-size: .92rem; }
+    .nav-stat .icon { display: none; }
+    .planner-links { column-gap: .75rem; }
+  }
+  @container planner (max-width: 47rem) {
+    .planner-links a span { display: none; }
+  }
+}
+@container planner (max-width: 20rem) {
+  .planner-links a span { display: none; }
 }
 @media print {
   .scenario-section, .scrub-line, #chartHour, #undoSizes, #sharedBanner { display: none !important; }

@@ -27,7 +27,7 @@ function hoursMenu(select, value) {
   select.value = value ?? '';
 }
 
-function addRow(group, load) {
+function addRow(group, load, defaults = { watts: 10, hours: 1 }) {
   const row = byId('gearRow').content.firstElementChild.cloneNode(true);
   const find = selector => row.querySelector(selector);
   const toggle = find('.device-toggle');
@@ -42,6 +42,10 @@ function addRow(group, load) {
   hoursMenu(start, load.startHour);
   watts.value = load.watts;
   hours.value = load.hours;
+  // Older plans could contain a blank or invalid value for switched-off gear.
+  if (!watts.validity.valid) watts.value = defaults.watts;
+  if (!hours.validity.valid) hours.value = defaults.hours;
+  if (start.selectedIndex < 0) start.value = '';
   watts.setAttribute('aria-label', load.name + ' watts');
   hours.setAttribute('aria-label', load.name + ' hours per day');
   slider.id = 'slider-' + load.id;
@@ -80,7 +84,13 @@ function addRow(group, load) {
   function sync() {
     const enabled = toggle.getAttribute('aria-checked') === 'true';
     row.classList.toggle('disabled', !enabled);
-    watts.disabled = hours.disabled = slider.disabled = !enabled;
+    // Keep the last usable entry when switching off a half-edited device.
+    for (const input of [watts, hours]) {
+      if (input.validity.valid) input.defaultValue = input.value;
+      else if (!enabled) input.value = input.defaultValue;
+      input.disabled = !enabled;
+    }
+    slider.disabled = !enabled;
     details.hidden = hours.valueAsNumber === 24 || hours.valueAsNumber === 0;
     start.disabled = !enabled || details.hidden;
     if (standby) standby.disabled = !enabled;
@@ -93,7 +103,7 @@ function addRow(group, load) {
     recalculate();
   };
   slider.oninput = () => { hours.value = slider.value; sync(); };
-  hours.oninput = sync;
+  watts.oninput = hours.oninput = sync;
   sync();
   rows.set(load.id, { group, total, read: () => ({
     id: load.id, name: load.name, enabled: !watts.disabled,
@@ -123,7 +133,7 @@ function loadPlan() {
   for (const [group, items] of Object.entries(equipment)) {
     for (const item of items) {
       const prefs = previous.find(load => load?.id === item.id);
-      addRow(group, { ...item, ...prefs, name: item.name });
+      addRow(group, { ...item, ...prefs, name: item.name }, item);
     }
   }
   for (const item of previous) {
@@ -246,7 +256,7 @@ function showForecast(result, plan) {
   setText('navUse', energy(loadWh));
   const noHeadroom = plan.startSocPct <= trip.reservePct && margin.requiredAh == null;
   setText('navSize', noHeadroom || margin.requiredAh === 0 ? '—' : bankSize(margin.requiredAh, plan.batteryAh));
-  showNavWarning(!trip.passes ? `Below ${reserve} reserve` : !margin.trip.passes ? 'Check margin' : '');
+  showNavWarning(!trip.passes ? `Below ${reserve} reserve` : !margin.trip.passes ? 'Tight margin' : '');
   byId('forecast').classList.toggle('trip-fails', !trip.passes);
   setText('low', percent(trip.minimumSocPct, trip.reservePct));
   setText('arrival', percent(arrival, trip.reservePct));
@@ -292,7 +302,7 @@ function showSizing(result, plan) {
     if (solar && !plan.solar) {
       goal += ` That assumes ${plan.sunHours} peak sun ${plan.sunHours === 1 ? 'hour' : 'hours'} a day and ${plan.yieldPct}% output.`;
     } else if (!solar && battery && !result.solarWh) {
-      goal += 'The forecast includes no solar charging during this trip.';
+      goal += ' The forecast includes no solar charging during this trip.';
     }
   } else {
     const sources = [result.solarWh && format(plan.panels) + ' W of solar', plan.wind && 'wind', plan.hydro && 'hydro'].filter(Boolean);
@@ -349,13 +359,42 @@ function showBudget({ duration, entries, loadWh, nominalVoltage, generatedWh, us
   if (!loadWh) list.textContent = 'No power use during this passage.';
 }
 
+let invalidField;
+const fieldIssue = byId('fieldIssue');
+function showInputIssue(field, issue) {
+  if (invalidField && invalidField !== field) {
+    invalidField.removeAttribute('aria-invalid');
+    invalidField.removeAttribute('aria-describedby');
+  }
+  invalidField = field;
+  byId('inputIssue').hidden = fieldIssue.hidden = !field;
+  setText('issueText', issue);
+  fieldIssue.textContent = issue;
+  if (!field) return;
+  field.setAttribute('aria-invalid', 'true');
+  field.setAttribute('aria-describedby', fieldIssue.id);
+  const card = field.closest('.load-card');
+  if (card) card.append(fieldIssue);
+  else field.closest('.planning-fields').after(fieldIssue);
+}
+
+byId('fixInput').onclick = () => {
+  if (!invalidField) return;
+  for (let parent = invalidField.parentElement; parent; parent = parent.parentElement) {
+    if (parent.tagName === 'DETAILS') parent.open = true;
+  }
+  invalidField.scrollIntoView({ block: 'center' });
+  invalidField.focus({ preventScroll: true });
+};
+
 function recalculate() {
   const solar = byId('solar').checked;
   byId('solarFields').hidden = byId('solarNote').hidden = !solar;
   for (const input of byId('solarFields').querySelectorAll('input')) {
     // Hidden settings still inform solar upgrade estimates. Never carry an
     // invalid limit into the battery-only forecast or the saved plan.
-    if (!solar && !input.disabled && !input.validity.valid) input.value = input.defaultValue;
+    if (input.validity.valid) input.defaultValue = input.value;
+    else if (!solar) input.value = input.defaultValue;
     input.disabled = !solar;
   }
   const plan = {};
@@ -376,10 +415,7 @@ function recalculate() {
     : !duration ? 'Enter at least one hour under Passage.' : '';
   byId('results').classList.toggle('paused', !!issue);
   byId('printPlan').disabled = !!issue;
-  byId('inputIssue').hidden = !issue;
-  setText('inputIssue', issue);
-  byId('passageIssue').hidden = !issue;
-  setText('passageIssue', issue);
+  showInputIssue(invalid || (!duration ? byId('hours') : null), issue);
   setText('timingSummary', plan.departure === defaultDeparture ? 'Departure time (optional)' : 'Departure at ' + clock(plan.departure));
   if (issue) {
     byId('satBudget').hidden = true;
@@ -419,7 +455,10 @@ byId('addGear').onsubmit = event => {
   event.preventDefault();
   const field = byId('customLoadName');
   const name = field.value.trim();
-  if (!name) return field.focus();
+  if (!name) {
+    field.value = '';
+    return field.reportValidity();
+  }
   const input = addRow('custom', { id: 'custom-' + ++customId, name, enabled: true,
     watts: 10, hours: 1, startHour: null });
   field.value = '';
@@ -440,31 +479,4 @@ window.addEventListener('beforeprint', () => {
 });
 window.addEventListener('afterprint', () => { byId('breakdown').open = breakdownOpen; });
 
-const links = [...document.querySelectorAll('.planner-links a')];
-const twoColumns = matchMedia('(min-width: 861px)');
-function updateNav() {
-  let current = links.findLast(link => document.querySelector(link.hash).getBoundingClientRect().top <= 112) || links[0];
-  const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-  if (twoColumns.matches) {
-    if (atEnd) current = location.hash === '#charging' ? links[2] : links[3];
-  } else if (byId('results').getBoundingClientRect().top <= 112) {
-    current = null;
-  }
-  for (const link of links) {
-    if (link === current) link.setAttribute('aria-current', 'step');
-    else link.removeAttribute('aria-current');
-  }
-}
-window.addEventListener('scroll', updateNav, { passive: true });
-window.addEventListener('resize', updateNav);
-window.addEventListener('hashchange', updateNav);
-document.querySelector('.forecast-action').addEventListener('click', event => {
-  // On phones the forecast is below the inputs, so keep normal anchor navigation.
-  if (!twoColumns.matches || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  const results = byId('results');
-  results.scrollTop = 0;
-  results.focus({ preventScroll: true });
-});
 recalculate();
-updateNav();
