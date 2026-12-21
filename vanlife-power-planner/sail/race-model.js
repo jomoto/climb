@@ -1,11 +1,27 @@
 import { planPassage, marginCase, equipment } from './passage.js?v=20261221-race';
-import { readPlan, sailingPlan, compactPlan, restorePlan, encodePayload, decodePayload } from './plan-file.js?v=20261221-crew';
+import {
+  races,
+  crewNames,
+  defaultRace,
+  pilotRestricted,
+  reviewKeys
+} from './race-profiles.js?v=20261221-hawaii';
+import {
+  readPlan,
+  sailingPlan,
+  compactPlan,
+  restorePlan,
+  encodePayload,
+  decodePayload
+} from './plan-file.js?v=20261221-crew';
 
 // Only the report gets the optional charging run, trial data and crew notes.
 // A link to the ordinary sailing plan must not disclose those entries.
 export const fields = {
   boat: 48,
-  crew: ['full', 'double'],
+  race: Object.keys(races),
+  crew: Object.keys(crewNames),
+  autopilot: ['plan', 'off'],
   drive: ['inboard', 'outboard', 'other'],
   runWatts: [0, 20000],
   runHours: [0, 24],
@@ -17,17 +33,12 @@ export const fields = {
   actualUse: [0, 50000000],
   actualGen: [0, 50000000],
   actualLow: [0, 100],
-  radio: 120,
-  voice: 120,
-  text: 120,
-  email: 120,
-  lights: 120,
-  nav: 120,
-  power: 120,
-  helm: 120
+  ...Object.fromEntries(reviewKeys.map((key) => [key, 120]))
 };
 export const newLog = () => ({
   ...Object.fromEntries(Object.keys(fields).map((key) => [key, ''])),
+  race: defaultRace,
+  autopilot: 'plan',
   crew: 'full',
   drive: 'inboard',
   runStart: '18',
@@ -35,6 +46,7 @@ export const newLog = () => ({
 });
 
 export const daily = (d) => d.watts * d.hours + (d.id === 'iridium' && d.standby ? 5 * (24 - d.hours) : 0);
+export const raceFile = (sailing, log) => ({ type: 'race-power-budget', version: 2, sailing, log });
 const wholeNumber = (s, a, b) => Number.isInteger(+s) && +s >= a && +s <= b;
 export function readRaceFile(value) {
   const race = value?.type === 'race-power-budget';
@@ -85,13 +97,20 @@ export function readRaceFile(value) {
   if (race) {
     const data = value.log;
     if (
-      value.version !== 1 ||
+      ![1, 2].includes(value.version) ||
       !data?.meters ||
       typeof data.meters !== 'object' ||
       Array.isArray(data.meters)
     )
       fail();
+    // Version 1 was always Transpac 2027 with the planner's steering choice.
+    if (
+      value.version === 1 &&
+      (('race' in data && data.race !== defaultRace) || ('autopilot' in data && data.autopilot !== 'plan'))
+    )
+      fail();
     for (const [key, rule] of Object.entries(fields)) {
+      if (value.version === 1 && (key === 'race' || key === 'autopilot')) continue;
       const raw = data[key];
       if (typeof raw !== 'string') fail();
       if (typeof rule === 'number') {
@@ -101,8 +120,8 @@ export function readRaceFile(value) {
       } else if (raw !== '' && !validNumber(raw, rule[0], rule[1])) fail();
       log[key] = raw;
     }
-    if (!log.runStart || !wholeNumber(log.runStart, 0, 23) || String(+log.runStart) !== log.runStart)
-      fail();
+    if (!races[log.race].crews.includes(log.crew)) fail();
+    if (!log.runStart || !wholeNumber(log.runStart, 0, 23) || String(+log.runStart) !== log.runStart) fail();
     if (
       log.trialDay &&
       (!/^\d{4}-\d{2}-\d{2}$/.test(log.trialDay) ||
@@ -120,22 +139,30 @@ export function readRaceFile(value) {
 // A distinct, versioned fragment keeps worksheet data out of ordinary links.
 // Blank fields are omitted for shorter links. Preserve explicit zero readings.
 export function encodeRaceLink(sailing, log) {
-  const snapshot = readRaceFile({ type: 'race-power-budget', version: 1, sailing, log });
+  const file = raceFile(sailing, log);
+  const snapshot = readRaceFile(file);
   const entries = Object.entries(snapshot.log).filter(([, value]) => value !== '');
   return encodePayload(
-    { version: 1, sailing: compactPlan(snapshot.sailing), log: Object.fromEntries(entries) },
+    { version: file.version, sailing: compactPlan(snapshot.sailing), log: Object.fromEntries(entries) },
     'This worksheet is too large for a link. Use Save file to share the complete budget.'
   );
 }
 
 export function decodeRaceLink(value) {
   const data = decodePayload(value);
-  if (data?.version !== 1 || !data.log?.meters || !data.log.crew || !data.log.drive || !data.log.runStart) {
+  if (
+    ![1, 2].includes(data?.version) ||
+    !data.log?.meters ||
+    !data.log.crew ||
+    !data.log.drive ||
+    !data.log.runStart ||
+    (data.version === 2 && (!data.log.race || !data.log.autopilot))
+  ) {
     throw new Error('Incomplete race budget.');
   }
   return readRaceFile({
     type: 'race-power-budget',
-    version: 1,
+    version: data.version,
     sailing: restorePlan(data.sailing),
     log: { ...newLog(), ...data.log }
   });
@@ -152,10 +179,16 @@ function validNumber(s, min, max) {
   );
 }
 
+// Both the meter table and the forecast must use the same loads. Keep the
+// planner's pilot setting and any measurement when the pilot is excluded.
+export function raceLoads(gear, log) {
+  const skipPilot = pilotRestricted(log) || log.autopilot === 'off';
+  return gear.filter((d) => d.enabled && !(skipPilot && d.id === 'pilot'));
+}
+
 export function raceForecast({ plan, gear }, log) {
   const pilot = gear.find((d) => d.id === 'pilot');
-  const omit = log.crew === 'full' && pilot?.enabled;
-  const base = gear.filter((d) => d.enabled && !(omit && d.id === 'pilot'));
+  const base = raceLoads(gear, log);
   const loads = base.map((d) => (log.meters[d.id] == null ? d : { ...d, watts: +log.meters[d.id] }));
   const run =
     +log.runWatts && +log.runHours
@@ -184,7 +217,7 @@ export function raceForecast({ plan, gear }, log) {
     ...result,
     loads,
     base,
-    omitted: omit ? pilot : null,
+    omitted: pilot?.enabled && !base.includes(pilot) ? pilot : null,
     sources,
     noCharge,
     run,

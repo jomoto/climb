@@ -11,9 +11,9 @@
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
     <link rel="stylesheet" href="sail.css?v=20261221-share" />
-    <link rel="stylesheet" href="race.css?v=20261221-crew" />
+    <link rel="stylesheet" href="race.css?v=20261221-hawaii" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
-    <script type="module" src="app.js?v=20261221-crew"></script>
+    <script type="module" src="app.js?v=20261221-hawaii"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -253,7 +253,7 @@
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></svg>
               Race power budget
             </button>
-            <p class="assumption-note" id="raceHelp">Turn this plan into a printable crew worksheet with sea-trial readings and Transpac 2027 checks.</p>
+            <p class="assumption-note" id="raceHelp">Choose Transpac, Pacific Cup, Singlehanded Transpac or another offshore race. Add readings and share the budget with your crew.</p>
             <button id="resetPlan" class="text-btn" type="button">Reset plan</button>
           </section>
         </div>
@@ -345,14 +345,14 @@
         <div id="raceNotice" class="screen" role="status"></div>
         <header class="race-title">
           <div>
-            <p class="kicker">Transpac 2027 &nbsp; / &nbsp; Los Angeles to Honolulu</p>
+            <p class="kicker" id="raceKicker"></p>
             <h1 id="raceTitle" tabindex="-1">Race power budget</h1>
             <div class="screen crew-share">
               <button type="button" id="shareRace" class="ghost-btn" aria-describedby="raceShareHelp">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5m-11 3H4v11h16V10h-2"/></svg>
                 Copy share link
               </button>
-              <p class="fine" id="raceShareHelp">Anyone with the link can see this snapshot, including the boat name, readings and crew notes.</p>
+              <p class="fine" id="raceShareHelp">Anyone with the link can see the selected race, boat name, readings and crew notes.</p>
             </div>
             <p class="paper" id="paperTitle"></p>
           </div>
@@ -363,12 +363,18 @@
           <p id="raceShareStatus" role="status"></p>
         </div>
         <div id="raceMeta" class="race-fields screen">
+          <label>Race &amp; edition<select id="raceEdition" data-log="race"></select></label>
+          <label>Crew<select id="raceCrew" data-log="crew"></select></label>
           <label>Boat name<input type="text" data-log="boat" placeholder="Optional" /></label>
-          <label>Crew<select data-log="crew"><option value="full">Fully crewed</option><option value="double">Doublehanded</option></select></label>
           <label>Propulsion<select data-log="drive"><option value="inboard">Inboard</option><option value="outboard">Outboard</option><option value="other">Other</option></select></label>
           <div>Passage<button type="button" class="ghost-btn" id="raceLength"></button></div>
         </div>
+        <div class="screen pilot-choice">
+          <label><input type="checkbox" id="racePilot" data-log="autopilot" aria-describedby="pilotNote" />Use planned autopilot <span id="pilotHours"></span></label>
+          <strong id="pilotEnergy" aria-live="polite"></strong>
+        </div>
         <p id="pilotNote" class="fine"></p>
+        <p id="raceFlags" role="status"></p>
         <div id="raceError" role="alert" hidden></div>
         <section aria-label="Passage forecast" id="raceSummary">
           <div class="race-hero">
@@ -425,7 +431,7 @@
         <p class="pagefoot paper">01 &nbsp; Passage brief &nbsp; / &nbsp; Crew planning estimate only. Check the current race documents and your installation.</p>
 
         <section class="race-page" id="readings" tabindex="-1">
-          <div class="pagehead"><div><p class="kicker">Sea trial &nbsp; / &nbsp; <span class="identity"></span></p><h2>What’s drawing power?</h2></div>
+          <div class="pagehead"><div><p class="kicker"><span class="edition"></span> &nbsp; / &nbsp; <span class="identity"></span></p><h2>What’s drawing power?</h2></div>
             <button class="ghost-btn screen" type="button" id="editGear">Edit gear</button>
           </div>
           <p>Enter the average watts each device draws from the house bank while it’s in use. Include conversion losses. For cycling equipment, measure across full cycles.</p>
@@ -452,17 +458,30 @@
         </section>
 
         <section class="race-page" id="raceReview" tabindex="-1">
-          <div class="pagehead"><div><p class="kicker">Transpac 2027 &nbsp; / &nbsp; <span class="identity"></span></p><h2>Crew checks before the start</h2></div></div>
+          <div class="pagehead"><div><p class="kicker"><span class="edition"></span> &nbsp; / &nbsp; <span class="identity"></span></p><h2>Crew checks before the start</h2></div></div>
           <p>Record the equipment, power source and test result for each check. A device in the budget can’t establish coverage, backup power or rule compliance.</p>
           <div id="reviewRows"></div>
           <footer>
-            <h3>Race references</h3>
+            <h3 id="raceRefsTitle">Race references</h3>
             <p>This independent worksheet covers selected electrical topics. It cannot certify a boat or replace inspection.</p>
-            <p><a href="https://assets.nautical-cloud.com/customerspublic/Transpacific%20Yacht%20Club_38dc3e50-971e-48d0-ac70-06e7ed2d9337/races/raceid_7a891f66-32fc-47a3-8280-7abef5eb1152/documents/Notice%20of%20Race.pdf">Transpac 2027 Notice of Race</a> (May 28, 2026) · <a href="https://assets.nautical-cloud.com/customerspublic/Transpacific%20Yacht%20Club_38dc3e50-971e-48d0-ac70-06e7ed2d9337/races/raceid_7a891f66-32fc-47a3-8280-7abef5eb1152/documents/Amendment%20One%20to%20the%20Notice%20of%20Race.pdf">Amendment 1</a> (jury) · <a href="https://racing.transpacyc.com/notice-board/7a891f66-32fc-47a3-8280-7abef5eb1152/Race">Official notice board</a></p>
-            <p>US Sailing Ocean Safety Equipment Requirements (SER), version 2027.0 · <a href="https://www.ussailing.org/wp-content/uploads/2026/10/SER-2027.0-Mo-Ocean.pdf">Monohull</a> · <a href="https://www.ussailing.org/wp-content/uploads/2026/10/SER-2027.0-Mu-Ocean.pdf">Multihull</a></p>
-            <p>Sources reviewed December 21, 2026. Check for later amendments and sailing instructions.</p>
+            <div data-refs="transpac-2027" hidden>
+              <p><a target="_blank" rel="noopener noreferrer" href="https://assets.nautical-cloud.com/customerspublic/Transpacific%20Yacht%20Club_38dc3e50-971e-48d0-ac70-06e7ed2d9337/races/raceid_7a891f66-32fc-47a3-8280-7abef5eb1152/documents/Notice%20of%20Race.pdf">Transpac 2027 Notice of Race</a> (May 28, 2026) · <a target="_blank" rel="noopener noreferrer" href="https://assets.nautical-cloud.com/customerspublic/Transpacific%20Yacht%20Club_38dc3e50-971e-48d0-ac70-06e7ed2d9337/races/raceid_7a891f66-32fc-47a3-8280-7abef5eb1152/documents/Amendment%20One%20to%20the%20Notice%20of%20Race.pdf">Amendment 1</a> (jury) · <a target="_blank" rel="noopener noreferrer" href="https://racing.transpacyc.com/notice-board/7a891f66-32fc-47a3-8280-7abef5eb1152/Race">Official notice board</a></p>
+              <p>US Sailing Ocean Safety Equipment Requirements (SER), version 2027.0 · <a target="_blank" rel="noopener noreferrer" href="https://www.ussailing.org/wp-content/uploads/2026/10/SER-2027.0-Mo-Ocean.pdf">Monohull</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.ussailing.org/wp-content/uploads/2026/10/SER-2027.0-Mu-Ocean.pdf">Multihull</a></p>
+            </div>
+            <div data-refs="pacific-cup-2026" hidden>
+              <p><a target="_blank" rel="noopener noreferrer" href="https://admin.pacificcup.org/sites/default/files/2026%20Pacific%20Cup%20Sailing%20Instructions.pdf">2026 Sailing Instructions (SI)</a> · <a target="_blank" rel="noopener noreferrer" href="https://admin.pacificcup.org/docs">Race documents and amendments</a></p>
+              <p>Pacific Cup Equipment Requirements (PCER) · <a target="_blank" rel="noopener noreferrer" href="https://admin.pacificcup.org/sites/default/files/PCER%202026%20ver.2.pdf">Monohull</a> · <a target="_blank" rel="noopener noreferrer" href="https://admin.pacificcup.org/sites/default/files/PacCup2026-Multihull-PCER.pdf">Multihull</a>. Check the rules for your hull type. These references apply to the 2026 edition.</p>
+            </div>
+            <div data-refs="singlehanded-2027" hidden>
+              <p><a target="_blank" rel="noopener noreferrer" href="https://www.jibeset.net/show.php?DOC=nr&amp;RR=JACKY_T006143678&amp;TYP=pdf">2027 Notice of Race</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.jibeset.net/show.php?DOC=X1&amp;RR=JACKY_T006143678&amp;TYP=pdf">Safety Equipment Requirements (SER), version 1.0</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.jibeset.net/JACKY000.php?RG=T006143678">Official notice board</a></p>
+              <p>Include any separate batteries, charging sources and loads missing from this house bank estimate in your inspection budget.</p>
+            </div>
+            <div data-refs="other" hidden>
+              <p>No event rules are applied. Check your notice of race, sailing instructions, equipment requirements and any class rules or amendments.</p>
+            </div>
+            <p id="reviewDate">Sources reviewed December 21, 2026. Check for later amendments and sailing instructions.</p>
           </footer>
-          <p class="pagefoot paper">03 &nbsp; Crew checks &nbsp; / &nbsp; Transpacific Yacht Club race from Los Angeles to Honolulu</p>
+          <p class="pagefoot paper">03 &nbsp; Crew checks &nbsp; / &nbsp; <span class="edition"></span></p>
         </section>
         <div class="screen endnote"><p>Use Save file to keep a copy. If you make changes, copy a new link for the crew. Ordinary sailing links only include your sailing plan.</p><button type="button" id="raceTop" class="ghost-btn">Back to forecast ↑</button></div>
       </div>

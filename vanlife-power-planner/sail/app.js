@@ -456,7 +456,7 @@ const sharing = setupSharing(data => {
 }, () => race?.hasChanges() ?? false);
 
 // A failed or slow report download must never block the ordinary calculator.
-import('./race.js?v=20261221-crew').then(({ setupRace }) => {
+import('./race.js?v=20261221-hawaii').then(({ setupRace }) => {
   race = setupRace(applyPlan);
   race.update(reportPlan);
   if (sharing.raceFragment !== null) {

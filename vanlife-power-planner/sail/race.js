@@ -1,5 +1,22 @@
 import { copySnapshot } from './sharing.js?v=20261221-crew';
-import { daily, newLog, fields, raceForecast, readRaceFile, encodeRaceLink, decodeRaceLink } from './race-model.js?v=20261221-crew';
+import {
+  daily,
+  newLog,
+  fields,
+  raceForecast,
+  raceLoads,
+  raceFile,
+  readRaceFile,
+  encodeRaceLink,
+  decodeRaceLink
+} from './race-model.js?v=20261221-hawaii';
+import {
+  races,
+  crewNames,
+  pilotRestricted,
+  reviewKeys,
+  raceChecks
+} from './race-profiles.js?v=20261221-hawaii';
 import { percent, clock } from './chart.js?v=passage-limits';
 import { maxFileBytes } from './plan-file.js?v=20261221-crew';
 
@@ -26,7 +43,6 @@ const when = (h) =>
           ? 'After ' + word(Math.floor(h), 'hour')
           : 'Day ' + (Math.floor(h / 24) + 1);
 const label = (d, fallback) => d.trim() || fallback;
-const crewName = (log) => (log.crew === 'full' ? 'Fully crewed' : 'Doublehanded');
 
 function updateChart(r) {
   const svg = el('racePlot');
@@ -90,25 +106,45 @@ function forecastText(trip, duration) {
     : `Above reserve for ${length(duration)}`;
 }
 
+function describeSteering(r, log) {
+  const pilot = r.omitted || r.loads.find((d) => d.id === 'pilot');
+  const on = !!pilot?.hours && !r.omitted;
+  const pilotHours = pilot?.hours ? format(pilot.hours, 3) + ' h/day' : '';
+  const measured = log.meters.pilot != null;
+  const watts = measured ? +log.meters.pilot : pilot?.watts;
+  put('pilotHours', pilotHours ? `${format(watts, 2)} W${measured ? ' measured' : ''} · ${pilotHours}` : '');
+  put('pilotEnergy', (on ? '+' : '') + wh(on ? daily(pilot) : 0) + '/day');
+  let note;
+  if (pilotRestricted(log)) {
+    note =
+      (pilotHours ? 'This report excludes ' + pilotHours + ' of autopilot use. ' : '') +
+      'Transpac permits autopilot steering only for doublehanded boats (NOR 1.9).';
+  } else if (!pilotHours) {
+    note = 'Autopilot is off in your sailing plan. Enable it and set hours under Gear to include it here.';
+  } else if (!on) {
+    note = 'Autopilot is excluded from this report. Your sailing plan and readings are unchanged.';
+  } else if (log.race === 'pacific-cup-2026') {
+    note = 'Pacific Cup permits electric self-steering for both crew sizes (SI 1.8).';
+  } else if (log.race === 'transpac-2027') {
+    note = 'Transpac allows autopilot steering for doublehanded boats (NOR 1.9).';
+  } else {
+    note =
+      'This estimate uses the planned autopilot hours. Check your event and class rules for steering restrictions.';
+  }
+  put('pilotNote', note);
+}
+
 function describe(r, plan, log) {
   const { trip, duration, margin, noCharge, nominalVoltage: v, generatedWh, loadWh, solarWh } = r;
   const days = duration / 24;
-  const name = label(log.boat, 'Unnamed boat') + ' · ' + crewName(log) + ' · ' + length(duration);
+  const name = label(log.boat, 'Unnamed boat') + ' · ' + crewNames[log.crew] + ' · ' + length(duration);
   put(
     'paperTitle',
     name + ' · ' + el('raceMeta').querySelector('[data-log="drive"] option:checked').textContent
   );
   root.querySelectorAll('.identity').forEach((span) => (span.textContent = name));
   put('raceLength', length(duration) + ' · Edit');
-  const hasPilot = r.loads.find((d) => d.id === 'pilot' && daily(d) > 0);
-  put(
-    'pilotNote',
-    r.omitted
-      ? `This report excludes the planner’s ${format(r.omitted.hours)} h/day of autopilot use. Transpac permits it only for doublehanded boats (NOR 1.9).`
-      : log.crew === 'double' && !hasPilot
-        ? 'Autopilot is off in the plan. Add it under Gear if you intend to use it.'
-        : ''
-  );
+  describeSteering(r, log);
   const headline = !loadWh ? 'No loads on this passage' : forecastText(trip, duration);
   put('raceVerdict', r.fuelShort ? 'Charging fuel falls short' : headline);
   const test = margin.trip;
@@ -189,8 +225,7 @@ function describe(r, plan, log) {
     `The stress test assumes ${r.stressLoad}% more use${generatedWh ? ' and ' + r.stressGeneration + '% less generation' : ''}. These are the planner’s assumptions. Day 1 covers the first 24 hours.`
   );
   const options = [];
-  if (r.requiredAh > plan.batteryAh)
-    options.push(format(r.requiredAh, 0) + ' Ah of total battery capacity');
+  if (r.requiredAh > plan.batteryAh) options.push(format(r.requiredAh, 0) + ' Ah of total battery capacity');
   if (r.suggestedSolarW != null && plan.solar)
     options.push(format(r.suggestedSolarW, 0) + ' W of panels in total');
   let advice = 'Check the gear list.';
@@ -241,8 +276,7 @@ function describe(r, plan, log) {
     : 'Solar off';
   put(
     'supplyInputs',
-    solar +
-      ` · ${format(plan.wind)} W wind · ${format(plan.hydro)} W hydro. Totals below cover the passage.`
+    solar + ` · ${format(plan.wind)} W wind · ${format(plan.hydro)} W hydro. Totals below cover the passage.`
   );
   el('sourceRows').replaceChildren();
   for (const [source, value] of [
@@ -320,78 +354,31 @@ function comparison(r, log) {
   put('trialComparison', details.join(' '));
 }
 function makeReviews() {
-  const prompts = [
-    ['helm', 'Steering', 'NOR 1.9'],
-    ['radio', 'VHF watch', 'NOR 14.1.1 · SER 3.8'],
-    ['text', 'Continuous text', 'NOR 14.1.3'],
-    ['voice', 'Voice from below', 'NOR 14.1.2'],
-    ['email', 'Email & roll call', 'NOR 4.3.3, 14.1.4, 14.2'],
-    ['lights', 'Night lighting', 'SER 3.3.1-2'],
-    ['nav', 'Navigation', 'SER 3.9, 3.13-15'],
-    ['power', 'Propulsion & power', 'NOR 8.6 · SER 2.7.1']
-  ];
-  for (const [key, title, ref] of prompts) {
+  for (const key of reviewKeys) {
     const row = document.createElement('div');
     row.className = 'review';
-    row.innerHTML = `<div><h3>${title}</h3><small>${ref}</small></div><div><p id="check-${key}"></p>
-      <input type="text" data-log="${key}" aria-label="${title} crew notes" placeholder="Equipment, backup or test result" /></div>`;
+    row.innerHTML = `<div><h3 id="topic-${key}"></h3><small id="ref-${key}"></small></div>
+      <div><p id="check-${key}"></p><input type="text" data-log="${key}" id="note-${key}" placeholder="Equipment, backup or test result" /></div>`;
     el('reviewRows').append(row);
   }
 }
-function reviews(r, log) {
-  const item = (id) => r.loads.find((d) => d.id === id && daily(d) > 0);
-  const hours = (id) => item(id)?.hours || 0;
-  const satellites = ['mini', 'standard', 'iridium'].map(item).filter(Boolean);
-  const intermittent = !satellites.some((d) => d.hours === 24 || d.standby);
-  put(
-    'check-helm',
-    log.crew === 'full'
-      ? 'Only doublehanded boats can use autopilot steering. This budget excludes it. Check powered sail handling separately under NOR 1.7.'
-      : `Autopilot use is allowed for doublehanded boats. ${format(hours('pilot'))} h/day budgeted. Check draw in a seaway and record the backup steering plan.`
-  );
-  put(
-    'check-radio',
-    `${format(hours('vhf'))} h/day of listening budgeted. ${hours('vhf') < 24 ? 'Resolve the gap in Channel 16 watch coverage.' : 'Verify a Channel 16 watch throughout the race.'} ${hours('talk') ? 'Check transmit draw.' : 'No extra transmit draw entered.'} Test the fixed and handheld sets.`
-  );
-  put(
-    'check-text',
-    !satellites.length
-      ? 'No satellite load listed. Identify how the crew can send and receive texts throughout the race and budget its power.'
-      : intermittent
-        ? 'The budget shows intermittent satellite use. What can send and receive texts while that gear is off? Include its standby draw.'
-        : 'Check that the system can send and receive texts throughout the race, including in standby. Verify service and power on board.'
-  );
-  put(
-    'check-voice',
-    'Test calls both ways below deck. Document full-route coverage, main power or a spare battery, and the number supplied to the committee.'
-  );
-  put(
-    'check-email',
-    'Use the race system for the position email and log the acknowledgment. The window opens June 1, 2027 and closes two days before your start. Check daily roll call instructions.'
-  );
-  put(
-    'check-lights',
-    `${format(hours('lights'))} h/day of navigation lights budgeted. Check the longest night. Confirm the second set can use a different power source.`
-  );
-  put(
-    'check-nav',
-    `AIS ${format(hours('ais'))} h/day · GPS/plotter ${format(hours('plotter'))} h/day. Verify both, weather reception beyond VHF and the crew-overboard position function.` +
-      (log.crew === 'double' ? ' Check access from deck.' : '')
-  );
-  put(
-    'check-power',
-    log.drive === 'outboard'
-      ? 'Review all five outboard conditions, including separate permanent generation and storage for electrical needs, lights and emergency communications. Check fuel and propulsion separately.'
-      : 'Check 10 hours of propulsion at the SER speed for your waterline length. Keep that energy separate from house loads and charging fuel.'
-  );
+
+function reviews(r, plan, log) {
+  const { checks, warnings } = raceChecks(r, plan, log);
+  for (const key of reviewKeys) {
+    const [title, ref, message] = checks[key];
+    put('topic-' + key, title);
+    put('ref-' + key, ref);
+    put('check-' + key, message);
+    el('note-' + key).setAttribute('aria-label', title + ' crew notes');
+  }
+  put('raceFlags', warnings.length ? 'Singlehanded Transpac · ' + warnings.join(' ') : '');
 }
 
 function makeRows(data, log) {
   const tbody = el('meterRows');
   tbody.replaceChildren();
-  const sorted = data.gear
-    .filter((d) => d.enabled && !(log.crew === 'full' && d.id === 'pilot'))
-    .sort((a, b) => daily(b) - daily(a));
+  const sorted = raceLoads(data.gear, log).sort((a, b) => daily(b) - daily(a));
   for (const d of sorted) {
     const row = tbody.insertRow();
     const name = document.createElement('th');
@@ -454,7 +441,9 @@ export function setupRace(applySailing) {
   function forecast() {
     const key = JSON.stringify([
       data,
+      log.race,
       log.crew,
+      log.autopilot,
       log.meters,
       log.runStart,
       log.runHours,
@@ -483,6 +472,37 @@ export function setupRace(applySailing) {
     link.classList.add('hidden');
     shareStatus('');
   }
+  const edition = el('raceEdition');
+  const crew = el('raceCrew');
+  const pilot = el('racePilot');
+  let previousCrew = 'full';
+  for (const [id, profile] of Object.entries(races)) edition.add(new Option(profile.name, id));
+
+  function setEdition() {
+    const profile = races[log.race];
+    const allowed = profile.crews;
+    if (!allowed.includes(log.crew)) {
+      log.crew = allowed.includes(previousCrew) ? previousCrew : allowed[0];
+    }
+    crew.replaceChildren(...allowed.map((id) => new Option(crewNames[id], id)));
+    crew.value = log.crew;
+    crew.disabled = allowed.length === 1;
+    const name = profile.name;
+    document.title = 'Race power budget · ' + name;
+    put('raceKicker', name + (profile.route ? '  /  ' + profile.route : ''));
+    root.querySelectorAll('.edition').forEach((el) => (el.textContent = name));
+    root.querySelectorAll('[data-refs]').forEach((el) => (el.hidden = el.dataset.refs !== log.race));
+    put('raceRefsTitle', log.race === 'other' ? 'Planning assumptions' : 'Race references');
+    el('reviewDate').hidden = log.race === 'other';
+  }
+
+  function setSteering() {
+    const planned = data.gear.find((d) => d.id === 'pilot');
+    pilot.disabled = pilotRestricted(log) || !planned?.enabled || !planned.hours;
+    pilot.checked = !pilot.disabled && log.autopilot === 'plan';
+    makeRows(data, log);
+  }
+
   makeReviews();
   const controls = [...root.querySelectorAll('[data-log]')];
   for (const field of controls) {
@@ -517,8 +537,7 @@ export function setupRace(applySailing) {
   }
   function invalidField() {
     return [...root.querySelectorAll('input:invalid,textarea:invalid,select:invalid')].find(
-      (field) =>
-        !field.validity.valid && !(field.type === 'date' && !field.value && !field.validationMessage)
+      (field) => !field.validity.valid && !(field.type === 'date' && !field.value && !field.validationMessage)
     );
   }
   function render() {
@@ -539,7 +558,7 @@ export function setupRace(applySailing) {
     describeRun(last, log);
     comparison(last, log);
     updateRows(last);
-    reviews(last, log);
+    reviews(last, data.plan, log);
     syncPrint();
   }
   let ready = false;
@@ -553,6 +572,7 @@ export function setupRace(applySailing) {
     if (!ready) return;
     returnButton.remove();
     for (const [i, field] of controls.entries()) {
+      if (field === pilot || field === crew) continue;
       const value = log[field.dataset.log];
       // A WebKit date editor can retain an invalid state when a populated
       // date is cleared by opening another file. Start with a fresh editor.
@@ -564,10 +584,10 @@ export function setupRace(applySailing) {
       controls[i].value = value;
     }
     el('runPanel').open = !!(log.runHours || log.runWatts || log.available || log.litres);
-    makeRows(data, log);
+    setEdition();
+    setSteering();
     root.hidden = false;
     document.body.classList.add('show-race');
-    document.title = 'Race power budget · Transpac 2027';
     window.scrollTo(0, 0);
     el('raceTitle').focus({ preventScroll: true });
     render();
@@ -630,13 +650,26 @@ export function setupRace(applySailing) {
   root.addEventListener('input', ({ target }) => {
     const { log: key, meter: id } = target.dataset;
     if (!key && !id) return;
+    const changesLoads = target === edition || target === crew || target === pilot;
+    // Never hide a bad meter value by switching races or disabling its load.
+    const invalid = changesLoads && root.querySelector('[data-meter]:invalid');
+    if (invalid) {
+      if (target === pilot) pilot.checked = log.autopilot === 'plan';
+      else target.value = log[key];
+      invalid.reportValidity();
+      return;
+    }
     setDirty(true);
     clearLink();
     status('');
-    if (key) log[key] = target.value;
+    if (target === edition && races[log.race].crews.length === 1) log.crew = previousCrew;
+    if (target === pilot) log.autopilot = pilot.checked ? 'plan' : 'off';
+    else if (key) log[key] = target.value;
+    if (target === edition) setEdition();
+    if (target === crew && log.crew !== 'solo') previousCrew = log.crew;
     if (id && target.value === '') delete log.meters[id];
     else if (id) log.meters[id] = target.value;
-    if (key === 'crew') makeRows(data, log);
+    if (changesLoads) setSteering();
     if (typeof fields[key] === 'number' && key !== 'boat' && key !== 'trialDay') {
       syncPrint();
       return;
@@ -668,8 +701,13 @@ export function setupRace(applySailing) {
     if (!ready || el('shareRace').disabled) return;
     status('');
     try {
-      copySnapshot('race', encodeRaceLink(data, log), link, shareStatus,
-        'Link copied. Your crew will see this version. Copy a new link after making changes.');
+      copySnapshot(
+        'race',
+        encodeRaceLink(data, log),
+        link,
+        shareStatus,
+        'Link copied. Your crew will see this version. Copy a new link after making changes.'
+      );
     } catch (error) {
       clearLink();
       shareStatus(error.message, true);
@@ -678,7 +716,7 @@ export function setupRace(applySailing) {
   el('raceSave').onclick = () => {
     render();
     if (el('raceSave').disabled) return;
-    const value = { type: 'race-power-budget', version: 1, sailing: data, log };
+    const value = raceFile(data, log);
     const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });
     if (blob.size > maxFileBytes)
       return status('This budget is too large for a file. Print to PDF to keep the report.', true);
@@ -698,6 +736,7 @@ export function setupRace(applySailing) {
   function loadBudget(next) {
     applySailing(next.sailing);
     log = next.log;
+    previousCrew = log.crew === 'solo' ? 'full' : log.crew;
     setDirty(false);
     open();
   }
@@ -734,9 +773,7 @@ export function setupRace(applySailing) {
       if (next) {
         // Preserve readouts on edits, but don't transfer them to reused IDs.
         for (const id of Object.keys(log.meters)) {
-          if (
-            !next.gear.some((d) => d.id === id && d.name === data?.gear.find((old) => old.id === id)?.name)
-          )
+          if (!next.gear.some((d) => d.id === id && d.name === data?.gear.find((old) => old.id === id)?.name))
             delete log.meters[id];
         }
       }
@@ -746,6 +783,7 @@ export function setupRace(applySailing) {
     resetLog() {
       returnButton.remove();
       log = newLog();
+      previousCrew = 'full';
       setDirty(false);
       status('');
     }

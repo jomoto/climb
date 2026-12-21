@@ -2,7 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { equipment, planPassage, hoursOn } from '../sail/passage.js';
 import { sailingPlan, encodePlan, decodePlan, encodePayload, decodePayload } from '../sail/plan-file.js';
-import { newLog, raceForecast, readRaceFile, daily, encodeRaceLink, decodeRaceLink } from '../sail/race-model.js';
+import {
+  newLog,
+  raceForecast,
+  raceFile,
+  readRaceFile,
+  daily,
+  encodeRaceLink,
+  decodeRaceLink
+} from '../sail/race-model.js';
+import { races, raceChecks, reviewKeys } from '../sail/race-profiles.js';
 
 const gear = Object.values(equipment).flat();
 const plan = {
@@ -193,7 +202,10 @@ test('a crew link recreates the whole worksheet and forecast without adding note
   const copy = decodeRaceLink(token);
   assert.deepEqual(copy, expected);
   assert.equal(copy.log.meters['custom-1'], '0');
-  assert.deepEqual(raceForecast(copy.sailing, copy.log).trip, raceForecast(expected.sailing, expected.log).trip);
+  assert.deepEqual(
+    raceForecast(copy.sailing, copy.log).trip,
+    raceForecast(expected.sailing, expected.log).trip
+  );
   assert.equal(encodeRaceLink(copy.sailing, copy.log), token);
 });
 
@@ -204,13 +216,45 @@ test('invalid links fail before applying the budget and the two link types canno
     assert.throws(() => decodeRaceLink(bad));
   }
   for (const alter of [
-    data => { data.version = 2; },
-    data => { delete data.log; },
-    data => { delete data.log.crew; },
-    data => { data.log.meters.fridge = '-1'; },
-    data => { data.log.meters.unknown = '10'; },
-    data => { data.sailing.plan.days = 91; },
-    data => { data.sailing.gear.pop(); }
+    (data) => {
+      data.version = 3;
+    },
+    (data) => {
+      delete data.log.race;
+    },
+    (data) => {
+      data.log.race = 'not-an-event';
+    },
+    (data) => {
+      data.log.race = 'singlehanded-2027';
+    },
+    (data) => {
+      data.log.crew = 'solo';
+    },
+    (data) => {
+      delete data.log.autopilot;
+    },
+    (data) => {
+      data.log.autopilot = 'unknown';
+    },
+    (data) => {
+      delete data.log;
+    },
+    (data) => {
+      delete data.log.crew;
+    },
+    (data) => {
+      data.log.meters.fridge = '-1';
+    },
+    (data) => {
+      data.log.meters.unknown = '10';
+    },
+    (data) => {
+      data.sailing.plan.days = 91;
+    },
+    (data) => {
+      data.sailing.gear.pop();
+    }
   ]) {
     const data = decodePayload(token);
     alter(data);
@@ -220,7 +264,100 @@ test('invalid links fail before applying the budget and the two link types canno
 
 test('large budgets are never silently shortened to fit a crew link', () => {
   const custom = Array.from({ length: 220 }, (_, n) => ({
-    id: 'custom-' + n, name: 'A'.repeat(60), hours: 1, startHour: null, watts: 1, enabled: true
+    id: 'custom-' + n,
+    name: 'A'.repeat(60),
+    hours: 1,
+    startHour: null,
+    watts: 1,
+    enabled: true
   }));
   assert.throws(() => encodeRaceLink(sailingPlan(plan, [...gear, ...custom]), newLog()), /Save file/);
+});
+
+test('old worksheets and crew links retain Transpac 2027 steering behavior and notes', () => {
+  for (const crew of ['full', 'double']) {
+    const log = { ...newLog(), crew, boat: 'Legacy', text: 'SMS ready', meters: { fridge: '23' } };
+    const data = decodePayload(encodeRaceLink(regular, log));
+    const { race, autopilot, ...old } = log;
+    const file = { type: 'race-power-budget', version: 1, sailing: regular, log: old };
+    data.version = 1;
+    delete data.log.race;
+    delete data.log.autopilot;
+    const budget = decodeRaceLink(encodePayload(data));
+    assert.deepEqual(budget, readRaceFile(file));
+    assert.deepEqual(budget.log, log);
+    assert.equal(budget.log.race, 'transpac-2027');
+    assert.equal(!!report(budget.log).omitted, crew === 'full');
+  }
+});
+
+test('edition, crew, readings and steering survive a link and file for every valid combination', () => {
+  const original = structuredClone(regular);
+  for (const [race, { crews }] of Object.entries(races)) {
+    for (const crew of crews) {
+      for (const autopilot of ['plan', 'off']) {
+        const log = { ...newLog(), race, crew, autopilot, helm: 'Éole ⚓', meters: { pilot: '29' } };
+        const fromFile = readRaceFile(raceFile(regular, log));
+        const copy = decodeRaceLink(encodeRaceLink(regular, log));
+        assert.deepEqual(copy, fromFile);
+        assert.deepEqual(copy.log, log);
+        const r = raceForecast(copy.sailing, copy.log);
+        const include = autopilot === 'plan' && !(race === 'transpac-2027' && crew === 'full');
+        assert.equal(!!r.omitted, !include);
+        assert.equal(r.measured.length, +include);
+        close(r.dailyWh, 1344 + (include ? 29 * 18 : 0));
+        assert.deepEqual(r.trip, report(log).trip);
+        const { checks } = raceChecks(r, plan, log);
+        assert.deepEqual(Object.keys(checks), reviewKeys);
+        assert.ok(Object.values(checks).every(([title, , text]) => title && text));
+        if (race === 'other')
+          assert.doesNotMatch(JSON.stringify(checks), /Transpac|12 Ah|120 Ah|PCER|NOR|SER/);
+      }
+    }
+  }
+  assert.deepEqual(regular, original);
+});
+
+test('capacity, night charging and AIS checks apply only to the solo edition', () => {
+  const p = { ...plan, batteryAh: 100, solar: false };
+  const sailing = sailingPlan(
+    p,
+    gear.map((d) => (d.id === 'ais' ? { ...d, hours: 12 } : d))
+  );
+  const log = { ...newLog(), race: 'singlehanded-2027', crew: 'solo' };
+  const { warnings, checks } = raceChecks(report(log, sailing), p, log);
+  assert.match(warnings.join(' '), /100 Ah.*120 Ah/);
+  assert.match(warnings.join(' '), /No charging/);
+  assert.match(warnings.join(' '), /AIS/);
+  assert.match(checks.power[2], /inspection/);
+  const atLimit = { ...plan, batteryAh: 120 };
+  assert.deepEqual(raceChecks(report(log, sailingPlan(atLimit, gear)), atLimit, log).warnings, []);
+  const general = { ...log, race: 'other' };
+  assert.deepEqual(raceChecks(report(general, sailing), p, general).warnings, []);
+});
+
+test('Pacific Cup separates fuel for propulsion from the charging allocation and checks backup power', () => {
+  for (const drive of ['inboard', 'outboard']) {
+    const log = { ...newLog(), race: 'pacific-cup-2026', drive };
+    const { checks } = raceChecks(report(log), plan, log);
+    assert.match(checks.power[2], drive === 'inboard' ? /8 hours/ : /4 hours/);
+    assert.match(checks.text[2], /starting battery.*12 Ah/);
+    assert.match(checks.helm[2], /18 h/);
+  }
+});
+
+test('unsupported races or crews cannot silently fall back to a different race', () => {
+  for (const patch of [
+    { race: undefined },
+    { race: 'future' },
+    { race: '__proto__' },
+    { crew: 'solo' },
+    { race: 'singlehanded-2027', crew: 'double' },
+    { race: 'pacific-cup-2026', crew: 'solo' },
+    { autopilot: true }
+  ]) {
+    const log = { ...newLog(), ...patch };
+    assert.throws(() => readRaceFile(raceFile(regular, log)));
+    assert.throws(() => encodeRaceLink(regular, log));
+  }
 });
