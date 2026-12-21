@@ -10,9 +10,9 @@
     <meta name="description" content="Estimate house battery use on a sailboat away from shore power. Plan for autopilot, navigation, Starlink, Iridium, refrigeration, solar and more." />
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
-    <link rel="stylesheet" href="sail.css?v=20261221-ui" />
+    <link rel="stylesheet" href="sail.css?v=20261221-share" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
-    <script type="module" src="app.js?v=20261221-ui"></script>
+    <script type="module" src="app.js?v=20261221-share"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -21,7 +21,7 @@
       <div class="layout masthead-inner">
         <a class="site-home" href="../"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m7-7-7 7 7 7"/></svg> Back to the van</a>
         <div class="tools">
-          <button id="printPlan" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 15h12v6H6zM17 12h1"/></svg>Print plan</button>
+          <a href="#save-plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5m-11 3H4v11h16V10h-2"/></svg>Save &amp; share</a>
           <div class="theme-toggle" id="themeToggle" role="radiogroup" aria-label="Color theme">
             <label>
               <input type="radio" name="theme" value="light" autocomplete="off" />
@@ -63,6 +63,11 @@
         <img class="van-sketch" src="sloop.webp" alt="Ink sketch of a cruising sloop under full sail" width="1120" height="560" />
       </header>
 
+      <section id="sharedBanner" class="notice" hidden aria-label="Shared sailing plan">
+        <p id="sharedNote"></p>
+        <button class="primary-btn compact-btn" type="button" id="saveCopy" hidden>Save a copy</button>
+        <a href="./" id="returnPlan">Return to my plan</a>
+      </section>
       <nav class="planner-nav" aria-label="Planner sections">
         <div class="planner-links">
           <a href="#passage" aria-current="step"><span>1</span>Passage</a>
@@ -226,10 +231,24 @@
               </div>
               <p class="assumption-note">Enter a lower limit if your system needs one. Set 0 if the battery can’t accept charge. Generation still powers running gear directly.</p>
             </details>
+          </section>
+
+          <section class="panel-section" id="save-plan" aria-labelledby="save-title" tabindex="-1">
+            <h2 id="save-title">Save &amp; share</h2>
+            <p id="saveStatus" class="section-copy"></p>
+            <p class="assumption-note">Anyone with the link can preview your passage, gear and charging settings, including custom gear names.</p>
+            <a id="openCopy" href="./?copy=1" hidden>Open saved copy</a>
             <div class="button-row">
-              <button class="ghost-btn" id="resetPlan" type="button">Reset plan</button>
-              <p class="settings-status" id="saveStatus"></p>
+              <button id="keepCopy" class="primary-btn" type="button" hidden>Save a copy</button>
+              <button id="downloadSettings" class="ghost-btn" type="button">Export plan</button>
+              <button class="file-input" id="importPlan" type="button">Import plan</button>
+              <input id="uploadSettings" type="file" accept=".json,application/json" />
+              <button id="sharePlan" class="ghost-btn" type="button">Copy share link</button>
+              <button id="printPlan" class="ghost-btn" type="button">Print report</button>
             </div>
+            <input id="shareLink" class="hidden" type="text" readonly aria-label="Shareable plan URL" />
+            <p id="settingsStatus" class="settings-status" role="status"></p>
+            <button id="resetPlan" class="text-btn" type="button">Reset plan</button>
           </section>
         </div>
         <aside class="results-panel" id="results" tabindex="-1" aria-label="Battery forecast">

@@ -32,19 +32,14 @@
   }
 }
 
-#printPlan {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  padding: .5rem 0;
-  border: 0;
-  background: none;
-  font-size: .91rem;
-  font-weight: 500;
-  color: var(--ink);
-  cursor: pointer;
-}
-#printPlan:hover { text-decoration: underline; text-underline-offset: .2em; }
+#save-plan:focus-visible { outline-offset: .25rem; }
+#save-plan .button-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#save-plan .button-row button { padding-inline: .4rem; }
+#keepCopy { grid-column: 1 / -1; }
+#resetPlan { min-height: 2.6rem; margin-top: .6rem; }
+#settingsStatus { overflow-wrap: anywhere; }
+#settingsStatus.error { color: var(--warning); }
+#sharedBanner a { display: inline-flex; align-items: center; min-height: 2.5rem; }
 .hero .van-sketch { width: min(35%, 23rem); margin-right: 4%; }
 .preset-btn { min-height: 3.8rem; gap: .7rem; }
 .preset-btn small { display: block; font-size: .83rem; font-weight: 400; margin-top: .15rem; }
@@ -74,8 +69,7 @@
 #charging .checkbox-field { align-items: center; gap: .5rem; font-size: 1rem; font-weight: 600; color: var(--ink); }
 #charging input[type="checkbox"] { width: 1.05rem; height: 1.05rem; margin: 0; }
 #solarFields { padding-bottom: .9rem; border-bottom: 1px solid var(--rule); margin-bottom: .9rem; }
-.model-notes, #battery .button-row { margin-top: 1rem; }
-#saveStatus { flex: 1; min-width: 11em; }
+.model-notes { margin-top: 1rem; }
 .trip-result { padding-bottom: 0; }
 .forecast-heading { justify-content: flex-start; }
 .forecast-heading .icon { color: var(--chart-line); width: 1.5rem; height: 1.5rem; }
@@ -148,8 +142,7 @@
   #batteryChart text { font-size: clamp(16px, 5.4vw, 22px); }
 }
 @media (max-width: 450px) {
-  #printPlan .icon { display: none; }
-  #printPlan { font-size: .85rem; }
+  .tools a .icon { display: none; }
   .load-group > summary { gap: .4rem; font-size: .93rem; }
   .load-group > summary > span { font-size: .82rem; white-space: nowrap; }
   .load-group > summary::before { margin-inline: .1rem; }

@@ -1,9 +1,10 @@
 import { equipment, planPassage, savedGear, marginCase } from './passage.js?v=passage-limits';
+import { sailingPlan } from './plan-file.js?v=20261221-share';
+import { setupSharing } from './sharing.js?v=20261221-share';
 import { clock, elapsed, percent, renderChart } from './chart.js?v=passage-limits';
 
 const byId = id => document.getElementById(id);
 const setText = (id, value) => { byId(id).textContent = value; };
-const storageKey = 'sailboat-power-plan-v1';
 const settings = [...document.querySelectorAll('.planning-fields input, .planning-fields select, #solar')];
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const sourceList = new Intl.ListFormat('en-US');
@@ -115,13 +116,19 @@ function addRow(group, load, defaults = { watts: 10, hours: 1 }) {
   return watts;
 }
 
-function loadPlan() {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
-  hoursMenu(byId('departure'), defaultDeparture);
+function loadPlan(saved) {
+  rows.clear();
+  customId = 0;
+  for (const group of groups) byId(group).replaceChildren();
+  byId('extraGroup').hidden = true;
+  byId('customLoadName').value = '';
   for (const field of settings) {
     const value = saved?.plan?.[field.id];
-    if (value == null) continue;
+    if (value === undefined) continue;
+    if (value === null && !field.required) {
+      field.value = '';
+      continue;
+    }
     if (field.type === 'checkbox') field.checked = value;
     else {
       const fallback = field.value;
@@ -140,15 +147,6 @@ function loadPlan() {
     if (typeof item?.name === 'string' && /^custom-\d+$/.test(item.id)) {
       addRow('custom', { ...item, id: 'custom-' + ++customId });
     }
-  }
-}
-
-function savePlan(plan, gear) {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify({ version: 2, plan, gear }));
-    setText('saveStatus', 'Sailing plan saved on this device.');
-  } catch {
-    setText('saveStatus', 'Storage unavailable. Print your plan to keep it.');
   }
 }
 
@@ -414,7 +412,6 @@ function recalculate() {
     ` must be ${invalid.step === 'any' ? 'a number' : 'a whole number'} between ${invalid.min} and ${invalid.max}.`
     : !duration ? 'Enter at least one hour under Passage.' : '';
   byId('results').classList.toggle('paused', !!issue);
-  byId('printPlan').disabled = !!issue;
   showInputIssue(invalid || (!duration ? byId('hours') : null), issue);
   setText('timingSummary', plan.departure === defaultDeparture ? 'Departure time (optional)' : 'Departure at ' + clock(plan.departure));
   if (issue) {
@@ -425,7 +422,7 @@ function recalculate() {
     for (const { total } of rows.values()) total.textContent = '—';
     setText('arrivalTime', '');
     showNavWarning('Check inputs');
-    setText('saveStatus', 'Fix the highlighted fields to resume saving.');
+    sharing.changed(null);
     return;
   }
 
@@ -437,12 +434,17 @@ function recalculate() {
   showGear(result, gear);
   showForecast(result, plan);
   showBudget(result);
-  savePlan(plan, gear);
+  sharing.changed(sailingPlan(plan, gear));
 }
 
-loadPlan();
+hoursMenu(byId('departure'), defaultDeparture);
+const sharing = setupSharing(data => {
+  loadPlan(data);
+  recalculate();
+});
+loadPlan(sharing.initial);
 byId('planner-controls').addEventListener('input', event => {
-  if (event.target.id !== 'customLoadName') recalculate();
+  if (event.target.id !== 'customLoadName' && !event.target.closest('#save-plan')) recalculate();
 });
 for (const button of document.querySelectorAll('[data-duration]')) {
   button.onclick = () => {
@@ -465,11 +467,6 @@ byId('addGear').onsubmit = event => {
   recalculate();
   input.focus();
   input.select();
-};
-byId('resetPlan').onclick = () => {
-  if (!confirm('Reset this sailing plan and remove custom gear?')) return;
-  try { localStorage.removeItem(storageKey); } catch {}
-  location.replace(location.pathname);
 };
 byId('printPlan').onclick = () => window.print();
 let breakdownOpen;
