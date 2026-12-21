@@ -182,6 +182,11 @@ function showGear({ entries, duration, nominalVoltage }, gear) {
   if (extraWh >= 0.01) displayRow('satAlways', single ? 'Always on' : unit.name + ' always on', plannedWh + extraWh);
 }
 
+function showNavWarning(message) {
+  setText('navWarningText', message);
+  byId('navWarning').hidden = !message;
+}
+
 function showForecast(result, plan) {
   const { trip, requiredAh, arrival, duration, nominalVoltage, loadWh, generatedWh, lowHour } = result;
   const reserve = percent(trip.reservePct);
@@ -219,8 +224,7 @@ function showForecast(result, plan) {
   setText('tripAdvice', advice);
   setText('navUse', energy(loadWh));
   setText('navSize', insufficientStart ? 'Check start' : requiredAh === 0 ? '—' : size);
-  setText('navVerdict', trip.passes ? 'Forecast' : 'Check bank');
-  byId('navVerdict').classList.toggle('attention', !trip.passes);
+  showNavWarning(trip.firstReserveHour == null ? '' : `Below ${reserve} reserve`);
   byId('forecast').classList.toggle('trip-fails', !trip.passes);
   setText('low', percent(trip.minimumSocPct));
   setText('arrival', charge);
@@ -301,7 +305,7 @@ function recalculate() {
     for (const group of groups) setText(group + 'Total', '—');
     for (const { total } of rows.values()) total.textContent = '—';
     setText('arrivalTime', issue);
-    setText('navVerdict', 'Check inputs');
+    showNavWarning('Check inputs');
     setText('saveStatus', 'Fix the highlighted fields to resume saving.');
     return;
   }
