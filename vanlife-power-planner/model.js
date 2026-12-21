@@ -169,6 +169,19 @@ export function solarProfile(dailyWh, daylightHours = 12) {
   return Array.from({ length: HOURS_PER_DAY }, (_, hour) => dailyWh * daylightFraction(hour, hour + 1, daylightHours));
 }
 
+// Invert the sine curve integrated by daylightFraction. Split at changes
+// between charging, discharging and clipping so one can't mask another.
+function solarCrossings(dailyWh, daylight, levels) {
+  const peak = dailyWh * Math.PI / (2 * daylight);
+  const times = [];
+  for (const watts of new Set(levels)) {
+    if (watts <= 0 || watts >= peak) continue;
+    const fromNoon = Math.acos(watts / peak) * daylight / Math.PI;
+    times.push(12 - fromNoon, 12 + fromNoon);
+  }
+  return times;
+}
+
 function sourceWindows(days, index, key, defaultStart) {
   const windows = [];
   for (let eventDay = Math.max(0, index - 1); eventDay <= index; eventDay++) {
@@ -270,7 +283,10 @@ export function prepareTrip(config, profile, days) {
     const driving = sourcesEnabled && driveWatts > 0 ? sourceWindows(days, index, 'drive', 10) : [];
     const shore = sourcesEnabled && config.shoreAmps > 0 ? sourceWindows(days, index, 'shore', 18) : [];
     const solar = daySolarWh > 0 ? sunWindow : [];
-    const boundaries = timeBoundaries(solar.length ? 0.25 : 1, solar, driving, shore, loadWindows);
+    const crossings = solar.length && day.solarLevels
+      ? solarCrossings(daySolarWh, daylight, [...day.solarLevels, panelWatts, controllerWatts]) : [];
+    const boundaries = timeBoundaries(solar.length ? (config.solarStepHours ?? 0.25) : 1,
+      solar, crossings, driving, shore, loadWindows);
     let loadIndex = 0;
     const offset = index * HOURS_PER_DAY;
     return boundaries.slice(1).map((end, i) => {
@@ -337,7 +353,11 @@ function runTrip(config, flow, record = false) {
   let curtailedWh = 0;
   let chargeLossWh = 0;
   const chargeAllowed = canCharge(config);
-  const maxChargeWatts = chargeAllowed ? config.maxChargeAmps * config.chargeVoltage : 0;
+  // Recompute the chemistry limit for every bank tried during sizing.
+  const rateLimitAmps = config.maxChargeRate == null ? Infinity
+    : config.maxChargeRate * capacityWh / config.nominalVoltage;
+  const chargeLimitAmps = chargeAllowed ? Math.min(config.maxChargeAmps, rateLimitAmps) : 0;
+  const maxChargeWatts = chargeAllowed ? chargeLimitAmps * config.chargeVoltage : 0;
   const dischargeAllowed = canDischarge(config);
   const maxDischargeWatts = dischargeAllowed ? (config.maxDischargeAmps ?? Infinity) * config.nominalVoltage : 0;
   let rateLossWh = 0;
@@ -423,7 +443,7 @@ function runTrip(config, flow, record = false) {
   return {
     samples, daily, reservePct, nominalWh, capacityWh, startWh, storedWh, reserveWh,
     minimumSocPct: soc(minimumWh), firstReserveHour, unservedWh, curtailedWh, chargeLossWh, chargeAllowed, chargeEfficiency,
-    dischargeAllowed, rateLossWh, hasUnservedLoad, passes: firstReserveHour == null && !hasUnservedLoad
+    chargeLimitAmps, dischargeAllowed, rateLossWh, hasUnservedLoad, passes: firstReserveHour == null && !hasUnservedLoad
   };
 }
 

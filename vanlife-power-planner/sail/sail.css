@@ -46,7 +46,21 @@
 }
 #printPlan:hover { text-decoration: underline; text-underline-offset: .2em; }
 .hero .van-sketch { width: min(35%, 23rem); margin-right: 4%; }
-.forecast-action { display: grid; justify-items: end; gap: .1rem; }
+/* Offset section jumps and field focus without pushing the sticky navigation
+   itself outside the browser's scrollable target area. */
+html { scroll-padding-block: 0; }
+.controls-panel :is(section, input, button, select, summary, a), .results-panel {
+  scroll-margin-top: calc(var(--nav-height) + 1.5rem);
+}
+.forecast-action {
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  gap: .1rem;
+  min-height: 2.75rem;
+  text-decoration: none;
+}
+.results-link .forecast-action:not(:hover) .results-link-label { text-decoration: none; }
 #navWarning {
   display: flex;
   align-items: center;
@@ -124,7 +138,12 @@
 .night-key { display: flex; align-items: center; gap: .4rem; }
 .night-key::before { content: ""; width: .74rem; height: .74rem; margin: -.2rem .1rem 0 0; border-radius: 50%; box-shadow: -.18rem .15rem var(--chart-muted); }
 .chart-summary { border-bottom: none; padding-block: 1rem 1.3rem; }
-#shortfallRow, #shortfallRow dt { color: var(--warning); }
+#shortfallRow, #shortfallRow dt, #marginStatus.at-risk strong { color: var(--warning); }
+#marginStatus { margin: .65rem 0 0; font-size: .95rem; color: var(--muted); line-height: 1.48; }
+#marginStatus strong { display: block; color: var(--ink); }
+#partialNote { margin-bottom: .8rem; }
+#batteryNote { margin-top: .65rem; }
+#charging #solarNote { margin: -.3rem 0 .9rem; }
 #budget h3 { margin: .3rem 0; }
 .result-ledger dd { font-size: .95rem; }
 .result-ledger small { font-size: .81rem; }
@@ -145,6 +164,9 @@
   #batteryChart text { font-size: 18px; }
 }
 @media (max-width: 860px) {
+  .app-grid :is(section, input, button, select, summary, a, #results) {
+    scroll-margin-block: calc(var(--nav-height) + 1.5rem) 5.5rem;
+  }
   .hero .van-sketch { width: 36%; margin-right: 0; }
   .forecast-heading h3 { display: none; }
   .back-to-inputs { white-space: nowrap; }

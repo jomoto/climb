@@ -10,8 +10,8 @@
     <meta name="description" content="Estimate house battery use on a sailboat away from shore power. Plan for autopilot, navigation, Starlink, Iridium, refrigeration, solar and more." />
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261213-live" />
-    <link rel="stylesheet" href="sail.css?v=estimate" />
-    <script type="module" src="app.js?v=estimate"></script>
+    <link rel="stylesheet" href="sail.css?v=passage-nav" />
+    <script type="module" src="app.js?v=passage-nav"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -69,23 +69,23 @@
           <a href="#charging"><span>3</span>Charging</a>
           <a href="#battery"><span>4</span>Battery</a>
         </div>
-        <a class="results-link" href="#results" aria-labelledby="navForecast" aria-describedby="navPassage navBank navWarning">
+        <div class="results-link">
           <span class="nav-stat" id="navPassage">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></svg>
             Passage use <strong id="navUse"></strong>
           </span>
           <span class="nav-stat" id="navBank">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="6" width="18" height="12" rx="2"/><path d="M22.5 10v4M5 10v4m4-4v4m4-4v4"/></svg>
-            Bank estimate <strong id="navSize"></strong>
+            With margin <strong id="navSize"></strong>
           </span>
-          <span class="forecast-action">
+          <a class="forecast-action" href="#results" aria-labelledby="navForecast" aria-describedby="navPassage navBank navWarning">
             <span class="results-link-label"><span id="navForecast">Battery forecast</span> <span aria-hidden="true">↓</span></span>
             <span id="navWarning" hidden>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1.5 21h21ZM12 9v5m0 3v.25"/></svg>
               <span id="navWarningText"></span>
             </span>
-          </span>
-        </a>
+          </a>
+        </div>
       </nav>
 
       <div class="app-grid">
@@ -124,7 +124,8 @@
 
           <section class="panel-section" id="gear" aria-labelledby="gear-title">
             <h2 id="gear-title">What’s running on board?</h2>
-            <p class="section-copy">Enter hours per day. You can add a start time under Details.</p>
+            <p class="section-copy">Enter daily hours and average watts drawn from the bank, including conversion losses. Set a start time under Details for gear that runs in one session.</p>
+            <p class="notice" id="partialNote"></p>
             <div class="loads-grid">
               <details class="load-group" open>
                 <summary>
@@ -148,7 +149,7 @@
                   Navigation &amp; steering <span id="navTotal"></span>
                 </summary>
                 <div id="nav"></div>
-                <p class="group-note">Use the autopilot’s average draw in the sea state you expect. For lights that run only at night, set the start time to local dusk under Details.</p>
+                <p class="group-note">Check autopilot draw in the sea state you expect. Some <a href="https://www.lewmar.com/mst_attachment/attachment/click/attachment_id/133/#page=11">12 V drives</a> average 4 A (48 W). For night lights, set the start time to local dusk under Details.</p>
               </details>
               <details class="load-group" open>
                 <summary>
@@ -156,7 +157,7 @@
                   Cabin &amp; galley <span id="cabinTotal"></span>
                 </summary>
                 <div id="cabin"></div>
-                <p class="group-note">For a fridge that cycles on and off, use its average watts over 24 hours. A 45 W compressor running 40% of the time averages 18 W.</p>
+                <p class="group-note">Use the fridge’s 24-hour average. A 45 W compressor averages 18 W at 40% duty and 27 W at 60%. Check it on a warm day.</p>
               </details>
               <details class="load-group" open>
                 <summary>
@@ -176,7 +177,7 @@
             </form>
             <details class="model-notes">
               <summary>Where do the watt estimates come from?</summary>
-              <p class="section-copy">Start with these examples, then check your battery monitor. Enter average watts at the house bank, including adapter or inverter losses. Multiply amps by volts to get watts. Enter 0.25 hours for 15 minutes.</p>
+              <p class="section-copy">Check these examples against your battery monitor. Multiply amps by volts to get watts. For a 30 W AC device on a 90% efficient inverter, enter 30 ÷ 0.9 = 33.3 W. If you measured the draw at the bank, the losses are already included. Enter 0.25 hours for 15 minutes.</p>
               <p class="section-copy"><a href="https://starlink.com/us/support/article/18836c7e-2d97-6153-fe67-c18427bd0558">Starlink</a> lists averages of 20–40 W for Mini and 75–100 W for Standard 4 at the AC input. <a href="https://help.predictwind.com/en/articles/8347007-go-exec-frequently-asked-questions">PredictWind</a> estimates 15 W during Iridium GO! exec transfers and 5 W in standby. Switched-off devices draw nothing in this model.</p>
               <p class="section-copy">The <a href="https://www8.garmin.com/manuals/webhelp/GUID-3E67C80C-0812-4EEC-BC60-699751B9CF6F/EN-US/GUID-72628CEC-1A5A-4DFD-96B1-B53C2C070E33.html">chartplotter</a>, <a href="https://www8.garmin.com/manuals/webhelp/GUID-61A42529-ECEC-4B79-9F77-A5D87D90A579/EN-US/GUID-81E59066-7F68-4BA5-972F-5D8DB7631A03.html">AIS</a> and <a href="https://www.raymarine.com/en-us/our-products/marine-radar/quantum/quantum-q24c-radome">radar</a> estimates use example models. Other loads are illustrative.</p>
             </details>
@@ -190,8 +191,9 @@
               <label>Panel rating (W)<input id="panels" type="number" required min="0" max="10000" value="300" inputmode="numeric" /></label>
               <label>Peak sun hours per day<input id="sunHours" type="number" required min="0" max="12" step="any" value="4" inputmode="decimal" /></label>
               <label>Output after losses (%)<input id="yieldPct" type="number" required min="0" max="100" value="75" inputmode="numeric" /></label>
-              <p class="assumption-note">Lower the output for shade from sails or rigging. Sunlight peaks at noon between 06:00 and 18:00.</p>
+              <label>Solar controller limit (A)<input id="solarChargerAmps" type="number" min="0" max="5000" step="any" placeholder="Optional" inputmode="decimal" /></label>
             </div>
+            <p class="assumption-note" id="solarNote">Allow for shade from sails and rigging. Sunlight peaks at noon between 06:00 and 18:00. Leave the controller limit blank if it can handle the full array.</p>
             <div class="planning-fields">
               <label>Wind generator (W)<input id="wind" type="number" required min="0" max="5000" step="any" value="0" inputmode="decimal" /></label>
               <label>Hydrogenerator (W)<input id="hydro" type="number" required min="0" max="5000" step="any" value="0" inputmode="decimal" /></label>
@@ -209,8 +211,18 @@
               <label>Battery type<select id="chemistry"><option value="lifepo4">LiFePO₄</option><option value="agm">AGM</option></select></label>
               <label>Starting charge (%)<input id="startSocPct" type="number" required min="0" max="100" value="100" inputmode="numeric" /></label>
               <label>Reserve to keep (%)<input id="reservePct" type="number" required min="0" max="100" value="20" inputmode="numeric" /></label>
-              <p class="assumption-note" id="batteryNote"></p>
+              <label>Capacity vs. new (%)<input id="capacityPct" type="number" min="1" max="100" required value="100" inputmode="numeric" /></label>
             </div>
+            <p class="assumption-note" id="batteryNote"></p>
+            <details class="model-notes">
+              <summary>Battery condition and charging limits</summary>
+              <p class="section-copy">Use the fraction of rated capacity available at your expected temperature and battery age. For a 400 Ah bank that now holds 360 Ah when full, enter 90%. Starting charge and reserve apply to those 360 Ah.</p>
+              <div class="planning-fields">
+                <label>Bank charge limit (A)<input id="maxChargeAmps" type="number" min="0" max="10000" step="any" inputmode="decimal" placeholder="Automatic" /></label>
+                <p class="assumption-note" id="chargeLimitNote"></p>
+              </div>
+              <p class="assumption-note">Enter a lower limit if your system needs one. Set 0 if the battery can’t accept charge. Generation still powers running gear directly.</p>
+            </details>
             <div class="button-row">
               <button class="ghost-btn" id="resetPlan" type="button">Reset plan</button>
               <p class="settings-status" id="saveStatus"></p>
@@ -250,7 +262,7 @@
           <section class="size-answer">
             <h3 id="bankSize"></h3>
             <p id="goalStatus"></p>
-            <p class="assumption-note">These are rough estimates. Allow extra power for cloudy days and delays.</p>
+            <p id="marginStatus"><strong id="marginSize"></strong> <span id="marginNote"></span></p>
           </section>
           <section class="result-section" id="budget">
             <h3>Passage energy</h3>
@@ -259,6 +271,9 @@
               <div><dt>Total use <small id="elapsed"></small></dt><dd id="totalUse"></dd></div>
               <div><dt>Generated at sea</dt><dd id="generation"></dd></div>
               <div><dt>Used directly or stored</dt><dd id="delivered"></dd></div>
+              <div id="unusedRow"><dt>Unused generation</dt><dd id="unused"></dd></div>
+              <div id="lossRow"><dt>Charging losses</dt><dd id="loss"></dd></div>
+              <div id="rateRow"><dt>AGM discharge losses</dt><dd id="rate"></dd></div>
               <div id="shortfallRow"><dt>Unmet demand</dt><dd id="shortfall"></dd></div>
             </dl>
           </section>
@@ -269,11 +284,13 @@
           <details class="result-details">
             <summary>How the forecast works</summary>
             <p class="section-copy">By default, the forecast spreads each device’s use evenly over 24 hours. A 12-hour sail counts half a day’s use. If you set a start time in Details, only the hours that overlap your passage count.</p>
-            <p class="section-copy">Power goes to running gear first. The bank stores surplus energy until full. Estimated storage efficiency is 92% for lithium and 85% for AGM. The estimate uses nominal capacity, with a correction for higher AGM discharge rates.</p>
+            <p class="section-copy">Generation powers gear first. The forecast uses fixed charging voltages of 14.2 V for lithium and 14.4 V for AGM per 12 V system. Each incoming Ah can add at most one nominal Ah, so at most 90.1% or 83.3% of surplus energy goes into storage, respectively. The controller and battery limits can reduce that further.</p>
+            <p class="section-copy">For every 100 Ah of available capacity, charging starts with a ceiling of 50 A for <a href="https://www.victronenergy.com/media/pg/Lithium_Battery_Smart/en/operation.html">lithium</a> or 20 A for <a href="https://www.victronenergy.com/upload/documents/Datasheet-GEL-and-AGM-Batteries-EN.pdf">AGM</a>. We approximate <a href="https://www.victronenergy.com/media/pg/Blue_Smart_IP22_Charger_120V_manual/en/operation---bsc---psc.html">charge taper</a> above 95% or 80% respectively. Fast AGM discharge also reduces usable energy.</p>
             <p class="section-copy">The forecast assumes an 08:00 departure unless you change it, with the same sun and equipment schedule each day. It checks your reserve throughout the trip, including overnight.</p>
-            <p class="section-copy">Battery and solar estimates show total capacity. Each option changes one thing at a time. We round larger battery estimates up to the next 10 Ah and test solar in 50 W steps up to 10,000 W.</p>
+            <p class="section-copy">Battery and solar options are totals for your entered schedule. Each changes one thing at a time. We test whole Ah up to 20,000 Ah and panels in 50 W steps up to 10,000 W. We round banks of 100 Ah or more up to the next 10 Ah unless your bank already meets the minimum and is smaller than that rounded size.</p>
+            <p class="section-copy">The stress test repeats the trip with 20% more demand and half the delivered solar, wind and hydro power. The estimates marked “With margin” use that test. Each option keeps your other equipment, starting charge, reserve and timing. A longer passage or a total loss of charging can require more.</p>
           </details>
-          <p class="assumption-note caution">Check actual draw, battery condition, peak current and charging limits on board. Keep a margin for essential equipment.</p>
+          <p class="assumption-note caution">Check battery condition, charging limits and peak current on board. Allow for longer passages, missed charging and essential gear.</p>
           <a href="#passage" class="return">Edit passage ↑</a>
         </aside>
       </div>

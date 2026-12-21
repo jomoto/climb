@@ -1,5 +1,5 @@
-import { equipment, planPassage, savedGear } from './passage.js?v=estimate';
-import { clock, percent, renderChart } from './chart.js';
+import { equipment, planPassage, savedGear, marginCase } from './passage.js?v=passage-limits';
+import { clock, elapsed, percent, renderChart } from './chart.js?v=passage-limits';
 
 const byId = id => document.getElementById(id);
 const setText = (id, value) => { byId(id).textContent = value; };
@@ -8,7 +8,8 @@ const settings = [...document.querySelectorAll('.planning-fields input, .plannin
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const sourceList = new Intl.ListFormat('en-US');
 const format = n => number.format(n);
-const energy = wh => wh >= 1000 ? Number((wh / 1000).toFixed(2)) + ' kWh' : format(wh) + ' Wh';
+const energy = wh => wh >= 1000 ? Number((wh / 1000).toFixed(2)) + ' kWh'
+  : wh > 0 && wh < 0.05 ? '<0.1 Wh' : format(wh) + ' Wh';
 const ampHours = (wh, voltage) => format(wh / voltage) + ' Ah';
 function bankSize(ah, available = Infinity) {
   if (ah == null) return 'over 20,000 Ah';
@@ -150,7 +151,10 @@ function usageTime(hours) {
   return rounded + (rounded === 1 ? ' hour' : ' hours');
 }
 
-function showGear({ entries, duration, nominalVoltage }, gear) {
+function showGear({ entries, duration, nominalVoltage, extraFlexibleWh, loadWh }, gear) {
+  setText('partialNote', extraFlexibleWh > 0.05
+    ? `Untimed gear is averaged over 24 hours. If those sessions fall inside your trip, use could reach ${energy(loadWh + extraFlexibleWh)}. Set start times to check.`
+    : '');
   const energyById = new Map(entries.map(item => [item.id, item.wh]));
   const totals = Object.fromEntries(groups.map(group => [group, 0]));
   for (const [id, { group, total }] of rows) {
@@ -202,21 +206,20 @@ function passageLength(hours) {
 }
 
 function whenDuringTrip(hours) {
-  if (hours < 1) return 'in the first hour';
-  if (hours >= 24) return 'on day ' + (Math.floor(hours / 24) + 1);
-  return 'after about ' + passageLength(Math.round(hours));
+  if (hours < 1 / 60) return 'in the first minute';
+  return 'after about ' + elapsed(hours);
 }
 
 function showForecast(result, plan) {
-  const { trip, requiredAh, arrival, duration, nominalVoltage, loadWh, lowHour } = result;
+  const { trip, margin, arrival, duration, nominalVoltage, loadWh, lowHour } = result;
   const reserve = percent(trip.reservePct);
   const bank = format(plan.batteryAh) + ' Ah';
   const low = Math.round(trip.minimumSocPct);
-  const startingLow = plan.startSocPct <= trip.reservePct && !trip.passes;
-  let headline = 'Enough power for ' + passageLength(duration);
-  let advice = `Your lowest charge should be about ${low}%, above your ${reserve} reserve.`;
+  let headline = 'Above reserve for ' + passageLength(duration);
+  let advice = `Your lowest charge is ${percent(trip.minimumSocPct)} with the use and charging you entered.`;
   if (!trip.passes) {
-    headline = trip.firstReserveHour === 0 ? 'Check your starting charge'
+    headline = trip.reservePct === 100 ? 'Check your reserve'
+      : trip.firstReserveHour === 0 ? 'Check your starting charge'
       : 'Below reserve ' + whenDuringTrip(trip.firstReserveHour);
     if (plan.startSocPct < trip.reservePct) {
       advice = `You’d leave with ${plan.startSocPct}% charge, already below your ${reserve} reserve.`;
@@ -225,44 +228,58 @@ function showForecast(result, plan) {
     } else if (low === trip.reservePct) {
       advice = `Your charge could dip just below your ${reserve} reserve.`;
     } else {
-      advice = `Your charge could drop to about ${low}%. Your reserve is ${reserve}.`;
+      advice = `Your charge could drop to ${percent(trip.minimumSocPct)}. Your reserve is ${reserve}.`;
     }
   } else if (!loadWh) {
     headline = 'No gear running on this trip';
     advice = 'Check which devices are on and their hours per day.';
   } else if (low === trip.reservePct) {
-    headline = 'Just enough power for this trip';
+    headline = 'Close to reserve';
     advice = `Your charge could reach your ${reserve} reserve, leaving little room for extra use.`;
+  } else if (!margin.trip.passes) {
+    headline = 'Above reserve as planned';
+    advice = `Your forecast low is ${percent(trip.minimumSocPct)}. In the stress test, you’d drop below ${reserve} ${whenDuringTrip(margin.trip.firstReserveHour)}.`;
   }
   setText('bankLabel', bank + ' · ' + nominalVoltage + ' V');
   setText('tripVerdict', headline);
   setText('tripAdvice', advice);
   setText('navUse', energy(loadWh));
-  setText('navSize', startingLow || requiredAh === 0 || result.fullChargeEnough ? '—' : bankSize(requiredAh, plan.batteryAh));
-  showNavWarning(trip.firstReserveHour == null ? '' : `Below ${reserve} reserve`);
+  const noHeadroom = plan.startSocPct <= trip.reservePct && margin.requiredAh == null;
+  setText('navSize', noHeadroom || margin.requiredAh === 0 ? '—' : bankSize(margin.requiredAh, plan.batteryAh));
+  showNavWarning(!trip.passes ? `Below ${reserve} reserve` : !margin.trip.passes ? 'Check margin' : '');
   byId('forecast').classList.toggle('trip-fails', !trip.passes);
-  setText('low', percent(trip.minimumSocPct));
-  setText('arrival', percent(arrival));
+  setText('low', percent(trip.minimumSocPct, trip.reservePct));
+  setText('arrival', percent(arrival, trip.reservePct));
   setText('reserve', reserve);
   renderChart(result, plan.departure);
 
   showSizing(result, plan);
-  setText('batteryNote', `At ${nominalVoltage} V, the model uses the higher of your reserve and ${plan.chemistry === 'agm' ? 50 : 10}%. The forecast uses ${reserve}.`);
-  setText('chargeNote', `Solar ${energy(result.solarWh)} · Wind ${energy(plan.wind * duration)} · Hydro ${energy(plan.hydro * duration)}`);
+  const usable = energy(Math.max(0, trip.startWh - trip.reserveWh));
+  setText('batteryNote', `At ${nominalVoltage} V, your full bank holds ${ampHours(trip.capacityWh, nominalVoltage)}. You leave with ${usable} above the ${reserve} reserve. The minimum reserve setting for this battery type is ${plan.chemistry === 'agm' ? 50 : 10}%.`);
+  setText('chargeLimitNote', `The forecast allows up to ${format(trip.chargeLimitAmps)} A into this bank. Charging slows near full.`);
+  let sources = `Solar ${energy(result.solarWh)} · Wind ${energy(plan.wind * duration)} · Hydro ${energy(plan.hydro * duration)}`;
+  const clipped = trip.daily.reduce((sum, day) => sum + day.panelClippedWh + day.controllerClippedWh, 0);
+  if (clipped >= 0.05) sources += `. Panel and controller limits cut solar by ${energy(clipped)}.`;
+  setText('chargeNote', sources);
+}
+
+function stressConditions(result) {
+  const demand = Math.round((marginCase.draw - 1) * 100) + '% more use';
+  return result.generatedWh ? demand + ' and half the generation' : demand;
 }
 
 function showSizing(result, plan) {
-  const { trip, requiredAh, batteryOnlyAh, suggestedSolarW, fullChargeEnough } = result;
+  const { trip, requiredAh, batteryOnlyAh, suggestedSolarW, fullChargeEnough, margin } = result;
   const reserve = percent(trip.reservePct);
   const size = bankSize(requiredAh, plan.batteryAh);
   let label, goal;
   if (fullChargeEnough) {
     label = 'Start with a full charge';
-    goal = 'Charging your batteries to 100% before you leave should cover the trip without adding batteries or solar.';
+    goal = 'At 100% starting charge, the forecast stays at or above reserve with your current equipment.';
   } else if (!trip.passes && trip.reservePct === 100) {
     label = 'Your reserve is set to 100%';
     goal = 'That leaves no stored energy for your gear. Check how much charge you want to keep in reserve.';
-  } else if (!trip.passes && plan.startSocPct <= trip.reservePct) {
+  } else if (!trip.passes && plan.startSocPct <= trip.reservePct && requiredAh == null) {
     label = 'No charge to spare at departure';
     goal = `Your starting charge needs to be above ${reserve} before you can draw on the battery. Check your starting charge and reserve.`;
   } else if (!trip.passes) {
@@ -270,7 +287,7 @@ function showSizing(result, plan) {
     const solar = suggestedSolarW == null ? '' : `${format(suggestedSolarW)} W of solar in total`;
     const options = [battery, solar].filter(Boolean);
     label = options.length === 2 ? 'Two ways to cover this trip' : 'What could help?';
-    goal = options.length ? `To keep ${reserve} in reserve, try ${options.join(' or ')}.`
+    goal = options.length ? `For the conditions entered, keeping ${reserve} in reserve takes about ${options.join(' or ')}.`
       : 'Try reducing power use or shortening the trip. The planner couldn’t find a battery or solar option that covers it.';
     if (solar && !plan.solar) {
       goal += ` That assumes ${plan.sunHours} peak sun ${plan.sunHours === 1 ? 'hour' : 'hours'} a day and ${plan.yieldPct}% output.`;
@@ -279,18 +296,29 @@ function showSizing(result, plan) {
     }
   } else {
     const sources = [result.solarWh && format(plan.panels) + ' W of solar', plan.wind && 'wind', plan.hydro && 'hydro'].filter(Boolean);
-    label = 'Battery capacity for this trip';
+    label = 'Battery capacity as planned';
     const charging = sources.length ? 'With ' + sourceList.format(sources) : 'Without charging';
-    goal = requiredAh ? `${charging}, you’d need about ${size}.` :
-      result.loadWh ? 'Charging covers your gear as it runs.' : 'Turn on your gear to estimate battery capacity.';
+    goal = requiredAh ? `${charging}, the estimated minimum is ${size}.` :
+      result.loadWh ? 'Generation covers the modeled average draw. Allow battery capacity for short bursts and interruptions.' : 'Turn on your gear to estimate battery capacity.';
     const withoutCharging = bankSize(batteryOnlyAh, plan.batteryAh);
     if (withoutCharging !== size) {
-      goal += batteryOnlyAh == null ? ' Without charging, you’d need over 20,000 Ah.'
-        : ` Without charging, you’d need about ${withoutCharging}.`;
+      goal += plan.startSocPct <= trip.reservePct ? ' Without charging, you’d draw on reserve immediately when gear runs.'
+        : ` Without charging, you’d need ${batteryOnlyAh == null ? '' : 'about '}${withoutCharging}.`;
     }
   }
   setText('bankSize', label);
   setText('goalStatus', goal);
+
+  const stress = byId('marginStatus');
+  stress.hidden = !result.loadWh || plan.startSocPct < trip.reservePct || trip.reservePct === 100 && !margin.trip.passes;
+  stress.classList.toggle('at-risk', !margin.trip.passes);
+  const stressLow = percent(margin.trip.minimumSocPct, trip.reservePct);
+  const marginSize = margin.requiredAh == null && plan.startSocPct <= trip.reservePct ? 'Check starting charge'
+    : margin.requiredAh === 0 ? 'Average draw covered' : bankSize(margin.requiredAh, plan.batteryAh);
+  const panels = margin.suggestedSolarW == null ? '' : ` or ${format(margin.suggestedSolarW)} W of solar`;
+  setText('marginSize', 'With margin · ' + marginSize + panels);
+  setText('marginNote', `With ${stressConditions(result)}, your ${format(plan.batteryAh)} Ah bank ` +
+    (margin.trip.hasUnservedLoad ? 'runs out before landfall.' : `reaches a low of ${stressLow}.`));
 }
 
 function showBudget({ duration, entries, loadWh, nominalVoltage, generatedWh, usedWh, dailyWh, trip }) {
@@ -300,6 +328,10 @@ function showBudget({ duration, entries, loadWh, nominalVoltage, generatedWh, us
   setText('totalUse', combined(loadWh));
   setText('generation', energy(generatedWh));
   setText('delivered', energy(usedWh));
+  for (const [id, wh] of [['unused', trip.curtailedWh], ['loss', trip.chargeLossWh], ['rate', trip.rateLossWh]]) {
+    byId(id + 'Row').hidden = wh < 0.05;
+    setText(id, energy(wh));
+  }
   byId('shortfallRow').hidden = !trip.hasUnservedLoad;
   setText('shortfall', energy(trip.unservedWh));
 
@@ -318,9 +350,18 @@ function showBudget({ duration, entries, loadWh, nominalVoltage, generatedWh, us
 }
 
 function recalculate() {
+  const solar = byId('solar').checked;
+  byId('solarFields').hidden = byId('solarNote').hidden = !solar;
+  for (const input of byId('solarFields').querySelectorAll('input')) {
+    // Hidden settings still inform solar upgrade estimates. Never carry an
+    // invalid limit into the battery-only forecast or the saved plan.
+    if (!solar && !input.disabled && !input.validity.valid) input.value = input.defaultValue;
+    input.disabled = !solar;
+  }
   const plan = {};
   for (const field of settings) {
     if (field.type === 'checkbox') plan[field.id] = field.checked;
+    else if (field.value === '' && !field.required) plan[field.id] = null;
     else plan[field.id] = field.id === 'chemistry' ? field.value : Number(field.value);
   }
   const duration = plan.days * 24 + plan.hours;
@@ -329,9 +370,6 @@ function recalculate() {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', active);
   }
-  byId('solarFields').hidden = !plan.solar;
-  for (const input of byId('solarFields').querySelectorAll('input')) input.disabled = !plan.solar;
-
   const invalid = byId('planner-controls').querySelector('input[type=number]:invalid');
   const issue = invalid ? (invalid.getAttribute('aria-label') || invalid.labels[0].textContent) +
     ` must be ${invalid.step === 'any' ? 'a number' : 'a whole number'} between ${invalid.min} and ${invalid.max}.`
@@ -345,7 +383,8 @@ function recalculate() {
   setText('timingSummary', plan.departure === defaultDeparture ? 'Departure time (optional)' : 'Departure at ' + clock(plan.departure));
   if (issue) {
     byId('satBudget').hidden = true;
-    for (const id of ['navUse', 'navSize', 'chargeNote', 'batteryNote']) setText(id, '—');
+    for (const id of ['navUse', 'navSize', 'chargeNote', 'batteryNote', 'chargeLimitNote']) setText(id, '—');
+    setText('partialNote', '');
     for (const group of groups) setText(group + 'Total', '—');
     for (const { total } of rows.values()) total.textContent = '—';
     setText('arrivalTime', '');
@@ -402,10 +441,11 @@ window.addEventListener('beforeprint', () => {
 window.addEventListener('afterprint', () => { byId('breakdown').open = breakdownOpen; });
 
 const links = [...document.querySelectorAll('.planner-links a')];
+const twoColumns = matchMedia('(min-width: 861px)');
 function updateNav() {
   let current = links.findLast(link => document.querySelector(link.hash).getBoundingClientRect().top <= 112) || links[0];
   const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-  if (matchMedia('(min-width: 861px)').matches) {
+  if (twoColumns.matches) {
     if (atEnd) current = location.hash === '#charging' ? links[2] : links[3];
   } else if (byId('results').getBoundingClientRect().top <= 112) {
     current = null;
@@ -418,8 +458,13 @@ function updateNav() {
 window.addEventListener('scroll', updateNav, { passive: true });
 window.addEventListener('resize', updateNav);
 window.addEventListener('hashchange', updateNav);
-document.querySelector('.results-link').addEventListener('click', () => {
-  byId('results').scrollTop = 0;
+document.querySelector('.forecast-action').addEventListener('click', event => {
+  // On phones the forecast is below the inputs, so keep normal anchor navigation.
+  if (!twoColumns.matches || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const results = byId('results');
+  results.scrollTop = 0;
+  results.focus({ preventScroll: true });
 });
 recalculate();
 updateNav();

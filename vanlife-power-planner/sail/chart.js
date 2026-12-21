@@ -2,7 +2,11 @@ const chart = document.getElementById('batteryChart');
 const explore = document.getElementById('explore');
 const readout = document.getElementById('chartTime');
 
-export const percent = value => Number(value.toFixed(1)) + '%';
+// A small reserve violation must not round up to an apparent pass.
+export function percent(value, reserve) {
+  const rounded = Number(value.toFixed(1));
+  return (rounded === reserve && value < reserve - 1e-8 ? '<' : '') + rounded + '%';
+}
 
 export function clock(hour) {
   const minutes = Math.round(hour * 60) % 1440;
@@ -68,7 +72,7 @@ export function renderChart({ duration, trip }, departure) {
     const charge = hourly.get(hour);
     marker.setAttribute('transform', `translate(${x(hour)},0)`);
     boat.setAttribute('transform', `translate(0,${y(charge)})`);
-    readout.textContent = `${elapsed(hour)} · ${clock(departure + hour)} local · ${percent(charge)} charged`;
+    readout.textContent = `${elapsed(hour)} · ${clock(departure + hour)} local · ${percent(charge, trip.reservePct)} charged`;
     explore.setAttribute('aria-valuetext', readout.textContent);
   }
   explore.max = duration;

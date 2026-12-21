@@ -17,12 +17,107 @@ test('the three-day example has no shore or engine input and the bank is sized t
   assert.equal(loadWh, 5328);
   near(generatedWh, 2700);
   assert.ok(trip.daily.every(d => d.shoreWh === 0 && d.alternatorWh === 0));
-  near(arrival, 44.314779);
-  assert.equal(requiredAh, 279);
+  near(arrival, 44.169508);
+  assert.equal(requiredAh, 280);
   assert.equal(batteryOnlyAh, Math.ceil(loadWh / (12.8 * 0.8)));
   assert.ok(forecast({ batteryAh: requiredAh }).trip.passes);
   assert.ok(!forecast({ batteryAh: requiredAh - 1 }).trip.passes);
   assert.equal(forecast({ solar: false }).requiredAh, batteryOnlyAh);
+});
+
+test('the stress case replays demand and supply before storage, keeping the same reserve', () => {
+  const { margin, trip } = forecast({});
+  // Half output peaks below the 88.8 W stress load so all 1,350 Wh are used directly.
+  const deficit = 1.2 * 5328 - 1350;
+  near(margin.trip.minimumSocPct, (1 - deficit / 5120) * 100);
+  assert.equal(margin.requiredAh, Math.ceil(deficit / (12.8 * 0.8)));
+  assert.equal(margin.suggestedSolarW, 550);
+  assert.ok(forecast({ panels: 550 }).margin.trip.passes);
+  assert.ok(!forecast({ panels: 500 }).margin.trip.passes);
+  assert.ok(!margin.trip.passes && trip.passes);
+  assert.ok(forecast({ batteryAh: 493 }).margin.trip.passes);
+  assert.ok(!forecast({ batteryAh: 492 }).margin.trip.passes);
+  for (const [days, hours, minimum, cautious] of [[0, 8, 1, 32], [1, 0, 105, 165]]) {
+    const result = forecast({ days, hours });
+    assert.equal(result.requiredAh, minimum);
+    assert.equal(result.margin.requiredAh, cautious);
+  }
+});
+
+test('sunrise can break reserve before the first quarter-hour average covers demand', () => {
+  const result = forecast({ days: 0, hours: 1, departure: 6, startSocPct: 20, batteryAh: 100,
+    panels: 800, yieldPct: 80, sunHours: 6 }, [{ ...light, watts: 16, hours: 24 }]);
+  const peakW = 800 * .8 * 6 * Math.PI / 24;
+  const crossing = 12 * Math.asin(16 / peakW) / Math.PI;
+  const generated = 800 * .8 * 6 * (1 - Math.cos(crossing * Math.PI / 12)) / 2;
+  near(result.lowHour, crossing);
+  near(result.trip.minimumSocPct, 20 - (16 * crossing - generated) / 12.8);
+  assert.equal(result.trip.firstReserveHour, 0);
+  assert.equal(result.requiredAh, null);
+  assert.ok(result.arrival > 20 && !result.trip.passes);
+});
+
+test('incoming Ah and charge limits apply to every candidate, including at reserve', () => {
+  const plan = { days: 0, hours: 2, solar: false, wind: 600, batteryAh: 20, startSocPct: 20 };
+  const gear = [{ ...light, watts: 800, startHour: 9, hours: 1 }];
+  const { trip, requiredAh, batteryOnlyAh } = forecast(plan, gear);
+  // First hour accepts 10 A x 14.2 V, storing only 10 Ah x 12.8 V.
+  near(trip.daily[0].acceptedWh, 128);
+  near(trip.chargeLossWh, 14);
+  near(trip.curtailedWh, 458);
+  near(trip.firstReserveHour, 1.64);
+  near(trip.unservedWh, 20.8);
+  assert.equal(requiredAh, 32);
+  assert.equal(batteryOnlyAh, null);
+  assert.ok(forecast({ ...plan, batteryAh: 32 }, gear).trip.passes);
+  assert.ok(!forecast({ ...plan, batteryAh: 31 }, gear).trip.passes);
+  assert.equal(forecast({ ...plan, maxChargeAmps: 10 }, gear).requiredAh, null);
+});
+
+test('charge voltage scales with system voltage and charge acceptance tapers near full', () => {
+  for (const voltage of [12, 24, 48]) for (const chemistry of ['lifepo4', 'agm']) {
+    const agm = chemistry === 'agm';
+    const source = (agm ? 14.4 : 14.2) * voltage / 12 * 10;
+    const p = { voltage, chemistry, batteryAh: 100, startSocPct: 50, days: 0, hours: 1,
+      solar: false, wind: source };
+    near(forecast(p, []).arrival, 60);
+    near(forecast({ ...p, maxChargeAmps: 3 }, []).arrival, 53);
+    near(forecast({ ...p, maxChargeAmps: 0 }, []).arrival, 50);
+    const tapered = forecast({ ...p, wind: 10 * source, startSocPct: agm ? 80 : 95, hours: 1 },
+      [{ ...light, startHour: 8, hours: 0.9, watts: 10 * source }]);
+    assert.ok(tapered.arrival < (agm ? 82 : 100) && tapered.arrival > (agm ? 80 : 95));
+  }
+});
+
+test('capacity loss affects both bank estimates and available energy, not device watts', () => {
+  const result = forecast({ capacityPct: 80, startSocPct: 90, solar: false });
+  near(result.trip.capacityWh, 400 * 12.8 * .8);
+  near(result.trip.startWh - result.trip.reserveWh, 400 * 12.8 * .8 * .7);
+  assert.equal(result.loadWh, 5328);
+  assert.equal(result.requiredAh, Math.ceil(5328 / (12.8 * .8 * .7)));
+  assert.equal(result.margin.requiredAh, Math.ceil(5328 * 1.2 / (12.8 * .8 * .7)));
+});
+
+test('controller clipping limits the forecast, stress supply and proposed panel upgrades', () => {
+  const clipped = forecast({ days: 1, departure: 0, panels: 10000, wind: 12, hydro: 4, solarChargerAmps: 5 });
+  assert.ok(clipped.solarWh < 12 * 5 * 14.2);
+  near(clipped.margin.trip.daily[0].solarWh, clipped.solarWh * 0.5);
+  near(clipped.margin.trip.daily[0].otherWh, 24 * 8);
+  near(clipped.margin.trip.daily[0].loadWh, 1.2 * 1776);
+  assert.equal(forecast({ batteryAh: 250, solarChargerAmps: 5 }).suggestedSolarW, null);
+  assert.equal(forecast({ batteryAh: 250, solarChargerAmps: 5 }).margin.suggestedSolarW, null);
+  assert.equal(forecast({ batteryAh: 250, solarChargerAmps: 10 }).suggestedSolarW, 350);
+  assert.equal(forecast({ solarChargerAmps: 0 }).solarWh, 0);
+});
+
+test('partial-day use can be higher than a pro-rated load, respecting standby and explicit sessions', () => {
+  const short = { days: 0, hours: 8 };
+  near(forecast(short).extraFlexibleWh, 144);
+  near(forecast({}, all).extraFlexibleWh, 0);
+  const satellite = { ...equipment.radio[2], enabled: true, standby: true };
+  const partial = forecast({ ...short, days: 1 }, [satellite, light]);
+  near(partial.loadWh + partial.extraFlexibleWh, 15 * 1 + 5 * 31 + 4 * 12);
+  near(forecast(short, [{ ...satellite, startHour: 10 }]).extraFlexibleWh, 0);
 });
 
 test('either upgrade covers the passage with the other settings unchanged', () => {
