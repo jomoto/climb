@@ -1,4 +1,4 @@
-import { equipment, planPassage } from './passage.js';
+import { equipment, planPassage, savedGear } from './passage.js?v=hours';
 import { clock, elapsed, percent, renderChart } from './chart.js';
 
 const byId = id => document.getElementById(id);
@@ -16,7 +16,7 @@ let customId = 0;
 
 function hoursMenu(select, value) {
   for (let hour = 0; hour < 24; hour++) select.add(new Option(clock(hour), hour));
-  select.value = value;
+  select.value = value ?? '';
 }
 
 function addRow(group, load) {
@@ -26,6 +26,7 @@ function addRow(group, load) {
   const watts = find('.watts input');
   const hours = find('.runtime input');
   const slider = find('.slider');
+  const details = find('.load-details');
   const start = find('select');
   const total = find('.device-total');
   find('.name').textContent = load.name;
@@ -38,7 +39,8 @@ function addRow(group, load) {
   slider.id = 'slider-' + load.id;
   find('.hours-label').htmlFor = slider.id;
   slider.setAttribute('aria-label', 'Adjust ' + load.name + ' hours per day');
-  start.setAttribute('aria-label', load.name + ' daily start time');
+  find('summary').setAttribute('aria-label', 'Details for ' + load.name);
+  start.setAttribute('aria-label', load.name + ' start time (optional)');
 
   let standby;
   if (load.id === 'iridium') {
@@ -71,7 +73,8 @@ function addRow(group, load) {
     const enabled = toggle.getAttribute('aria-checked') === 'true';
     row.classList.toggle('disabled', !enabled);
     watts.disabled = hours.disabled = slider.disabled = !enabled;
-    start.disabled = !enabled || hours.valueAsNumber === 24;
+    details.hidden = hours.valueAsNumber === 24 || hours.valueAsNumber === 0;
+    start.disabled = !enabled || details.hidden;
     if (standby) standby.disabled = !enabled;
     slider.value = hours.value;
     slider.style.setProperty('--progress', slider.valueAsNumber / 24 * 100 + '%');
@@ -86,7 +89,8 @@ function addRow(group, load) {
   sync();
   rows.set(load.id, { group, total, read: () => ({
     id: load.id, name: load.name, enabled: !watts.disabled,
-    watts: watts.valueAsNumber, hours: hours.valueAsNumber, startHour: Number(start.value),
+    watts: watts.valueAsNumber, hours: hours.valueAsNumber,
+    startHour: start.value === '' ? null : Number(start.value),
     standby: standby?.checked
   }) });
   byId(group).append(row);
@@ -107,7 +111,7 @@ function loadPlan() {
       if (!field.value || !field.validity.valid) field.value = fallback;
     }
   }
-  const previous = Array.isArray(saved?.gear) ? saved.gear : [];
+  const previous = savedGear(saved);
   for (const [group, items] of Object.entries(equipment)) {
     for (const item of items) {
       const prefs = previous.find(load => load?.id === item.id);
@@ -123,7 +127,7 @@ function loadPlan() {
 
 function savePlan(plan, gear) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ plan, gear }));
+    localStorage.setItem(storageKey, JSON.stringify({ version: 2, plan, gear }));
     setText('saveStatus', 'Sailing plan saved on this device.');
   } catch {
     setText('saveStatus', 'Storage unavailable. Print your plan to keep it.');
@@ -172,7 +176,7 @@ function showForecast(result, plan) {
     : 'Your house bank supplies all of it.';
   if (!loadWh) {
     headline = 'No gear running this passage';
-    advice = 'Check which devices are on and when they start.';
+    advice = 'Check which devices are on and their hours per day.';
   }
   if (!trip.passes) {
     headline = atStart ? 'Check your starting charge' : 'Below reserve after ' + elapsed(trip.firstReserveHour);
@@ -303,7 +307,7 @@ byId('addGear').onsubmit = event => {
   const name = field.value.trim();
   if (!name) return field.focus();
   const input = addRow('custom', { id: 'custom-' + ++customId, name, enabled: true,
-    watts: 10, hours: 1, startHour: Number(byId('departure').value) });
+    watts: 10, hours: 1, startHour: null });
   field.value = '';
   recalculate();
   input.focus();

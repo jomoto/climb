@@ -10,8 +10,8 @@
     <meta name="description" content="Estimate house battery use on a sailboat away from shore power. Plan for autopilot, navigation, Starlink, Iridium, refrigeration, solar and more." />
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261213-live" />
-    <link rel="stylesheet" href="sail.css" />
-    <script type="module" src="app.js"></script>
+    <link rel="stylesheet" href="sail.css?v=hours" />
+    <script type="module" src="app.js?v=hours"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -111,7 +111,7 @@
 
           <section class="panel-section" id="gear" aria-labelledby="gear-title">
             <h2 id="gear-title">What’s running on board?</h2>
-            <p class="section-copy">Set daily hours and start times. Totals cover just your passage.</p>
+            <p class="section-copy">Enter hours per day. You can add a start time under Details.</p>
             <div class="loads-grid">
               <details class="load-group" open>
                 <summary>
@@ -127,7 +127,7 @@
                   Navigation &amp; steering <span id="navTotal"></span>
                 </summary>
                 <div id="nav"></div>
-                <p class="group-note">Use the autopilot’s average draw in the sea state you expect. Adjust the navigation light schedule to local dusk and dawn.</p>
+                <p class="group-note">Use the autopilot’s average draw in the sea state you expect. For lights that run only at night, set the start time to local dusk under Details.</p>
               </details>
               <details class="load-group" open>
                 <summary>
@@ -155,7 +155,7 @@
             </form>
             <details class="model-notes">
               <summary>Where do the watt estimates come from?</summary>
-              <p class="section-copy">Start with these examples, then check your battery monitor. Enter average watts at the house bank, including adapter or inverter losses. Multiply amps by volts to get watts. Each device runs in one block per day, starting at the selected local time. Enter 0.25 hours for 15 minutes.</p>
+              <p class="section-copy">Start with these examples, then check your battery monitor. Enter average watts at the house bank, including adapter or inverter losses. Multiply amps by volts to get watts. Enter 0.25 hours for 15 minutes.</p>
               <p class="section-copy"><a href="https://starlink.com/us/support/article/18836c7e-2d97-6153-fe67-c18427bd0558">Starlink</a> lists averages of 20–40 W for Mini and 75–100 W for Standard 4 at the AC input. <a href="https://help.predictwind.com/en/articles/8347007-go-exec-frequently-asked-questions">PredictWind</a> estimates 15 W during Iridium GO! exec transfers and 5 W in standby. Switched-off devices draw nothing in this model.</p>
               <p class="section-copy">The <a href="https://www8.garmin.com/manuals/webhelp/GUID-3E67C80C-0812-4EEC-BC60-699751B9CF6F/EN-US/GUID-72628CEC-1A5A-4DFD-96B1-B53C2C070E33.html">chartplotter</a>, <a href="https://www8.garmin.com/manuals/webhelp/GUID-61A42529-ECEC-4B79-9F77-A5D87D90A579/EN-US/GUID-81E59066-7F68-4BA5-972F-5D8DB7631A03.html">AIS</a> and <a href="https://www.raymarine.com/en-us/our-products/marine-radar/quantum/quantum-q24c-radome">radar</a> estimates use example models. Other loads are illustrative.</p>
             </details>
@@ -246,6 +246,7 @@
           </details>
           <details class="result-details">
             <summary>How the forecast works</summary>
+            <p class="section-copy">By default, the forecast spreads each device’s use evenly over 24 hours. A 12-hour sail counts half a day’s use. If you set a start time in Details, only the hours that overlap your passage count.</p>
             <p class="section-copy">Power goes to running gear first. The bank stores surplus energy until full. Estimated storage efficiency is 92% for lithium and 85% for AGM. The estimate uses nominal capacity, with a correction for higher AGM discharge rates.</p>
             <p class="section-copy">The minimum bank is the smallest whole Ah capacity that covers this passage without dipping below reserve. The model assumes the same sun and equipment schedule each day. Try switching off solar to see the effect of poor weather.</p>
           </details>
@@ -268,8 +269,16 @@
           <label class="hours-label">Hours/day</label>
           <input class="slider" type="range" min="0" max="24" step="0.25" />
           <label class="unit-field runtime"><input type="number" required min="0" max="24" step="any" inputmode="decimal" /> h</label>
-          <label class="start">From <select></select></label>
         </div>
+        <details class="load-options load-details">
+          <summary>Details</summary>
+          <div class="load-note">
+            <label class="start">Start time (optional)
+              <select><option value="">Any time</option></select>
+            </label>
+            <p>“Any time” spreads use evenly over 24 hours. Choose a time for one daily session.</p>
+          </div>
+        </details>
       </div>
     </template>
   </body>

@@ -65,8 +65,8 @@
 #arrivalTime { min-height: 1.36rem; color: var(--accent); font-weight: 500; }
 .group-note { color: var(--muted); font-size: .88rem; margin: 0 1.1rem .95rem; }
 .group-note:empty, .notice:empty { display: none; }
-.load-runtime { margin-right: 0; grid-template-columns: auto minmax(0,1fr) 4.45rem auto; }
-.start { display: flex; align-items: center; gap: .45rem; }
+.load-details > summary { width: 4.6rem; justify-content: flex-end; }
+.start { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .4rem; color: var(--ink); font-weight: 500; }
 .start select { min-height: 2.1rem; font-size: .875rem; padding-block: .25rem; width: auto; }
 .load-card .checkbox-field { margin: .6rem 0 .2rem 3rem; }
 .load-card.disabled .checkbox-field { display: none; }
@@ -135,7 +135,7 @@
   .planning-fields { column-gap: .58rem; }
   .planning-fields label { font-size: .85rem; }
   .group-note { margin-inline: .8rem; }
-  .load-runtime { gap: .5rem; grid-template-columns: auto minmax(2.7rem, 1fr) 3.95rem auto; }
+  .load-runtime { gap: .5rem; }
   .load-card .checkbox-field { margin-left: 0; }
   #batteryChart text { font-size: clamp(16px, 5.4vw, 22px); }
 }
@@ -147,13 +147,9 @@
   .load-group > summary::before { margin-inline: .1rem; }
   .device-total { max-width: none; }
   .load-runtime .hours-label { font-size: .76rem; }
-  .start { gap: .2rem; }
-  .start select { font-size: .92rem; }
   .plot-caption { font-size: .79rem; }
 }
 @media (max-width: 375px) {
-  .load-runtime { grid-template-columns: auto 1fr 4rem; }
-  .start { grid-column: 1/-1; justify-content: end; gap: .5rem; }
   .site-home .icon { display: none; }
   .chart-summary dt { font-size: .74rem; }
   .timing input, .timing select, .start select { padding-left: .25rem; }

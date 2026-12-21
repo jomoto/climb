@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { equipment, planPassage, hoursOn } from '../sail/passage.js';
+import { equipment, planPassage, hoursOn, savedGear } from '../sail/passage.js';
 
 const defaults = {
   days: 3, hours: 0, departure: 8,
@@ -17,12 +17,58 @@ test('the three-day example has no shore or engine input and the bank is sized t
   assert.equal(loadWh, 5328);
   near(generatedWh, 2700);
   assert.ok(trip.daily.every(d => d.shoreWh === 0 && d.alternatorWh === 0));
-  near(arrival, 43.070787);
-  assert.equal(requiredAh, 285);
+  near(arrival, 44.314779);
+  assert.equal(requiredAh, 279);
   assert.equal(batteryOnlyAh, Math.ceil(loadWh / (12.8 * 0.8)));
   assert.ok(forecast({ batteryAh: requiredAh }).trip.passes);
   assert.ok(!forecast({ batteryAh: requiredAh - 1 }).trip.passes);
   assert.equal(forecast({ solar: false }).requiredAh, batteryOnlyAh);
+});
+
+test('untimed devices spread daily use across the whole day, regardless of departure', () => {
+  assert.ok(all.every(load => load.startHour === null));
+  const mini = all.find(load => load.id === 'mini');
+  for (const departure of [0, 8, 18, 23]) {
+    const result = forecast({ days: 0, hours: 12, departure, solar: false }, [mini]);
+    near(result.dailyWh, 60);
+    near(result.loadWh, 30);
+    near(result.entries[0].runtime, 1);
+    near(result.entries[0].wh, result.loadWh);
+    for (const sample of result.trip.samples) near(sample.socPct, 100 * (1 - 2.5 * sample.hour / 5120));
+  }
+  const partial = forecast({ days: 1, hours: 6 }, [mini]);
+  near(partial.loadWh, 75);
+  near(partial.entries[0].runtime, 2.5);
+});
+
+test('an optional start can be midnight and can be cleared to resume flexible use', () => {
+  const mini = { ...equipment.radio[0], startHour: 0 };
+  const time = { days: 0, hours: 6, departure: 23 };
+  near(forecast(time, [mini]).loadWh, 60);
+  near(forecast({ ...time, departure: 6 }, [mini]).loadWh, 0);
+  near(forecast(time, [{ ...mini, startHour: null }]).loadWh, 15);
+});
+
+test('flexible satellite use and standby share the same hours without double counting', () => {
+  const satellite = { ...equipment.radio[2], enabled: true, standby: true };
+  const settings = { days: 0, hours: 8, departure: 20 };
+  for (const hours of [0, 0.5, 1.75, 24]) {
+    const result = forecast(settings, [{ ...satellite, hours }]);
+    near(result.dailyWh, 15 * hours + 5 * (24 - hours));
+    near(result.loadWh, result.dailyWh / 3);
+    near(result.entries[0].wh, result.loadWh);
+  }
+});
+
+test('older plans clear suggested times but retain custom schedules, hours and gear', () => {
+  const gear = [{ id: 'mini', startHour: 10, hours: 3 }, { id: 'lights', startHour: 0 },
+    { id: 'custom-1', startHour: 8 }, { id: 'custom-2', startHour: 11 }];
+  const saved = { plan: { departure: 8 }, gear };
+  const migrated = savedGear(saved);
+  assert.deepEqual(migrated.map(item => item.startHour), [null, 0, null, 11]);
+  assert.equal(migrated[0].hours, 3);
+  assert.deepEqual(savedGear({ ...saved, version: 2 }).map(item => item.startHour), [10, 0, 8, 11]);
+  assert.deepEqual(savedGear(null), []);
 });
 
 test('day sails, nights, and partial final days count only scheduled operating time', () => {
