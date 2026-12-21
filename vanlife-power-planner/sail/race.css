@@ -22,6 +22,7 @@ body.show-race > :is(.masthead, .skip-link, .layout) {
 .race-invite strong {
   color: var(--accent);
   font-weight: 650;
+  text-wrap: balance;
   text-decoration: underline;
   text-underline-offset: .2em;
 }
@@ -34,6 +35,9 @@ body.show-race > :is(.masthead, .skip-link, .layout) {
     margin-top: .25rem;
     font-size: .93rem;
   }
+}
+@media screen and (max-width: 350px) {
+  .race-invite { padding-inline: .55rem; gap: .4rem; font-size: .9rem; }
 }
 .race-link {
   width: 100%;
