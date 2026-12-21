@@ -429,9 +429,13 @@ function canRepeat(config, flow) {
   const reserve = Math.max(config.reservePct, 100 - config.dod * 100);
   const passes = startSocPct => runTrip({ ...config, startSocPct }, flow);
   if (passes(reserve)) return true;
+  // Resolve the starting charge to the same Wh tolerance used below.
+  // A cycle that exactly reaches reserve can have just one valid start.
+  const whPerPoint = config.batteryAh * config.nominalVoltage * batteryCapacityFactor(config) / 100;
   let low = reserve, high = 100;
-  for (let i = 0; i < 18; i++) {
+  while ((high - low) * whPerPoint > EPSILON) {
     const mid = (low + high) / 2;
+    if (mid === low || mid === high) break;
     if (passes(mid)) high = mid;
     else low = mid;
   }

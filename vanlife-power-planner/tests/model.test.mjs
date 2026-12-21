@@ -49,6 +49,22 @@ test('driving targets distinguish stored energy from the time needed to replenis
   assert.equal(drivingTargets({...system,chargeEfficiency:.5},profile,trip).dailyMinutes,480);
 });
 
+test('a repeatable drive can use the full range down to reserve every night', () => {
+  const system = { ...config, reservePct:25, alternatorWatts:710, maxDischargeAmps:200, taperStartPct:95 };
+  // 960 Wh overnight uses exactly 75% of 1,280 Wh. The cycle starts
+  // at 55% at midnight, bottoms at 25%, recharges and ends back at 55%.
+  const profile = buildLoadProfile([load({ watts:96, hours:10, startHour:18 })]);
+  const cycle = drivingTrial({ ...system, startSocPct:55 }, profile, days(), 95);
+  assert.ok(cycle.passes);
+  close(cycle.trip.minimumSocPct, 25);
+  close(cycle.trip.storedWh, cycle.trip.startWh);
+  assert.equal(drivingTrial(system, profile, days(), 90).passes, false);
+  assert.deepEqual(drivingTargets(system, profile, days()), { tripMinutes:95, dailyMinutes:95 });
+  // A real shortfall still requires some driving during the evening load.
+  const heavier = buildLoadProfile([load({ watts:96.01, hours:10, startHour:18 })]);
+  assert.equal(drivingTargets(system, heavier, days()).dailyMinutes, 485);
+});
+
 test('driving targets handle a deadline before departure, insufficient output and cold lockout', () => {
   const profile = buildLoadProfile([load({watts:20,hours:24})], {dcEfficiency:1,inverterIdleWatts:0});
   const system = {...config,alternatorWatts:100};

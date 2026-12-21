@@ -101,6 +101,31 @@ test('inverter continuous and surge checks use the matching rating', () => {
   run(`state.loads.laptop.customWatts = 501; calculate();`);
   assert.match(element('tripAdvice').textContent, /continuous rating/);
 });
+test('replacement chargers use their own efficiency for the vehicle limit and preview', () => {
+  const { run } = app();
+  run(`applyPreset('weekender');
+    for (const load of Object.values(state.loads)) load.enabled = false;
+    Object.assign(state.loads.fan, {enabled:true, customWatts:90, hours:6, startHour:18});
+    state.solar.enabled = false;
+    state.installedAh = 100;
+    state.autonomyDays = 1;
+    state.trip.schedule = [];
+    state.trip.vehicleMaxWatts = 560;
+    state.alternator = {enabled:true, example:'renogy40', outputAmps:20, maxOutputWatts:584, driveHoursDay:1};
+    calculate();`);
+  // 560 W × 88% allows 492.8 W. The old charger's 90% would admit a 500 W upgrade.
+  assert.equal(run('lastPlan.suggestion.alternatorWatts'), 284);
+  assert.equal(run('lastPlan.suggestion.battery.value'), 300);
+  run('state.trip.vehicleMaxWatts = 570; calculate()');
+  assert.equal(run('lastPlan.suggestion.alternatorWatts'), 500);
+  assert.equal(run('lastPlan.suggestion.battery.value'), 100);
+  const predicted = run('lastPlan.suggestion.result.minimumSocPct');
+  run(`setPlannedComponent('alternatorWatts', lastPlan.suggestion.alternatorWatts);
+    calculate();`);
+  assert.ok(run('lastPlan.trip.passes && lastPlan.backupOK'));
+  assert.equal(run('lastPlan.trip.minimumSocPct'), predicted);
+});
+
 test('battery voltage presets distinguish nominal energy and charger output voltage', () => {
   const { run, element } = app();
   run(`setBatteryDefaults('agm', 24); state.trip.schedule = [];

@@ -3,7 +3,7 @@ import {
   RENOGY_40, drivingSchedule, drivingTrial, drivingTargets,
   pickSize, batteryCapacityFactor, buildLoadProfile, chargerOutput, availableDriveWatts, prepareTrip, simulateTrip,
   sizeBatteryForTrip, backupCurrentLimited, backupDemand, backupRuntime, sizeBackup, currentDemand, canDischarge, daylightForMonth, validateSettings
-} from './model.js?v=20261213-live';
+} from './model.js?v=20261221-sizing';
 
 const DEVICE_LIBRARY = [
   {
@@ -3229,11 +3229,17 @@ function suggestSetup(config, selected, profile, schedule, trip, tripMinimum, mi
   const panelOptions = enabled && config.solarWatts > 0 && config.solarChargerAmps > 0 &&
     config.daylightHours > 0 && config.sunHours > 0 && schedule.some(day => day.solarFactor)
     ? state.componentTiers.solarWatts.filter(w => w > config.solarWatts && w <= config.roofSolarMax) : [];
-  const vehicleLimit = (config.vehicleMaxWatts ?? 0) * config.alternatorEfficiency;
+  // Applying a replacement selects a custom charger, even when the current
+  // unit is the Renogy example. Check the vehicle budget on that same basis.
+  const replacementEfficiency = state.assumptions.alternatorEfficiencyPct / 100;
+  const vehicleLimit = (config.vehicleMaxWatts ?? 0) * replacementEfficiency;
   const driveOptions = enabled && config.alternatorWatts > 0 && schedule.some(day => day.driveHours)
     ? state.componentTiers.alternatorWatts.filter(w => w > config.alternatorWatts && w <= Math.min(20000, vehicleLimit)) : [];
   const solar = [config.solarWatts, ...panelOptions], drive = [config.alternatorWatts, ...driveOptions];
-  const system = (panel, dc) => ({ ...withPanels(config, panel, selected), alternatorWatts: dc });
+  const system = (panel, dc) => ({
+    ...withPanels(config, panel, selected), alternatorWatts: dc,
+    alternatorEfficiency: dc === config.alternatorWatts ? config.alternatorEfficiency : replacementEfficiency
+  });
   const base = tripMinimum.possible ? sizePlannedBank(Math.max(minimumAh, tripMinimum.value)) : null;
   const floor = sizePlannedBank(minimumAh);
   let battery = base;
