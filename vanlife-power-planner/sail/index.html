@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
     <link rel="stylesheet" href="sail.css?v=20261221-duration" />
-    <link rel="stylesheet" href="race.css?v=20261221-rule-link" />
+    <link rel="stylesheet" href="race.css?v=20261221-budget-edit" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
     <script type="module" src="app.js?v=20261221-duration"></script>
   </head>
@@ -60,10 +60,11 @@
         <div>
           <h1>Sailboat power planner</h1>
           <p class="subtitle">How long will your house batteries last under sail?</p>
-          <button type="button" class="race-invite" id="planRace" data-race-open disabled>
+          <div class="race-invite">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></svg>
-            <span>Are you racing your boat? <strong>Check this plan against race rules</strong></span>
-          </button>
+            <p id="racePlanHint"><strong>Racing?</strong> Build your power budget below.</p>
+            <button type="button" id="planRace" data-race-open disabled aria-describedby="racePlanHint">Check it against your race’s rules</button>
+          </div>
         </div>
         <img class="van-sketch" src="sloop.webp" alt="Ink sketch of a cruising sloop under full sail" width="1120" height="560" />
       </header>
@@ -319,7 +320,7 @@
     <main id="race" hidden aria-labelledby="raceTitle">
       <nav class="race-bar screen" aria-label="Race report">
         <div class="race-wrap">
-          <button type="button" class="back" id="editSail">← <span>Edit plan</span></button>
+          <button type="button" class="back" id="editSail"><span aria-hidden="true">←</span> <span>Edit your power budget</span></button>
           <button type="button" id="raceImport" class="ghost-btn">Open file</button>
           <input type="file" id="raceFile" accept=".json,application/json" hidden/>
           <button type="button" id="raceSave" class="ghost-btn">Save file</button>
