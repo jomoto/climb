@@ -341,7 +341,11 @@ function runTrip(config, flow, record = false) {
   const dischargeAllowed = canDischarge(config);
   const maxDischargeWatts = dischargeAllowed ? (config.maxDischargeAmps ?? Infinity) * config.nominalVoltage : 0;
   let rateLossWh = 0;
-  const chargeEfficiency = config.chargeEfficiency ?? (STORAGE_EFFICIENCY_PCT[config.chemistry] ?? 92) / 100;
+  const energyEfficiency = config.chargeEfficiency ?? (STORAGE_EFFICIENCY_PCT[config.chemistry] ?? 92) / 100;
+  // Input Wh use charging voltage, while stored Wh use nominal voltage.
+  // Credit at most one stored Ah per incoming Ah. Use the tighter limit
+  // once, including during taper and when accounting for charging losses.
+  const chargeEfficiency = Math.min(energyEfficiency, config.nominalVoltage / config.chargeVoltage);
   const soc = wh => capacityWh ? wh / capacityWh * 100 : 0;
   const samples = record ? [{ hour: 0, socPct: soc(startWh) }] : null;
   const daily = record ? [] : null;
@@ -418,7 +422,7 @@ function runTrip(config, flow, record = false) {
   const hasUnservedLoad = unservedWh >= EPSILON;
   return {
     samples, daily, reservePct, nominalWh, capacityWh, startWh, storedWh, reserveWh,
-    minimumSocPct: soc(minimumWh), firstReserveHour, unservedWh, curtailedWh, chargeLossWh, chargeAllowed,
+    minimumSocPct: soc(minimumWh), firstReserveHour, unservedWh, curtailedWh, chargeLossWh, chargeAllowed, chargeEfficiency,
     dischargeAllowed, rateLossWh, hasUnservedLoad, passes: firstReserveHour == null && !hasUnservedLoad
   };
 }

@@ -97,6 +97,13 @@ outputs. Sizing reuses that engine.
   600 W input limit. With 90% assumed conversion efficiency, the maximum
   modeled output is 540 W before battery losses. Lower available vehicle
   power reduces that ceiling. Actual performance depends on the installation.
+- Appliances use available generation first. For surplus from solar, driving
+  and shore power, the forecast uses the lower of the chosen energy efficiency
+  and nominal voltage divided by charging voltage. This credits at most one
+  stored Ah per Ah delivered, including during taper. For example, 50 A at
+  14.2 V for one hour supplies 710 Wh. With a 12.8 V nominal bank and 92%
+  efficiency, at most 640 Wh can be stored. A lower efficiency setting can
+  reduce that further. The displayed charger output is before these losses.
 - Battery capacity uses nominal voltage, health and an optional temperature
   override. The built-in estimates interpolate between LiFePO4, AGM or
   illustrative NMC data points. Verify NMC voltages and limits for the pack.

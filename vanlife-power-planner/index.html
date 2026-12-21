@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="styles.css?v=20261213-live" />
     <link rel="stylesheet" href="sail/link.css" />
-    <script type="module" src="app.js?v=20261221-sizing"></script>
+    <script type="module" src="app.js?v=20261221-charge"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your daily energy use and show the battery forecast.</noscript>
@@ -415,12 +415,13 @@
             <details class="advanced-settings">
               <summary>Battery &amp; charging details</summary>
               <p class="section-copy">Enter measured pack temperature and limits from your equipment manuals. Blank capacity uses a chemistry-specific estimate. Charging tapers near full. Set the taper start to 100% to turn it off.</p>
+              <p class="assumption-note" id="chargeEfficiencyNote"></p>
               <label id="nmcCheck" class="checkbox-field" hidden><input id="nmcVerified" type="checkbox" /> I checked the NMC pack voltages and limits against its specifications.</label>
               <div class="planning-fields">
                 <label>Battery temperature (°F)<input id="batteryTempF" type="number" min="-40" max="130" step="any" required value="77" /></label>
                 <label>Remaining battery health (%)<input id="healthPct" type="number" min="10" max="100" step="any" required value="100" /></label>
                 <label>Capacity at this temperature (%)<input id="batteryTempCapacityPct" type="number" min="0" max="100" step="any" placeholder="Use temperature curve" /></label>
-                <label>Charge-to-use energy efficiency (%)<input id="chargeEfficiencyPct" type="number" min="1" max="100" step="any" /></label>
+                <label>Charge-to-use energy efficiency (%)<input id="chargeEfficiencyPct" type="number" min="1" max="100" step="any" aria-describedby="chargeEfficiencyNote" /></label>
                 <label>Battery nominal voltage (V)<input id="nominalVoltage" type="number" min="1" max="60" step="any" required value="12.8" /></label>
                 <label>Charging voltage (V)<input id="chargeVoltage" type="number" min="1" max="60" step="any" required value="14.2" /></label>
                 <label>Battery charge current limit (A DC)<input id="maxChargeAmps" type="number" min="0" max="1000" step="any" required value="100" /></label>

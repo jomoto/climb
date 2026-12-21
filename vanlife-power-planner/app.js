@@ -3,7 +3,7 @@ import {
   RENOGY_40, drivingSchedule, drivingTrial, drivingTargets,
   pickSize, batteryCapacityFactor, buildLoadProfile, chargerOutput, availableDriveWatts, prepareTrip, simulateTrip,
   sizeBatteryForTrip, backupCurrentLimited, backupDemand, backupRuntime, sizeBackup, currentDemand, canDischarge, daylightForMonth, validateSettings
-} from './model.js?v=20261221-sizing';
+} from './model.js?v=20261221-charge';
 
 const DEVICE_LIBRARY = [
   {
@@ -3600,8 +3600,9 @@ function renderDriveTrial() {
     : enough ? 'This drive covers daily use and keeps your reserve.'
     : 'This trip works, but you draw down stored charge.' + more;
   const generation = dailyEnergy(sumDays(trip, 'alternatorWh') / days.length);
+  const stored = dailyEnergy(sumDays(trip, 'acceptedWh') / days.length);
   byId('driveReserve').textContent = `${formatValue(trip.reservePct, 1)}% reserve`;
-  byId('driveCharge').textContent = `Charger output up to ${generation} · Lowest charge ${formatValue(trip.minimumSocPct, 1)}% · Trip end ${formatValue(trip.daily.at(-1).endSocPct, 1)}%`;
+  byId('driveCharge').textContent = `Charger output up to ${generation} · Stored ${stored} · Lowest charge ${formatValue(trip.minimumSocPct, 1)}% · Trip end ${formatValue(trip.daily.at(-1).endSocPct, 1)}%`;
   if (dailyMinutes > 360) outcome.textContent += ' That’s a lot of driving. Consider using less power or adding a hookup.';
   const { path, y } = chartLine(trip);
   byId('driveCurve').innerHTML = `<path d="${path} L542,154 H42 Z" fill="currentColor" opacity=".1"/>
@@ -3733,8 +3734,8 @@ function renderDriveEstimate(config, schedule, trip, manual) {
     : `${fmt(hours)} ${hours === 1 ? 'hour' : 'hours'}`;
   const energy = dailyEnergy(average).replace(' ', '\u00a0');
   let estimate = custom
-    ? `Your driving schedule averages up to ${energy}.`
-    : `Up to ${energy} from ${duration} of driving.`;
+    ? `Your driving schedule gives up to ${energy} of charger output.`
+    : `Charger output up to ${energy} from ${duration} of driving.`;
   if (!schedule.some(day => day.driveHours > 0)) {
     estimate = 'No driving scheduled, so the charger adds 0 Wh/day.';
   } else if (!trip.chargeAllowed && !config.powerLoadsDuringLockout) {
@@ -3743,7 +3744,11 @@ function renderDriveEstimate(config, schedule, trip, manual) {
     estimate = 'No charger output. Driving adds 0 Wh/day.';
   }
   byId('driveEstimate').textContent = estimate;
-  const note = average > 0 ? 'Before appliance use and battery losses.' : '';
+  const driveOnly = !trip.daily.some(day => day.solarWh > 0 || day.shoreWh > 0);
+  const note = average <= 0 ? ''
+    : !trip.chargeAllowed || !config.maxChargeAmps ? 'The charger can power appliances, but the battery cannot charge.'
+    : driveOnly ? `The battery stores ${dailyEnergy(sumDays(trip, 'acceptedWh') / schedule.length)} on average after appliance use and charging losses.`
+    : `After powering appliances, the battery can store up to ${formatValue(trip.chargeEfficiency * 100, 2)}% of the remaining energy.`;
   byId('driveNote').textContent = custom ? `${note} Changing the hours here replaces each day’s driving hours.`.trim() : note;
 }
 
@@ -3899,6 +3904,10 @@ function renderForecast(plan, drivingOnly = false) {
   byId('sourceNote').textContent = byId('dataQuality').textContent;
   byId('dataQuality').hidden = !fallback;
   byId('chargeEfficiencyPct').placeholder = `${STORAGE_EFFICIENCY_PCT[state.chemistry]}% planning default`;
+  const effectivePct = formatValue(trip.chargeEfficiency * 100, 2);
+  byId('chargeEfficiencyNote').textContent = trip.chargeEfficiency < config.chargeEfficiency
+    ? `We cap charging efficiency at ${effectivePct}% (${nominalVoltage} V ÷ ${formatValue(config.chargeVoltage)} V) so the battery never gains more amp-hours than it receives.`
+    : `The forecast uses ${effectivePct}% charging efficiency. Each amp-hour delivered can add at most one amp-hour to the battery.`;
   const noChargeReason = !canDischarge(config) ? 'Battery discharge is locked out.'
     : noChargeCurrentLimited ? 'The battery alone cannot cover the scheduled running or startup demand.'
     : usableFraction <= 0 ? 'Starting charge must exceed the reserve.' : 'Check usable capacity or a requirement over 20,000 Ah.';

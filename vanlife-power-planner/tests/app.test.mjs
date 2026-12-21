@@ -117,6 +117,12 @@ test('replacement chargers use their own efficiency for the vehicle limit and pr
   assert.equal(run('lastPlan.suggestion.alternatorWatts'), 284);
   assert.equal(run('lastPlan.suggestion.battery.value'), 300);
   run('state.trip.vehicleMaxWatts = 570; calculate()');
+  // The new storage limit also rules out 100 Ah at 540 Wh/day. At 531 Wh/day
+  // the same upgrade works only with enough vehicle input for the full 500 W.
+  assert.ok(run('lastPlan.suggestion.battery.value > 100'));
+  run('state.loads.fan.customWatts = 88.5; state.trip.vehicleMaxWatts = 560; calculate()');
+  assert.equal(run('lastPlan.suggestion.alternatorWatts'), 284);
+  run('state.trip.vehicleMaxWatts = 570; calculate()');
   assert.equal(run('lastPlan.suggestion.alternatorWatts'), 500);
   assert.equal(run('lastPlan.suggestion.battery.value'), 100);
   const predicted = run('lastPlan.suggestion.result.minimumSocPct');
@@ -124,6 +130,28 @@ test('replacement chargers use their own efficiency for the vehicle limit and pr
     calculate();`);
   assert.ok(run('lastPlan.trip.passes && lastPlan.backupOK'));
   assert.equal(run('lastPlan.trip.minimumSocPct'), predicted);
+});
+
+test('48 minutes at 50 A leaves a 200 Ah Weekender below reserve without solar', () => {
+  const {run, element} = app();
+  run(`applyPreset('weekender'); setChargerRating('A', 50);
+    state.solar.enabled = false; state.installedAh = 200;
+    state.trip.schedule.forEach(day => day.driveHours = 0.8);
+    calculate();`);
+  assert.equal(run('lastPlan.trip.passes'), false);
+  assert.equal(run('lastPlan.trip.minimumSocPct.toFixed(1)'), '19.4');
+  assert.equal(run('lastPlan.tripMinimum.value'), 202);
+  assert.equal(run('lastPlan.minimumAh'), 174);
+  assert.equal(run('lastPlan.minimumBank.value'), 300);
+  assert.match(element('chargeEfficiencyNote').textContent, /90\.14%/);
+  assert.match(element('driveEstimate').textContent, /568\sWh\/day/);
+  assert.match(element('driveNote').textContent, /stores 441\sWh\/day/);
+  run('state.trip.chargeEfficiencyPct = 80; calculate()');
+  assert.match(element('chargeEfficiencyNote').textContent, /80%/);
+  assert.ok(run('lastPlan.tripMinimum.value > 202'));
+  run('state.trip.chargeEfficiencyPct = 100; calculate()');
+  assert.equal(run('lastPlan.tripMinimum.value'), 202);
+  assert.equal(run('buildSettingsPayload().defaults.trip.chargeEfficiencyPct'), 100);
 });
 
 test('battery voltage presets distinguish nominal energy and charger output voltage', () => {
@@ -216,9 +244,9 @@ test('moving the driving slider updates the forecast and hour inspector without 
   element('previewDrive').value = '95';
   run('renderDriveTrial()');
   assert.notEqual(element('batteryChart').innerHTML,empty);
-  assert.match(element('chartSummary').innerHTML,/86.3%.*91.3%/s);
-  assert.match(element('driveCharge').textContent,/86.3%.*91.3%/);
-  assert.match(element('hourReadout').textContent,/91.3% left/);
+  assert.match(element('chartSummary').innerHTML,/86\.3%.*90\.9%/s);
+  assert.match(element('driveCharge').textContent,/Stored 631 Wh\/day.*86\.3%.*90\.9%/);
+  assert.match(element('hourReadout').textContent,/90\.9% left/);
   assert.equal(element('dailyRecharge').textContent,'855 Wh/day');
   assert.equal(run("sumDays(lastPlan.trip,'solarWh')+sumDays(lastPlan.trip,'shoreWh')"),0);
   assert.equal(run('lastPlan.flow.flat().some(s=>s.solarWh || s.shoreWh)'),false);

@@ -23,12 +23,56 @@ test('DC-DC charger ratings use charging voltage, with independent power and bat
     startSocPct:30, maxChargeAmps:10, chargeEfficiency:1, taperStartPct:100};
   const result = simulateTrip(system, buildLoadProfile([], {inverterIdleWatts:0}), days(1, {driveHours:2}));
   close(result.daily[0].alternatorWh, 1400);
-  close(result.storedWh - result.startWh, 284);
+  close(result.storedWh - result.startWh, 10 * 2 * 12.8);
+  close(result.chargeLossWh, 284 - 256);
+  close(result.curtailedWh, 1400 - 284);
   assert.throws(() => validateSettings({defaults:{alternator:{outputAmps:1000},trip:{chargeVoltage:28.4}}}), /DC-DC output/);
 });
 
+test('stored Ah never exceed incoming Ah and lower energy efficiencies still apply', () => {
+  for (const [chemistry, nominalVoltage, chargeVoltage] of [
+    ['lifepo4', 12.8, 14.2], ['lifepo4', 25.6, 28.4], ['agm', 12, 14.4], ['nmc', 12, 14.2]
+  ]) {
+    const system = { ...config, chemistry, nominalVoltage, chargeVoltage, startSocPct:20,
+      batteryTempF:80, alternatorWatts:50 * chargeVoltage };
+    const schedule = days(1, {driveHours:1});
+    const empty = buildLoadProfile([]);
+    const trip = simulateTrip(system, empty, schedule);
+    close(trip.daily[0].alternatorWh, 50 * chargeVoltage);
+    close(trip.daily[0].acceptedWh, 50 * nominalVoltage);
+    close(trip.daily[0].endSocPct, 70);
+    close(trip.chargeLossWh, 50 * (chargeVoltage - nominalVoltage));
+    const lower = simulateTrip({...system, chargeEfficiency:.8}, empty, schedule);
+    close(lower.daily[0].acceptedWh, 50 * chargeVoltage * .8);
+  }
+});
+
+test('when the battery fills, only accepted input incurs charging losses', () => {
+  const system = {...config, startSocPct:90, alternatorWatts:710, taperStartPct:100};
+  const trip = simulateTrip(system, buildLoadProfile([]), days(1, {driveHours:1}));
+  // The last 10 Ah take 12 minutes at 50 A. The rest of the hour is unused.
+  close(trip.daily[0].acceptedWh, 128);
+  close(trip.chargeLossWh, 142 - 128);
+  close(trip.curtailedWh, 710 - 142);
+  close(trip.samples.find(point => point.socPct === 100).hour, 10.2);
+});
+
+test('the Ah limit applies once to combined surplus after simultaneous demand', () => {
+  const system = {...config, startSocPct:20, solarWatts:100, sunHours:2, solarEfficiency:1,
+    alternatorWatts:284, shoreAmps:10, chargeEfficiency:1};
+  const profile = buildLoadProfile([load({watts:142, startHour:10, hours:1})]);
+  const trip = simulateTrip(system, profile, days(1, {driveHours:1, shoreStartHour:10, shoreHours:1}));
+  const day = trip.daily[0];
+  close(day.directWh, 142);
+  close(day.solarWh, 200);
+  close(day.acceptedWh, (200 + 284 + 142 - 142) / 14.2 * 12.8);
+  close(day.curtailedWh, 0);
+  close(day.directWh + day.acceptedWh + trip.chargeLossWh, 200 + 284 + 142);
+});
+
 test('driving targets distinguish stored energy from the time needed to replenish a day', () => {
-  const system = { ...config, startSocPct:100, chargeEfficiency:1, taperStartPct:100,
+  // Match voltages to isolate ideal, loss-free charging in this example.
+  const system = { ...config, startSocPct:100, chargeVoltage:config.nominalVoltage, chargeEfficiency:1, taperStartPct:100,
     alternatorWatts:100, solarWatts:2000, shoreAmps:100 };
   const profile = buildLoadProfile([load({watts:20, hours:24})], {dcEfficiency:1, inverterIdleWatts:0});
   const trip = days(1,{shoreHours:24});
@@ -146,7 +190,7 @@ test('late charging in the same hour cannot cover an earlier load retroactively'
   close(trip.firstReserveHour, 10 + (64 - 25.6) / 400);
   close(trip.daily[0].directWh, 0);
   close(trip.daily[0].depletedWh, 36);
-  close(trip.storedWh, 100);
+  close(trip.storedWh, 100 * 12.8 / 14.2);
   assert.equal(trip.passes, false);
   assert.ok(trip.samples.some(sample => sample.hour === 10.16 && sample.socPct === 0));
 });
@@ -210,7 +254,7 @@ test('full batteries clip generation and current limits cap charge acceptance', 
   assert.ok(trip.curtailedWh > 0); close(trip.storedWh, trip.capacityWh);
   assert.ok(trip.samples.every(sample => sample.socPct <= 100));
   const limited = simulateTrip({ ...config, startSocPct: 0, alternatorWatts: 1000, maxChargeAmps: 1 }, buildLoadProfile([]), days(1, { driveHours: 1 }));
-  close(limited.daily[0].acceptedWh, 14.2 * 0.92);
+  close(limited.daily[0].acceptedWh, 12.8);
 });
 test('MPPT output limit is applied and no MPPT means no solar', () => {
   const profile = buildLoadProfile([]);
