@@ -134,6 +134,15 @@ function savePlan(plan, gear) {
   }
 }
 
+function usageTime(hours) {
+  if (hours > 0 && hours < 1) {
+    const minutes = Math.round(hours * 60);
+    return minutes ? minutes + ' min' : 'Under 1 min';
+  }
+  const rounded = Number(hours.toFixed(2));
+  return rounded + (rounded === 1 ? ' hour' : ' hours');
+}
+
 function showGear({ entries, duration, nominalVoltage }, gear) {
   const energyById = new Map(entries.map(item => [item.id, item.wh]));
   const totals = Object.fromEntries(groups.map(group => [group, 0]));
@@ -145,15 +154,32 @@ function showGear({ entries, duration, nominalVoltage }, gear) {
   for (const group of groups) setText(group + 'Total', energy(totals[group]));
 
   const satellites = gear.filter(load => load.enabled && ['mini', 'standard', 'iridium'].includes(load.id));
-  const satWh = satellites.reduce((sum, load) => sum + energyById.get(load.id), 0);
+  byId('satBudget').hidden = !satellites.length;
+  if (!satellites.length) return;
+
+  const single = satellites.length === 1 ? satellites[0] : null;
+  const period = duration % 24 ? `${duration}-hour` : `${duration / 24}-day`;
+  setText('satCaption', `${single?.name ?? 'Satellite total'} for your ${period} passage`);
+  const plannedWh = satellites.reduce((sum, load) => sum + energyById.get(load.id), 0);
   const starlink = satellites.filter(load => load.id !== 'iridium');
-  let message = satellites.length ? `Satellite use this passage is ${energy(satWh)} (${ampHours(satWh, nominalVoltage)}).` : '';
-  if (starlink.length === 1) {
-    const unit = starlink[0];
-    const difference = duration * unit.watts - energyById.get(unit.id);
-    if (difference > 0.01) message += ` Leaving ${unit.name} on the whole time adds ${energy(difference)}.`;
+  const unit = starlink.length === 1 ? starlink[0] : null;
+  // Keep Iridium's draw fixed in both totals when both devices are aboard.
+  const extraWh = unit ? duration * unit.watts - energyById.get(unit.id) : 0;
+  function displayRow(id, label, wh) {
+    const [name, energyCell, chargeCell] = byId(id).cells;
+    name.textContent = label;
+    // Use a single energy unit across both rows, even if only one exceeds 1 kWh.
+    energyCell.textContent = plannedWh >= 1000 ? energy(wh) : format(wh) + ' Wh';
+    chargeCell.textContent = ampHours(wh, nominalVoltage);
   }
-  setText('satBudget', message);
+  let planLabel = 'Your plan';
+  if (single && unit) {
+    const runtime = entries.find(entry => entry.id === unit.id).runtime;
+    planLabel = duration % 24 ? usageTime(runtime) + ' total' : usageTime(unit.hours) + ' a day';
+  }
+  displayRow('satPlan', planLabel, plannedWh);
+  byId('satAlways').hidden = extraWh < 0.01;
+  if (extraWh >= 0.01) displayRow('satAlways', single ? 'Always on' : unit.name + ' always on', plannedWh + extraWh);
 }
 
 function showForecast(result, plan) {
@@ -270,7 +296,8 @@ function recalculate() {
   byId('inputIssue').hidden = !issue;
   setText('inputIssue', issue);
   if (issue) {
-    for (const id of ['navUse', 'navSize', 'chargeNote', 'satBudget', 'batteryNote']) setText(id, '—');
+    byId('satBudget').hidden = true;
+    for (const id of ['navUse', 'navSize', 'chargeNote', 'batteryNote']) setText(id, '—');
     for (const group of groups) setText(group + 'Total', '—');
     for (const { total } of rows.values()) total.textContent = '—';
     setText('arrivalTime', issue);

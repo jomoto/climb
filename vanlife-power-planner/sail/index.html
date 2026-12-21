@@ -10,8 +10,8 @@
     <meta name="description" content="Estimate house battery use on a sailboat away from shore power. Plan for autopilot, navigation, Starlink, Iridium, refrigeration, solar and more." />
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="../styles.css?v=20261213-live" />
-    <link rel="stylesheet" href="sail.css?v=hours" />
-    <script type="module" src="app.js?v=hours"></script>
+    <link rel="stylesheet" href="sail.css?v=satellite" />
+    <script type="module" src="app.js?v=satellite"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -119,7 +119,15 @@
                   Satellite &amp; radio <span id="radioTotal"></span>
                 </summary>
                 <div id="radio"></div>
-                <p class="group-note" id="satBudget"></p>
+                <div class="group-note" id="satBudget" hidden>
+                  <table>
+                    <caption id="satCaption"></caption>
+                    <tbody>
+                      <tr id="satPlan"><th scope="row"></th><td></td><td></td></tr>
+                      <tr id="satAlways"><th scope="row"></th><td></td><td></td></tr>
+                    </tbody>
+                  </table>
+                </div>
               </details>
               <details class="load-group" open>
                 <summary>

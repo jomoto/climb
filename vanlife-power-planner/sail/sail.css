@@ -65,6 +65,12 @@
 #arrivalTime { min-height: 1.36rem; color: var(--accent); font-weight: 500; }
 .group-note { color: var(--muted); font-size: .88rem; margin: 0 1.1rem .95rem; }
 .group-note:empty, .notice:empty { display: none; }
+#satBudget { border-top: 1px solid var(--rule); padding-top: .7rem; }
+#satBudget table { border-collapse: collapse; width: 100%; font-size: inherit; }
+#satBudget caption { color: var(--ink); text-align: left; font-weight: 600; padding-bottom: .25rem; }
+#satBudget th { text-align: left; font-weight: 400; padding: .16rem 0; }
+#satBudget td { padding: .16rem 0 .16rem .6rem; text-align: right; white-space: nowrap; }
+#satPlan td { color: var(--accent); font-weight: 600; }
 .load-details > summary { width: 4.6rem; justify-content: flex-end; }
 .start { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .4rem; color: var(--ink); font-weight: 500; }
 .start select { min-height: 2.1rem; font-size: .875rem; padding-block: .25rem; width: auto; }
