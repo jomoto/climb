@@ -1,0 +1,169 @@
+@media screen {
+  :root {
+    --ink: #152f40;
+    --muted: #4a6370;
+    --accent: #106377;
+    --accent-hover: #104756;
+    --accent-soft: #e3eff0;
+    --rule: #d2dee0;
+    --field-border: #81969b;
+    --focus: #0b6877;
+    --chart-paper: #10364a;
+    --chart-line: #8ae2da;
+    --chart-muted: #d3e4e9;
+    --chart-rule: #436275;
+    --chart-reserve: #ffc590;
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #14232e;
+    --surface: #1d303d;
+    --ink: #f2f1e8;
+    --muted: #bfd1d8;
+    --accent: #91d9db;
+    --accent-hover: #c2e8ec;
+    --on-accent: #10313c;
+    --accent-soft: #294654;
+    --rule: #405664;
+    --field-border: #809ba8;
+    --focus: #81e0da;
+    --chart-paper: #173d52;
+    --chart-rule: #527080;
+  }
+}
+
+#printPlan {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .5rem 0;
+  border: 0;
+  background: none;
+  font-size: .91rem;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+}
+#printPlan:hover { text-decoration: underline; text-underline-offset: .2em; }
+.hero .van-sketch { width: min(35%, 23rem); margin-right: 4%; }
+.preset-btn { min-height: 3.8rem; gap: .7rem; }
+.preset-btn small { display: block; font-size: .83rem; font-weight: 400; margin-top: .15rem; }
+.timing { grid-template-columns: 1fr 1fr 1.2fr; margin: 1.15rem 0 .6rem; }
+.planning-fields label, .custom-load-form label { font-size: .93rem; color: var(--ink); }
+.planning-fields :is(input, select), .custom-load-form input { font-weight: 450; }
+.planning-fields select, .start select {
+  appearance: none;
+  padding-right: 1.5rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right .8rem center, right .51rem center;
+  background-size: .3rem .3rem;
+  background-repeat: no-repeat;
+}
+.planning-fields p { align-self: center; }
+#passage + .panel-section { margin-top: 1.55rem; padding-top: 1.6rem; }
+#arrivalTime { min-height: 1.36rem; color: var(--accent); font-weight: 500; }
+.group-note { color: var(--muted); font-size: .88rem; margin: 0 1.1rem .95rem; }
+.group-note:empty, .notice:empty { display: none; }
+.load-runtime { margin-right: 0; grid-template-columns: auto minmax(0,1fr) 4.45rem auto; }
+.start { display: flex; align-items: center; gap: .45rem; }
+.start select { min-height: 2.1rem; font-size: .875rem; padding-block: .25rem; width: auto; }
+.load-card .checkbox-field { margin: .6rem 0 .2rem 3rem; }
+.load-card.disabled .checkbox-field { display: none; }
+.device-total { white-space: nowrap; }
+.load-card .text-btn { justify-self: end; margin: .25rem 0 0; }
+.load-card.disabled .unit-field input:disabled { opacity: 1; color: var(--muted); }
+#charging .checkbox-field { align-items: center; gap: .5rem; font-size: 1rem; font-weight: 600; color: var(--ink); }
+#charging input[type="checkbox"] { width: 1.05rem; height: 1.05rem; margin: 0; }
+#solarFields { padding-bottom: .9rem; border-bottom: 1px solid var(--rule); margin-bottom: .9rem; }
+.model-notes, #battery .button-row { margin-top: 1rem; }
+#saveStatus { flex: 1; min-width: 11em; }
+.trip-result { padding-bottom: 0; }
+#tripVerdict { line-height: 1.25; }
+.plot { position: relative; margin-block: .55rem .25rem; }
+#batteryChart { margin: 0; width: 100%; }
+#batteryChart text { font-size: 16px; }
+#batteryChart .night { fill: #001524; opacity: .34; }
+#batteryChart .boat { fill: var(--chart-ink); stroke: var(--chart-paper); stroke-width: .8; }
+#batteryChart .boat-flag { fill: var(--chart-reserve); }
+#explore {
+  position: absolute;
+  left: 9.2%;
+  top: 0;
+  width: 87.3%;
+  height: 100%;
+  opacity: 0;
+  cursor: crosshair;
+}
+#explore::-webkit-slider-thumb { height: 100%; width: 1px; }
+#explore::-moz-range-thumb { height: 100%; width: 1px; }
+.plot:has(:focus-visible) { outline: 2px solid var(--chart-line); outline-offset: 2px; }
+.plot-caption { display: flex; align-items: center; justify-content: space-between; color: var(--chart-muted); font-size: .83rem; margin-bottom: .85rem; }
+.night-key { display: flex; align-items: center; gap: .4rem; }
+.night-key::before { content: ""; width: .74rem; height: .74rem; margin: -.2rem .1rem 0 0; border-radius: 50%; box-shadow: -.18rem .15rem var(--chart-muted); }
+.chart-summary { border-bottom: none; padding-block: 1rem 1.3rem; }
+#shortfallRow, #shortfallRow dt { color: var(--warning); }
+#budget h3 { margin: .3rem 0; }
+.result-ledger dd { font-size: .95rem; }
+.result-ledger small { font-size: .81rem; }
+.breakdown { padding: .3rem 0 1rem; }
+.break-fill, .break-track { border-radius: 2px; }
+.caution { border-top: 1px solid var(--rule); padding: 1rem 0; }
+.return { display: none; }
+.size-answer .assumption-note { margin-top: .4rem; }
+
+@media screen and (min-width: 861px) {
+  .app-grid { padding-bottom: .75rem; }
+  .controls-panel { padding-bottom: 3.75rem; }
+}
+
+@media (max-width: 1110px) {
+  .load-runtime { padding-left: 0; }
+  .preset-btn { gap: .4rem; }
+  #batteryChart text { font-size: 18px; }
+}
+@media (max-width: 860px) {
+  .hero .van-sketch { width: 36%; margin-right: 0; }
+  .return { display: inline-block; }
+  .unit-field input[type="number"], .start select, .planning-fields :is(select, input[type="number"]) { font-size: 1rem; }
+  .start select { min-height: 2.4rem; }
+}
+@media (max-width: 610px) {
+  .hero .van-sketch { width: 100%; }
+  .hero { grid-template-columns: 1.3fr 1fr; }
+  .preset-btn small { font-size: .77rem; }
+  .planning-fields { column-gap: .58rem; }
+  .planning-fields label { font-size: .85rem; }
+  .group-note { margin-inline: .8rem; }
+  .load-runtime { gap: .5rem; grid-template-columns: auto minmax(2.7rem, 1fr) 3.95rem auto; }
+  .load-card .checkbox-field { margin-left: 0; }
+  #batteryChart text { font-size: clamp(16px, 5.4vw, 22px); }
+}
+@media (max-width: 450px) {
+  #printPlan .icon { display: none; }
+  #printPlan { font-size: .85rem; }
+  .load-group > summary { gap: .4rem; font-size: .93rem; }
+  .load-group > summary > span { font-size: .82rem; white-space: nowrap; }
+  .load-group > summary::before { margin-inline: .1rem; }
+  .device-total { max-width: none; }
+  .load-runtime .hours-label { font-size: .76rem; }
+  .start { gap: .2rem; }
+  .start select { font-size: .92rem; }
+  .plot-caption { font-size: .79rem; }
+}
+@media (max-width: 375px) {
+  .load-runtime { grid-template-columns: auto 1fr 4rem; }
+  .start { grid-column: 1/-1; justify-content: end; gap: .5rem; }
+  .site-home .icon { display: none; }
+  .chart-summary dt { font-size: .74rem; }
+  .timing input, .timing select, .start select { padding-left: .25rem; }
+  .night-key { display: none; }
+}
+@media print {
+  .plot { max-width: 27rem; }
+  .plot-caption, #explore { display: none; }
+  #batteryChart .night { fill: #cddde4; }
+  .breakdown, .result-section { break-inside: avoid; }
+  .break-fill { print-color-adjust: exact; }
+  .result-details > summary { display: none; }
+}

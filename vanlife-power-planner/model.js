@@ -308,10 +308,15 @@ function acceptedCharge(inputWh, hours, efficiency, roomWh, capacityWh, limitW, 
   return Math.min(normal, linear - (roomWh - linear + offset) * Math.expm1(-slope * efficiency * taperedHours));
 }
 
+// An adapter can add generation that doesn't use one of the built-in schedules.
+function generation(segment) {
+  return segment.solarWh + segment.alternatorWh + segment.shoreWh + (segment.otherWh ?? 0);
+}
+
 export function currentDemand(flow, voltage) {
   let running = 0, peak = 0, hour = 0;
   for (const day of flow) for (const s of day) {
-    const supplied = (s.solarWh + s.alternatorWh + s.shoreWh) / s.duration;
+    const supplied = generation(s) / s.duration;
     const amps = (s.runningWatts - supplied) / voltage;
     if (amps > running) { running = amps; hour = s.start; }
     peak = Math.max(peak, (s.peakWatts - supplied) / voltage);
@@ -350,7 +355,7 @@ function runTrip(config, flow, record = false) {
     } : null;
     for (const segment of segments) {
       const { start, end, duration, loadWh, solarWh, alternatorWh, shoreWh } = segment;
-      const generationWh = solarWh + alternatorWh + shoreWh;
+      const generationWh = generation(segment);
       const directWh = Math.min(generationWh, loadWh);
       const surplusWh = generationWh - directWh;
       const availableChargeWh = Math.min(surplusWh, maxChargeWatts * duration);
@@ -386,6 +391,7 @@ function runTrip(config, flow, record = false) {
       summary.solarWh += solarWh;
       summary.alternatorWh += alternatorWh;
       summary.shoreWh += shoreWh;
+      if (segment.otherWh != null) summary.otherWh = (summary.otherWh ?? 0) + segment.otherWh;
       summary.directWh += directWh;
       summary.acceptedWh += chargedWh;
       summary.curtailedWh += wastedWh;

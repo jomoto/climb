@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script defer src="/assets/clean-url.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sailboat Power Planner · Shino Jomoto</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23106377'/%3E%3Cpath d='M15 4v16H4zM18 8v12h10zM3 22h26l-5 6H8z' fill='ivory'/%3E%3Cpath d='M17 3v5l9-2z' fill='%23ff9367'/%3E%3C/svg%3E" />
+    <link rel="canonical" href="https://shinojomoto.com/vanlife-power-planner/sail/" />
+    <meta name="description" content="Estimate house battery use on a sailboat away from shore power. Plan for autopilot, navigation, Starlink, Iridium, refrigeration, solar and more." />
+    <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
+    <link rel="stylesheet" href="../styles.css?v=20261213-live" />
+    <link rel="stylesheet" href="sail.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
+    <a class="skip-link" href="#passage">Skip to planner</a>
+    <header class="masthead">
+      <div class="layout masthead-inner">
+        <a class="site-home" href="../"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m7-7-7 7 7 7"/></svg> Back to the van</a>
+        <div class="tools">
+          <button id="printPlan" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 15h12v6H6zM17 12h1"/></svg>Print plan</button>
+          <div class="theme-toggle" id="themeToggle" role="radiogroup" aria-label="Color theme">
+            <label>
+              <input type="radio" name="theme" value="light" autocomplete="off" />
+              <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Light</span>
+            </label>
+            <label>
+              <input type="radio" name="theme" value="dark" autocomplete="off" />
+              <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.5A9.2 9.2 0 0 1 10.5 3 9.2 9.2 0 1 0 21 13.5Z"/></svg>Dark</span>
+            </label>
+          </div>
+          <script>
+            // Apply the saved theme as soon as the header is parsed, before the planner loads.
+            (() => {
+              const picker = document.getElementById('themeToggle');
+              const key = 'vanlife-power-theme';
+              let theme;
+              try { theme = localStorage.getItem(key); } catch {}
+              if (theme !== 'light' && theme !== 'dark') {
+                theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+              }
+              document.documentElement.dataset.theme = theme;
+              picker.querySelector(`input[value="${theme}"]`).checked = true;
+              picker.addEventListener('change', ({ target }) => {
+                document.documentElement.dataset.theme = target.value;
+                try { localStorage.setItem(key, target.value); } catch {}
+              });
+            })();
+          </script>
+        </div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <header class="hero">
+        <div>
+          <h1>Sailboat power planner</h1>
+          <p class="subtitle">How long will your house batteries last under sail?</p>
+        </div>
+        <img class="van-sketch" src="sloop.webp" alt="Ink sketch of a cruising sloop under full sail" width="1120" height="560" />
+      </header>
+
+      <nav class="planner-nav" aria-label="Planner sections">
+        <div class="planner-links">
+          <a href="#passage" aria-current="step"><span>1</span>Passage</a>
+          <a href="#gear"><span>2</span>Gear</a>
+          <a href="#charging"><span>3</span>Charging</a>
+          <a href="#battery"><span>4</span>Battery</a>
+        </div>
+        <a class="results-link" href="#results">
+          <span class="nav-stat">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></svg>
+            Passage use <strong id="navUse"></strong>
+          </span>
+          <span class="nav-stat">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="6" width="18" height="12" rx="2"/><path d="M22.5 10v4M5 10v4m4-4v4m4-4v4"/></svg>
+            Bank estimate <strong id="navSize"></strong>
+          </span>
+          <span class="results-link-label"><span id="navVerdict">Forecast</span> <span aria-hidden="true">↘</span></span>
+        </a>
+      </nav>
+
+      <div class="app-grid">
+        <div class="controls-panel" id="planner-controls">
+          <section class="panel-section" id="passage" aria-labelledby="passage-title">
+            <h2 id="passage-title">How long are you sailing?</h2>
+            <p class="section-copy">Pick a passage or enter your own time away from shore power.</p>
+            <div class="presets" role="group" aria-label="Passage duration">
+              <button class="preset-btn" type="button" data-duration="8">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+                <span>Day sail<small>8 hours</small></span>
+              </button>
+              <button class="preset-btn" type="button" data-duration="24">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.5A9.2 9.2 0 0 1 10.5 3 9.2 9.2 0 1 0 21 13.5ZM17 3v6m-3-3h6"/></svg>
+                <span>Overnight<small>24 hours</small></span>
+              </button>
+              <button class="preset-btn" type="button" data-duration="72">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2v12H4zM16 6v8h5zM2 17h20l-3 4H6z"/></svg>
+                <span>Offshore<small>3 days</small></span>
+              </button>
+            </div>
+            <div class="planning-fields timing">
+              <label>Days<input id="days" type="number" min="0" max="90" value="3" inputmode="numeric" required /></label>
+              <label>Hours<input id="hours" type="number" min="0" max="23" value="0" inputmode="numeric" required /></label>
+              <label>Cast off at<select id="departure" required></select></label>
+            </div>
+            <p id="arrivalTime" class="assumption-note"></p>
+          </section>
+
+          <section class="panel-section" id="gear" aria-labelledby="gear-title">
+            <h2 id="gear-title">What’s running on board?</h2>
+            <p class="section-copy">Set daily hours and start times. Totals cover just your passage.</p>
+            <div class="loads-grid">
+              <details class="load-group" open>
+                <summary>
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4a11 11 0 0 0 16 16L4 4ZM7 16l-3 6h11l-2-3m-1-7 4-4M14 3a7 7 0 0 1 7 7"/></svg>
+                  Satellite &amp; radio <span id="radioTotal"></span>
+                </summary>
+                <div id="radio"></div>
+                <p class="group-note" id="satBudget"></p>
+              </details>
+              <details class="load-group" open>
+                <summary>
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m17 7-3 7-7 3 3-7z"/></svg>
+                  Navigation &amp; steering <span id="navTotal"></span>
+                </summary>
+                <div id="nav"></div>
+                <p class="group-note">Use the autopilot’s average draw in the sea state you expect. Adjust the navigation light schedule to local dusk and dawn.</p>
+              </details>
+              <details class="load-group" open>
+                <summary>
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h14v6a7 7 0 0 1-14 0zM17 7h2a3 3 0 0 1 0 6h-2M2 21h18"/></svg>
+                  Cabin &amp; galley <span id="cabinTotal"></span>
+                </summary>
+                <div id="cabin"></div>
+                <p class="group-note">For a fridge that cycles on and off, use its average watts over 24 hours. A 45 W compressor running 40% of the time averages 18 W.</p>
+              </details>
+              <details class="load-group" open>
+                <summary>
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C10 6 5 10 5 14a7 7 0 1 0 14 0C19 10 14 6 12 2ZM8 14q0 3 3 4"/></svg>
+                  Water &amp; pumps <span id="waterTotal"></span>
+                </summary>
+                <div id="water"></div>
+              </details>
+              <details class="load-group" id="extraGroup" open hidden>
+                <summary>Other gear <span id="customTotal"></span></summary>
+                <div id="custom"></div>
+              </details>
+            </div>
+            <form id="addGear" class="custom-load-form">
+              <label>Other gear<input id="customLoadName" type="text" maxlength="60" placeholder="Freezer, windlass, SSB radio…" required /></label>
+              <button class="ghost-btn" type="submit">Add gear</button>
+            </form>
+            <details class="model-notes">
+              <summary>Where do the watt estimates come from?</summary>
+              <p class="section-copy">Start with these examples, then check your battery monitor. Enter average watts at the house bank, including adapter or inverter losses. Multiply amps by volts to get watts. Each device runs in one block per day, starting at the selected local time. Enter 0.25 hours for 15 minutes.</p>
+              <p class="section-copy"><a href="https://starlink.com/us/support/article/18836c7e-2d97-6153-fe67-c18427bd0558">Starlink</a> lists averages of 20–40 W for Mini and 75–100 W for Standard 4 at the AC input. <a href="https://help.predictwind.com/en/articles/8347007-go-exec-frequently-asked-questions">PredictWind</a> estimates 15 W during Iridium GO! exec transfers and 5 W in standby. Switched-off devices draw nothing in this model.</p>
+              <p class="section-copy">The <a href="https://www8.garmin.com/manuals/webhelp/GUID-3E67C80C-0812-4EEC-BC60-699751B9CF6F/EN-US/GUID-72628CEC-1A5A-4DFD-96B1-B53C2C070E33.html">chartplotter</a>, <a href="https://www8.garmin.com/manuals/webhelp/GUID-61A42529-ECEC-4B79-9F77-A5D87D90A579/EN-US/GUID-81E59066-7F68-4BA5-972F-5D8DB7631A03.html">AIS</a> and <a href="https://www.raymarine.com/en-us/our-products/marine-radar/quantum/quantum-q24c-radome">radar</a> estimates use example models. Other loads are illustrative.</p>
+            </details>
+          </section>
+
+          <section class="panel-section" id="charging" aria-labelledby="charging-title">
+            <h2 id="charging-title">What charges the bank at sea?</h2>
+            <p class="section-copy">This plan assumes no shore power or engine charging.</p>
+            <label class="checkbox-field"><input id="solar" type="checkbox" checked />Solar panels</label>
+            <div id="solarFields" class="planning-fields">
+              <label>Panel rating (W)<input id="panels" type="number" required min="0" max="10000" value="300" inputmode="numeric" /></label>
+              <label>Peak sun hours per day<input id="sunHours" type="number" required min="0" max="12" step="any" value="4" inputmode="decimal" /></label>
+              <label>Output after losses (%)<input id="yieldPct" type="number" required min="0" max="100" value="75" inputmode="numeric" /></label>
+              <p class="assumption-note">Lower the output for shade from sails or rigging. Sunlight peaks at noon between 06:00 and 18:00.</p>
+            </div>
+            <div class="planning-fields">
+              <label>Wind generator (W)<input id="wind" type="number" required min="0" max="5000" step="any" value="0" inputmode="decimal" /></label>
+              <label>Hydrogenerator (W)<input id="hydro" type="number" required min="0" max="5000" step="any" value="0" inputmode="decimal" /></label>
+            </div>
+            <p class="assumption-note">Use average delivered watts for wind and water over the whole sail. Include calm periods and time with the generator stowed.</p>
+            <p class="notice" id="chargeNote"></p>
+          </section>
+
+          <section class="panel-section" id="battery" aria-labelledby="battery-title">
+            <h2 id="battery-title">What’s in your house bank?</h2>
+            <p class="section-copy">Enter the bank that powers your gear. Leave the engine starting battery out of this estimate.</p>
+            <div class="planning-fields">
+              <label>Bank capacity (Ah)<input id="batteryAh" type="number" required min="1" max="20000" value="400" inputmode="numeric" /></label>
+              <label>System voltage<select id="voltage"><option value="12">12 V</option><option value="24">24 V</option><option value="48">48 V</option></select></label>
+              <label>Battery type<select id="chemistry"><option value="lifepo4">LiFePO₄</option><option value="agm">AGM</option></select></label>
+              <label>Starting charge (%)<input id="startSocPct" type="number" required min="0" max="100" value="100" inputmode="numeric" /></label>
+              <label>Reserve to keep (%)<input id="reservePct" type="number" required min="0" max="100" value="20" inputmode="numeric" /></label>
+              <p class="assumption-note" id="batteryNote"></p>
+            </div>
+            <div class="button-row">
+              <button class="ghost-btn" id="resetPlan" type="button">Reset plan</button>
+              <p class="settings-status" id="saveStatus"></p>
+            </div>
+          </section>
+        </div>
+        <aside class="results-panel" id="results" tabindex="-1" aria-label="Passage forecast">
+          <div class="results-heading">
+            <h2>Forecast</h2>
+            <a class="back-to-inputs" href="#passage">Edit passage ↑</a>
+          </div>
+          <p id="inputIssue" role="alert" class="notice" hidden></p>
+          <section class="trip-result" id="forecast">
+            <div class="forecast-heading">
+              <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="6" width="18" height="12" rx="2"/><path d="M22.5 10v4M5 10v4m4-4v4m4-4v4"/></svg>Battery forecast</h3>
+              <span id="bankLabel"></span>
+            </div>
+            <div aria-live="polite" aria-atomic="true">
+              <h2 id="tripVerdict"></h2>
+              <p id="tripAdvice"></p>
+            </div>
+            <div class="plot">
+              <svg id="batteryChart" role="img" viewBox="0 0 520 202" aria-label="Remaining house battery charge over time"></svg>
+              <input id="explore" type="range" min="0" step="1" aria-label="Explore the battery forecast by hour" />
+            </div>
+            <div class="plot-caption">
+              <span id="chartTime"></span>
+              <span class="night-key">Night</span>
+            </div>
+            <dl class="chart-summary">
+              <div class="low-stat"><dt>Lowest</dt><dd id="low"></dd></div>
+              <div class="end-stat"><dt>At landfall</dt><dd id="arrival"></dd></div>
+              <div class="reserve-stat"><dt>Reserve</dt><dd id="reserve"></dd></div>
+            </dl>
+          </section>
+          <section class="size-answer">
+            <h3 id="bankSize"></h3>
+            <p id="goalStatus"></p>
+            <p class="assumption-note">This covers energy use only. Check peak current and allow for poor weather.</p>
+          </section>
+          <section class="result-section" id="budget">
+            <h3>Passage energy</h3>
+            <dl class="result-ledger">
+              <div><dt>Daily use <small>Full 24 hours</small></dt><dd id="dailyUse"></dd></div>
+              <div><dt>Total use <small id="elapsed"></small></dt><dd id="totalUse"></dd></div>
+              <div><dt>Generated at sea</dt><dd id="generation"></dd></div>
+              <div><dt>Used directly or stored</dt><dd id="delivered"></dd></div>
+              <div id="shortfallRow"><dt>Unmet demand</dt><dd id="shortfall"></dd></div>
+            </dl>
+          </section>
+          <details class="result-details" id="breakdown">
+            <summary>Where does the power go?</summary>
+            <div class="breakdown" id="consumers"></div>
+          </details>
+          <details class="result-details">
+            <summary>How the forecast works</summary>
+            <p class="section-copy">Power goes to running gear first. The bank stores surplus energy until full. Estimated storage efficiency is 92% for lithium and 85% for AGM. The estimate uses nominal capacity, with a correction for higher AGM discharge rates.</p>
+            <p class="section-copy">The minimum bank is the smallest whole Ah capacity that covers this passage without dipping below reserve. The model assumes the same sun and equipment schedule each day. Try switching off solar to see the effect of poor weather.</p>
+          </details>
+          <p class="assumption-note caution">Use this as an estimate. Check actual draw, battery condition and charging limits on board. Allow extra power for bad weather, delays and essential equipment.</p>
+          <a href="#passage" class="return">Edit passage ↑</a>
+        </aside>
+      </div>
+    </main>
+
+    <template id="gearRow">
+      <div class="load-card">
+        <div class="load-title">
+          <button class="device-toggle" role="switch" type="button">
+            <span class="switch-track" aria-hidden="true"></span><span class="name"></span>
+          </button>
+          <label class="unit-field watts"><input type="number" required min="0" max="20000" step="any" inputmode="decimal" /> W</label>
+          <span class="device-total"></span>
+        </div>
+        <div class="load-runtime">
+          <label class="hours-label">Hours/day</label>
+          <input class="slider" type="range" min="0" max="24" step="0.25" />
+          <label class="unit-field runtime"><input type="number" required min="0" max="24" step="any" inputmode="decimal" /> h</label>
+          <label class="start">From <select></select></label>
+        </div>
+      </div>
+    </template>
+  </body>
+</html>
