@@ -122,7 +122,8 @@ iframe {
     position: absolute;
     z-index: 1;
     left: 24px;
-    right: 24px;
+    /* Keep the last letters clear of the angled corner. */
+    right: max(24px, min(10%, 6vh));
     bottom: 20px;
     display: flex;
     justify-content: space-between;
@@ -139,24 +140,88 @@ iframe {
 }
 
 .home-nav {
+    --icon-size: 1.35em;
     display: flex;
-    justify-content: center;
     flex-wrap: wrap;
-    column-gap: clamp(22px, 4vw, 64px);
+    justify-content: center;
+    column-gap: clamp(8px, 6vw - 45px, 52px);
 }
 
 .nav-item {
-    position: relative;
-    min-height: 62px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4em;
-    padding: 8px 10px;
-    font-size: clamp(0.9rem, 1.53vw, 1.152rem);
-    text-align: center;
+    gap: 0.35em;
+    min-height: 62px;
+    padding: 8px 6px;
+    font-size: clamp(0.9rem, 1.32vw, 1.152rem);
     text-wrap: balance;
     transition: color 180ms ease;
+}
+
+.nav-icon {
+    position: relative;
+    flex: none;
+    width: var(--icon-size);
+    height: var(--icon-size);
+    pointer-events: none;
+}
+
+.nav-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 1px 1px #0004);
+    transform: var(--rest, none);
+    transition: transform 280ms ease-out;
+}
+
+.nav-icon.envelope {
+    --rest: rotate(-9deg) scale(.93);
+    --lift: translateY(-14%) rotate(4deg);
+}
+
+.nav-icon.carabiner {
+    --lift: translateY(-8%) rotate(-22deg) scale(1.08);
+}
+
+.nav-icon.map {
+    width: calc(var(--icon-size) * 1.1);
+    --lift: translateY(-9%) rotate(-6deg) scale(1.08);
+}
+
+.nav-icon.burrito {
+    --rest: scale(.93);
+    --lift: translateY(-8%) rotate(-16deg);
+}
+
+.nav-icon.sprinter {
+    width: calc(var(--icon-size) * 1.42);
+    --lift: translateX(-10%);
+}
+
+.nav-icon svg {
+    position: absolute;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.3;
+    stroke-linecap: round;
+    opacity: 0;
+    transition: opacity 180ms ease;
+}
+
+.nav-icon .waves {
+    color: #89d6d5;
+    width: 100%;
+    bottom: -3%;
+    left: 0;
+}
+
+.nav-icon .steam {
+    color: #fff0cf;
+    width: 40%;
+    top: -22%;
+    right: 11%;
 }
 
 .external-link-mark {
@@ -164,22 +229,21 @@ iframe {
     font-size: 0.8em;
 }
 
-.nav-item::after {
-    content: "";
-    position: absolute;
-    inset: calc(50% + 0.9em) 10px auto;
-    height: 2px;
-    background: currentColor;
-    transform: scaleX(0);
-    transition: transform 200ms ease-out;
-}
-
 .nav-item:is(:hover, :focus-visible, :active) {
     color: var(--nav-hover);
 }
 
-.nav-item:is(:hover, :focus-visible, :active)::after {
-    transform: scaleX(1);
+.nav-item:is(:hover, :focus-visible, :active) .nav-icon svg {
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .nav-item:is(:hover, :focus-visible, :active) .nav-icon img {
+        transform: var(--lift);
+        transition-timing-function: cubic-bezier(.2, .8, .18, 1.3);
+        /* Spring curve sampled from Motion. */
+        transition: transform 600ms linear(0, .17, .503, .814, 1.019, 1.113, 1.123, 1.091, 1.048, 1.013, .992, .984, .986, .99, .996, 1, 1.002, 1.002, 1, 1);
+    }
 }
 
 .home a:focus-visible,
@@ -479,13 +543,10 @@ body.about {
         justify-self: stretch;
     }
 
-    .home-nav .nav-item:last-child:nth-child(odd) {
-        grid-column: 1 / -1;
-    }
-
-    .nav-item {
-        min-height: 56px;
-        font-size: 0.9rem;
+    .home-nav {
+        width: min(100%, 580px);
+        justify-self: center;
+        column-gap: 32px;
     }
 
     .climbing-reports {
@@ -544,10 +605,23 @@ body.about {
 @media (max-width: 760px) {
     .home-nav {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: 0;
+        grid-template-columns: 1.08fr 1fr;
+        column-gap: 12px;
         width: min(100%, 460px);
-        justify-self: center;
+    }
+
+    .nav-item {
+        min-height: 52px;
+        padding-inline: 0;
+        font-size: clamp(0.82rem, 3.65vw, 1rem);
+    }
+
+    .nav-item:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+    .home .nav-item:focus-visible {
+        outline-offset: 0;
     }
 
     .climbing .site-header {
@@ -589,7 +663,8 @@ body.about {
 
 @media (prefers-reduced-motion: reduce) {
     .nav-item,
-    .nav-item::after,
+    .nav-icon img,
+    .nav-icon svg,
     .site-nav a,
     .about-text,
     .scrubber-handle {
