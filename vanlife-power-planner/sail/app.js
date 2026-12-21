@@ -402,11 +402,6 @@ function recalculate() {
     else plan[field.id] = field.id === 'chemistry' ? field.value : Number(field.value);
   }
   const duration = plan.days * 24 + plan.hours;
-  for (const button of document.querySelectorAll('[data-duration]')) {
-    const active = duration === Number(button.dataset.duration);
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', active);
-  }
   const invalid = byId('planner-controls').querySelector('input[type=number]:invalid');
   const issue = invalid ? (invalid.getAttribute('aria-label') || invalid.labels[0].textContent) +
     ` must be ${invalid.step === 'any' ? 'a number' : 'a whole number'} between ${invalid.min} and ${invalid.max}.`
@@ -477,13 +472,6 @@ loadPlan(sharing.initial);
 byId('planner-controls').addEventListener('input', event => {
   if (event.target.id !== 'customLoadName' && !event.target.closest('#save-plan')) recalculate();
 });
-for (const button of document.querySelectorAll('[data-duration]')) {
-  button.onclick = () => {
-    byId('days').value = Math.floor(button.dataset.duration / 24);
-    byId('hours').value = button.dataset.duration % 24;
-    recalculate();
-  };
-}
 byId('addGear').onsubmit = event => {
   event.preventDefault();
   const field = byId('customLoadName');

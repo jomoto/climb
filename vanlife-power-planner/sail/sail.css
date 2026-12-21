@@ -41,8 +41,6 @@
 #settingsStatus.error { color: var(--warning); }
 #sharedBanner a { display: inline-flex; align-items: center; min-height: 2.5rem; }
 .hero .van-sketch { width: min(35%, 23rem); margin-right: 4%; }
-.preset-btn { min-height: 3.8rem; gap: .7rem; }
-.preset-btn small { display: block; font-size: .83rem; font-weight: 400; margin-top: .15rem; }
 .timing { margin: 1.15rem 0 .25rem; }
 .planning-fields label, .custom-load-form label { font-size: .93rem; color: var(--ink); }
 .planning-fields :is(input, select), .custom-load-form input { font-weight: 450; }
@@ -120,7 +118,6 @@
 
 @media (max-width: 1110px) {
   .load-runtime { padding-left: 0; }
-  .preset-btn { gap: .4rem; }
   #batteryChart text { font-size: 18px; }
 }
 @media (max-width: 860px) {
@@ -133,7 +130,6 @@
 @media (max-width: 610px) {
   .hero .van-sketch { width: 100%; }
   .hero { grid-template-columns: 1.3fr 1fr; }
-  .preset-btn small { font-size: .77rem; }
   .planning-fields { column-gap: .58rem; }
   .planning-fields label { font-size: .85rem; }
   .group-note { margin-inline: .8rem; }
