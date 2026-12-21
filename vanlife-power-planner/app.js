@@ -2858,6 +2858,11 @@ function wireChart() {
   });
 }
 
+function showNavWarning(message) {
+  byId('navWarningText').textContent = message;
+  byId('navWarning').hidden = !message;
+}
+
 function pauseInvalid() {
   if (!document.querySelector) return false;
   const t = state.trip;
@@ -2898,8 +2903,7 @@ function pauseInvalid() {
     byId('shareLink').classList.add('hidden');
     byId('shareLink').value = '';
     byId('tripVerdict').textContent = 'Check your inputs';
-    byId('navVerdict').textContent = 'Check inputs';
-    byId('navVerdict').classList.add('attention');
+    showNavWarning('Check inputs');
     byId('navDailyUse').textContent = 'Paused';
     byId('navBattery').textContent = '—';
     byId('loadTotal').textContent = 'Paused';
@@ -3977,8 +3981,10 @@ function renderForecast(plan, drivingOnly = false) {
     sizingReason = 'Try reducing daily use or changing your charging schedule. No tested size covers the trip and backup goal.';
   }
   byId('goalStatus').textContent = sizingReason;
-  byId('navVerdict').textContent = !tripOK ? 'Check trip' : !backupOK ? 'Backup short' : 'Results';
-  byId('navVerdict').classList.toggle('attention', !tripOK || !backupOK);
+  showNavWarning(trip.firstReserveHour != null ? `Below ${reserve}% reserve`
+    : faults.length ? 'Check equipment'
+    : !tripOK ? 'Check trip'
+    : !backupOK ? 'Backup shortfall' : '');
   const display = [
     ['batteryAh', 'Battery', `${selected.batteryAh.value} Ah @ ${nominalVoltage} V`, `${formatEnergy(trip.nominalWh)} nominal. ${formatEnergy(trip.capacityWh)} after temperature and health adjustments.`],
     ['solarWatts', 'Solar', config.solarWatts ? `${config.solarWatts} W` : 'No solar panels', `${formatValue(sun.adjustedHours)} peak sun-hours before each day’s weather percentage.`],

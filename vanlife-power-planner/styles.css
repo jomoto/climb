@@ -262,6 +262,16 @@ a:hover { text-decoration-thickness: 2px; }
 .nav-stat .icon { color: var(--accent); width: 1.1rem; }
 .nav-stat strong { color: var(--ink); font-weight: 650; }
 .results-link-label { color: var(--accent); font-weight: 600; }
+.forecast-action { display: grid; justify-items: end; gap: .1rem; }
+#navWarning {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  color: var(--warning);
+  font-size: .8rem;
+  font-weight: 600;
+}
+#navWarning .icon { width: 1.05em; height: 1.05em; stroke-width: 2; }
 
 .app-grid {
   display: grid;
@@ -855,18 +865,15 @@ button:disabled:hover { background: transparent; }
   background: var(--chart-paper);
   color: var(--chart-ink);
 }
-.forecast-heading, .trip-result h3 {
+.forecast-heading {
   display: flex;
   align-items: center;
   gap: .55rem;
-}
-.forecast-heading {
-  justify-content: space-between;
   color: var(--chart-muted);
   font-size: .9rem;
 }
-.trip-result h3 { font-size: .97rem; font-weight: 500; }
-.trip-result h3 .icon { color: var(--chart-line); width: 1.5rem; height: 1.5rem; }
+.trip-result h3 { margin-right: auto; font-size: .97rem; font-weight: 500; }
+.forecast-heading .icon { color: var(--chart-line); width: 1.5rem; height: 1.5rem; }
 .forecast-switch {
   display: flex;
   align-items: stretch;
@@ -964,7 +971,6 @@ button:disabled:hover { background: transparent; }
 .size-answer { padding: 1.35rem 0 1.2rem; }
 .size-answer h3 { font: 600 1.19rem/1.3 var(--display-face); letter-spacing: -.03em; }
 #goalStatus { margin-top: .46rem; color: var(--muted); font-size: .95rem; line-height: 1.48; }
-#navVerdict.attention { color: var(--warning); }
 .result-details { border-top: 1px solid var(--rule); }
 .result-details > summary { min-height: 2.95rem; font-size: .976rem; font-weight: 550; }
 .result-details:last-child { border-bottom: 1px solid var(--rule); }
@@ -1263,6 +1269,8 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
   .app-grid { grid-template-columns: minmax(0,1fr); gap: 2.4rem; padding: 1.4rem 0 calc(6rem + env(safe-area-inset-bottom)); }
   .results-panel { position: static; max-height: none; overflow: visible; }
   .results-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; }
+  #tripResultTitle { display: none; }
+  .back-to-inputs { white-space: nowrap; }
   .preset-btn, .seg-btn { min-height: 2.5rem; }
   .preset-btn { min-height: 3rem; }
   .device-toggle, .load-details > summary, .unit-field input[type="number"] { min-height: 2.4rem; }
@@ -1323,6 +1331,13 @@ input[type="number"]:invalid { outline: 2px solid var(--warning); }
   .load-title { gap: .4rem; }
   .device-toggle { font-size: .91rem; }
   .load-runtime { gap: .45rem; grid-template-columns: auto minmax(0,1fr) 4.1rem; }
+}
+@media screen and (max-width: 375px) {
+  .results-link { gap: .35rem; padding-inline: .75rem; }
+  #navWarning { font-size: .75rem; }
+}
+@media screen and (max-width: 340px) {
+  #navWarning .icon { display: none; }
 }
 @media screen and (max-width: 365px) {
   .charger-heading .segmented { width: 100%; }

@@ -494,6 +494,28 @@ test('startup duration can block a surge that fits the stated wattage and curren
   assert.ok(run('Number.isFinite(lastPlan.minimumAh)'));
 });
 
+test('the forecast link keeps its label while reserve, equipment and backup warnings change', () => {
+  const { run, element } = app();
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="navForecast">Battery forecast<\/span> <span aria-hidden="true">↓/);
+  run("applyPreset('weekender')");
+  assert.equal(element('navWarning').hidden, true);
+  run('state.autonomyDays = 7; calculate()');
+  assert.equal(element('navWarningText').textContent, 'Backup shortfall');
+  run('state.trip.startSocPct = 15; calculate()');
+  assert.equal(element('navWarning').hidden, false);
+  assert.equal(element('navWarningText').textContent, 'Below 20% reserve');
+  run("setBatteryDefaults('agm', 12); state.trip.startSocPct = 40; calculate()");
+  assert.equal(element('navWarningText').textContent, 'Below 50% reserve');
+  run(`state.trip.startSocPct = 90; applyPreset('weekender');
+    state.componentMode = 'manual'; state.manualComponents.inverterWatts = '0';
+    Object.assign(state.loads.laptop, { powerPath: 'ac', enabled: true }); calculate()`);
+  assert.equal(element('navWarningText').textContent, 'Check equipment');
+  run("applyPreset('weekender')");
+  assert.equal(element('navWarning').hidden, true);
+  assert.equal(element('navWarningText').textContent, '');
+});
+
 test('the forecast distinguishes the tested battery, reserve, trip length and backup sizing', () => {
   const { run, element } = app();
   run("applyPreset('weekender')");
