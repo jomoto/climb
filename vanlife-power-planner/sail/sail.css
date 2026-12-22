@@ -41,7 +41,9 @@
 #settingsStatus.error { color: var(--warning); }
 #sharedBanner a { display: inline-flex; align-items: center; min-height: 2.5rem; }
 .hero .van-sketch { width: min(35%, 23rem); margin-right: 4%; }
-.timing { margin: 1.15rem 0 .25rem; }
+.passage-duration { width: fit-content; max-width: 100%; }
+/* Let the question set the width of both fields together. */
+.timing { contain: inline-size; margin: 1.15rem 0 .25rem; }
 .planning-fields label, .custom-load-form label { font-size: .93rem; color: var(--ink); }
 .planning-fields :is(input, select), .custom-load-form input { font-weight: 450; }
 .planning-fields p { align-self: center; }
