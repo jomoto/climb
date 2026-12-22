@@ -231,16 +231,28 @@ function update() {
     const waiting = !measured && !period && !predicted && (checkingGauge || checkingForecast);
     const missing = !measured && !period && !predicted && !waiting;
     const reach = $('reach');
-    const nextDry = !ready && !manual && !travel && predicted && forecast.nextWindow(selected, now);
+    const nextDry = !ready && !travel && predicted && forecast.nextWindow(selected, now);
     const inReach = ready || !travel ? null : findLow();
+    const showTide = manual || (!travel && !!predicted && (ready || !!nextDry));
     let note, hint = '';
-    reach.hidden = manual || !!travel;
+    $('bayActions').hidden = !!travel;
+    reach.hidden = !!travel || (manual && !nextDry);
     reach.disabled = !manual && !travel && waiting;
     reach.classList.toggle('waves', !!nextDry);
     $('actions').classList.toggle('traveling', !!travel);
+    $('actions').classList.toggle('with-tide', showTide);
     $('explore').hidden = manual || !!travel || !predicted;
     $('manualMode').hidden = manual || !!travel || !!predicted || !ready;
-    $('tools').hidden = !manual;
+    $('tools').hidden = !showTide;
+    $('manualAction').hidden = !manual || !ready;
+    $('liveMode').hidden = !manual;
+    if (showTide) {
+        if (!manual) alignTideSlider(height);
+        $('tease').textContent = !ready ? 'Fine. Change the tide yourself.'
+            : manual ? 'There it is.' : 'Change the tide yourself.';
+        $('tide').setAttribute('aria-valuetext', $('tide').value + '% toward low tide, ' +
+            (ready ? 'postcard in reach' : 'postcard underwater'));
+    }
     $('timeTools').hidden = !travel;
     $('letterTarget').hidden = false;
     $('letterTarget').disabled = reach.disabled;
@@ -270,15 +282,14 @@ function update() {
         action.classList.toggle('seeking', !!seeking);
         syncTravel(time, level, ready);
     } else if (manual) {
+        if (nextDry) reach.textContent = 'Find low tide';
         note = 'The ' + step + (ready
             ? ' step is above water.\nYou can read the postcard now.'
             : ' step is underwater.\nThe tide is too high to read the postcard.');
-        $('tease').textContent = ready ? 'There it is.' : 'Fine. Change the tide yourself.';
-        $('manualAction').hidden = !ready;
-        $('tide').setAttribute('aria-valuetext', $('tide').value + '% toward low tide, ' +
-            (ready ? 'postcard in reach' : 'postcard underwater'));
-        if (next) hint = 'Next low tide is ' + pacific.format(next.time);
-        else if (!ready) hint = checkingForecast ? 'Checking the next low tide…' : 'Next low tide unavailable';
+        if (!predicted) {
+            if (next) hint = 'Next low tide is ' + pacific.format(next.time);
+            else if (!ready) hint = checkingForecast ? 'Checking the next low tide…' : 'Next low tide unavailable';
+        }
     } else if (ready) {
         reach.textContent = 'Open the postcard';
         note = 'the water’s low. look under the ' + step + ' step.';
@@ -421,6 +432,7 @@ function startTravel() {
     const index = forecast.at(now);
     const days = forecast.days.filter(d => d.end >= index);
     if (!days.length || index < days[0].start) return false;
+    manual = false;
     travel = { ...forecast, index, days };
     $('travelDay').replaceChildren(...days.map(d => {
         const option = document.createElement('option');
@@ -524,6 +536,13 @@ function backToBay() {
 }
 $('leaveTravel').addEventListener('click', backToBay);
 
+// Track the real bay until the first input, then keep the range fixed for the drag.
+function alignTideSlider(height) {
+    highLimit = Math.max(7, height);
+    lowLimit = Math.min(-1.25, height);
+    $('tide').value = String(Math.round(100 * (highLimit - height) / (highLimit - lowLimit)));
+}
+
 function enterManual() {
     turnBack();
     stopClock();
@@ -531,9 +550,7 @@ function enterManual() {
         // Preserve the exact starting level, even on unusually high or low days.
         manualHeight = tideAt(Date.now()).height;
         travel = null;
-        highLimit = Math.max(7, manualHeight);
-        lowLimit = Math.min(-1.25, manualHeight);
-        $('tide').value = String(Math.round(100 * (highLimit - manualHeight) / (highLimit - lowLimit)));
+        alignTideSlider(manualHeight);
         manual = true;
     }
     update();
@@ -622,6 +639,7 @@ function turnBack(restoreFocus = false) {
 
 function moveTide() {
     turnBack();
+    manual = true;
     manualHeight = highLimit - (highLimit - lowLimit) * Number($('tide').value) / 100;
     update();
 }
@@ -631,7 +649,7 @@ $('tide').addEventListener('input', moveTide);
 $('manualAction').addEventListener('click', () => reachForCard(selected));
 $('liveMode').addEventListener('click', backToBay);
 $('retryTide').addEventListener('click', refreshTides);
-$('reach').addEventListener('click', () => reachForCard(selected));
+$('reach').addEventListener('click', () => manual ? findPostcard() : reachForCard(selected));
 $('letterTarget').addEventListener('click', () => reachForCard(shino));
 $('letterTarget').style.left = envelopeX / W * 100 + '%';
 $('letterTarget').style.top = envelopeY / H * 100 + '%';

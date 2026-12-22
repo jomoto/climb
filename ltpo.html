@@ -61,14 +61,12 @@ h1{font:600 clamp(37.44px,3.708vw,56.88px)/.92 var(--heading-font);letter-spacin
 .cta{margin-top:19px;padding:13px 19px;min-height:46px;gap:12px;background:var(--ink);color:var(--paper);justify-content:center;border-radius:3px;font:14px var(--mono)}
 .cta:hover{background:#265758}
 .tools{margin-top:18px;gap:6px;display:block}
-#status:not([hidden]) ~ #tools{margin-top:4lh}
 .tools label{justify-content:space-between;gap:12px;flex:1}
-#tide{width:100%;flex:1;min-width:0;height:38px;cursor:grab;accent-color:var(--ink);margin:0}
-#tide:active{cursor:grabbing}
+#tide{flex:1}
 .link{font-size:13px;color:var(--red);text-decoration:underline;text-underline-offset:4px;min-height:38px}
 .choices{gap:10px 17px;flex-wrap:wrap;margin-top:12px}
 .choices .cta{margin-top:0}
-#manualAction{min-width:182px}#tease{font:italic 14.7px/1.2 var(--book);margin-bottom:4px}
+#tease{font:italic 16px/1.2 var(--book);margin-bottom:4px}
 #status{font:13px/1.5 var(--mono);margin-top:7px;text-wrap:balance}
 .small{font-size:12px;color:var(--dim);margin-top:5px}
 #other{margin-top:12px;font-size:14px;color:var(--ink)}
@@ -106,12 +104,12 @@ h1{font-size:clamp(22.32px,6.768vw,39.6px);line-height:1.02}h1 br{display:none}
 .link{min-height:39px}
 }
 @media(max-width:430px){body>header,main{width:90vw}
-#address{font:11px var(--mono)}.meta{font-size:11px}.actions>.cta{width:100%}#other{margin-top:7px}#reply{font-size:12px}
+#address{font:11px var(--mono)}.meta{font-size:11px}#other{margin-top:7px}#reply{font-size:12px}
 }
 @media(max-width:360px){.meta{padding:7px 0 0}.small{font-size:11px}#note{font-size:17px}#status{font-size:12px}}
 @media(prefers-reduced-motion:no-preference){dialog[open]:not(#cardDialog){animation:open .18s ease-out}@keyframes open{from{opacity:.2;transform:translateY(5px)}}}
 button:disabled{cursor:wait;opacity:.65}
-#reach::before,#travelAction::before{content:"";height:20px;width:22px;background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23f5efe1' stroke-width='1.45'%3E%3Crect x='1.5' y='2.5' width='21' height='15' rx='1'/%3E%3Cpath d='m2 3 10 8L22 3M2 17l7-8m13 8-7-8'/%3E%3C/svg%3E")}
+#manualAction::before,#reach::before,#travelAction::before{content:"";height:20px;width:22px;background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23f5efe1' stroke-width='1.45'%3E%3Crect x='1.5' y='2.5' width='21' height='15' rx='1'/%3E%3Cpath d='m2 3 10 8L22 3M2 17l7-8m13 8-7-8'/%3E%3C/svg%3E")}
 #address{text-decoration:none}#address:hover{text-decoration:underline}
 #manualMode,#retryTide,#explore{display:block}
 #byline,#privateByline{max-width:24ch}
@@ -128,7 +126,7 @@ button:disabled{cursor:wait;opacity:.65}
 @media(max-width:360px){#address{display:block;font-size:10px}}
 </style>
     <link rel="stylesheet" href="/assets/fonts/typography.css">
-    <link rel="stylesheet" href="/ltpo/postcard.css">
+    <link rel="stylesheet" href="/ltpo/postcard.css?v=2">
 </head>
 <body>
 <header>
@@ -226,8 +224,12 @@ button:disabled{cursor:wait;opacity:.65}
   <p id="note" role="status"></p>
   <p id="status" hidden></p>
   <noscript>Turn on JavaScript to check the tide and open the postcards.</noscript>
-  <button id="reach" class="cta" disabled>Checking the bay…</button>
-  <button class="link" id="explore" hidden>Move through the day</button>
+  <div class="choices" id="bayActions">
+   <button id="reach" class="cta" disabled>Checking the bay…</button>
+   <button class="link" id="explore" hidden>Move through the day</button>
+   <button class="cta" id="manualAction" hidden>Open the postcard</button>
+   <button id="liveMode" class="link" hidden>Back to the bay</button>
+  </div>
   <div id="timeTools" class="tools" hidden>
    <div class="dateRow">
     <select id="travelDay" aria-label="Date at Torpedo Wharf"></select>
@@ -247,11 +249,7 @@ button:disabled{cursor:wait;opacity:.65}
   <button class="link" id="manualMode" hidden>Change the tide yourself</button>
   <div id="tools" class="tools" hidden>
    <p id="tease">Fine. Change the tide yourself.</p>
-   <label><span>High</span><input id="tide" type="range" min="0" max="100" value="0" aria-label="Move the tide from high to low" aria-describedby="note status"><span>Low</span></label>
-   <div class="choices">
-    <button class="cta" id="manualAction" hidden>Open the postcard</button>
-    <button id="liveMode" class="link">Back to the bay</button>
-   </div>
+   <label><span>High</span><input id="tide" type="range" min="0" max="100" value="0" aria-label="Move the tide from high to low" aria-describedby="tease"><span>Low</span></label>
   </div>
   <button class="link" id="retryTide" hidden>Retry the tide reading</button>
   <button class="link" id="other" hidden></button>
@@ -296,6 +294,6 @@ button:disabled{cursor:wait;opacity:.65}
 </dialog>
 <script src="/ltpo/wharf.js"></script>
 <script src="/ltpo/bay.js"></script>
-<script src="/ltpo/post-office.js"></script>
+<script src="/ltpo/post-office.js?v=2"></script>
 </body>
 </html>

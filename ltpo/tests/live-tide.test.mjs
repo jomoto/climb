@@ -269,6 +269,55 @@ function winterTable() {
   return samples;
 }
 
+test('the tide slider starts at the observation and works beside a full forecast', async () => {
+  const { get } = await visit({ height: 3.7, now: winterNow, table: winterTable() });
+  assert.equal(get('tools').hidden, false);
+  assert.equal(get('tease').textContent, 'Fine. Change the tide yourself.');
+  assert.equal(get('tide').value, '40');
+  assert.equal(get('source').textContent, 'NOAA · 3.70 ft');
+  assert.equal(get('explore').hidden, false);
+  assert.equal(get('liveMode').hidden, true);
+
+  get('tide').value = '100';
+  get('tide').input();
+  assert.equal(get('source').textContent, 'Your tide · −1.25 ft');
+  assert.match(get('view')['aria-label'], /night.*cream envelope/);
+  assert.equal(get('manualAction').hidden, false);
+  assert.equal(get('reach').hidden, true);
+  get('manualAction').click();
+  assert.match(get('postmark').textContent, /8:00 PM PST, −1.25 ft · your tide/);
+  get('tide').value = '0';
+  get('tide').input();
+  assert.equal(get('cardDialog').open, false);
+  assert.equal(get('source').textContent, 'Your tide · 7.00 ft');
+  assert.equal(get('manualAction').hidden, true);
+  assert.equal(get('liveMode').hidden, false);
+  get('liveMode').click();
+  assert.equal(get('tide').value, '40');
+  assert.equal(get('source').textContent, 'NOAA · 3.70 ft');
+  assert.equal(get('explore').hidden, false);
+});
+
+test('Find low tide switches from the hand-operated tide to the predicted one', async () => {
+  const { get } = await visit({ height: -0.425, now: winterNow, table: winterTable() });
+  assert.equal(get('tools').hidden, false);
+  assert.equal(get('tide').value, '90');
+  assert.equal(get('reach').textContent, 'Open the postcard');
+  get('tide').value = '10';
+  get('tide').input();
+  assert.equal(get('reach').hidden, false);
+  assert.equal(get('reach').textContent, 'Find low tide');
+  get('reach').click();
+  assert.equal(get('tools').hidden, true);
+  assert.equal(get('timeTools').hidden, false);
+  assert.equal(get('source').textContent, 'Predicted · −1.43 ft · low tide');
+  get('travelAction').click();
+  assert.match(get('postmark').textContent, /4:06 PM PST, −1.43 ft · low tide/);
+  get('leaveTravel').click();
+  assert.equal(get('tools').hidden, false);
+  assert.equal(get('tide').value, '90');
+});
+
 test('the invitation targets the fourth step, and reduced motion goes straight to its next low', async () => {
   const {get} = await visit({height: 3.7, now: winterNow, table: winterTable()});
   assert.match(get('note').textContent, /dry around 1:36pm tomorrow/);
