@@ -489,16 +489,17 @@ function alignTideSlider(height) {
     $('tide').value = String(Math.round(100 * (highLimit - height) / (highLimit - lowLimit)));
 }
 
-function enterManual() {
+function focusTide() {
     stopClock();
     turnBack();
-    if (!manual) {
-        // Preserve the exact starting level, even on unusually high or low days.
-        manualHeight = tideAt(Date.now()).height;
+    // Checking a submerged card only points to the slider. Keep the live
+    // reading until the visitor moves it, unless the fallback controls are needed.
+    const tide = tideAt(Date.now());
+    if (!manual && !tide.predicted) {
+        manualHeight = tide.height;
         alignTideSlider(manualHeight);
         manual = true;
     }
-    startTravel();
     update();
     $('tide').focus({ preventScroll: true });
     $('tools').scrollIntoView({ block: 'nearest' });
@@ -514,7 +515,7 @@ function reachForCard(slot) {
     selected = slot;
     const tide = tideAt(Date.now());
     if (!available(tide.height, slot)) {
-        enterManual();
+        focusTide();
         return;
     }
     const { card } = slot;
@@ -585,7 +586,7 @@ function moveTide() {
     stopClock();
     turnBack();
     const position = Number($('tide').value);
-    if (!manual) {
+    if (!manual || (!travel && forecast?.reading(Date.now()))) {
         // The input event already contains the new position.
         alignTideSlider(tideAt(Date.now()).height);
         startTravel();
@@ -601,7 +602,7 @@ function moveTide() {
     update();
 }
 
-$('manualMode').addEventListener('click', enterManual);
+$('manualMode').addEventListener('click', focusTide);
 $('tide').addEventListener('input', moveTide);
 $('manualAction').addEventListener('click', () => reachForCard(selected));
 $('liveMode').addEventListener('click', backToBay);

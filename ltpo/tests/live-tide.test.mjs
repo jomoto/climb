@@ -305,13 +305,22 @@ test('a submerged envelope offers the slider and a short return invitation', asy
   get('letterTarget').click();
   assert.equal(get('tools').hidden, false);
   assert.equal(get('reach').hidden, true);
-  assert.equal(get('source').textContent, 'Your tide · 3.70 ft');
+  assert.equal(get('source').textContent, 'NOAA · 3.70 ft');
+  assert.equal(get('timeTools').hidden, true);
+  assert.equal(get('bayActions').hidden, true);
+  assert.equal(get('bayClock').hidden, false);
+  get('tide').value = '90';
+  get('tide').input();
+  assert.equal(get('timeTools').hidden, false);
+  assert.equal(get('manualAction').hidden, false);
 });
 
 test('a visitor can lower the water for a guest card and see the simulated time on its postmark', async () => {
   const {get} = await visit({height: 3, now: winterNow, table: winterTable()});
   get('guestTargets').children[0].click();
   assert.match(get('note').textContent,/fifth step/);
+  assert.equal(get('timeTools').hidden, true);
+  assert.equal(get('source').textContent, 'NOAA · 3.00 ft');
   get('tide').value = '100';
   get('tide').input();
   get('manualAction').click();
