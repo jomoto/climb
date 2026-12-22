@@ -1,49 +1,30 @@
-/* The same sheet turns in place. Retain its dimensions while reading a long note. */
+/* Let the letter sit over the moving bay. Its typography scales with the
+   letter itself, independently of the landscape behind it. */
 .sides {
   position: relative;
-  transform-style: preserve-3d;
-}
-.sides.flipped {
-  transform: rotateY(180deg);
-}
-.front,
-#cardDialog {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.front {
-  transform: rotateY(0);
 }
 #cardDialog {
-  display: block;
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: 100%;
-  max-height: none;
-  padding: 1.25cqw;
-  margin: 0;
+  inset: auto 0 calc(44px + 1.6cqw);
+  margin: auto;
+  width: min(450px, max(58%, 330px), 85%);
+  aspect-ratio: 1.62;
+  height: auto;
+  max-height: 88%;
+  container-type: inline-size;
+  padding: clamp(4px, 0.9cqw, 7px);
   overflow: hidden;
-  transform: rotateY(180deg);
+  transform: rotate(1.5deg);
   border-color: #a8ac98;
-  box-shadow:
-    1px 3px 0 #c9c5b1,
-    1px 7px 14px -7px #183d3630;
-  background: repeating-linear-gradient(
-    130deg,
-    #b65239 0 1.8cqw,
-    #f8ebce 1.8cqw 3.6cqw,
-    #325d60 3.6cqw 5.4cqw,
-    #f8ebce 5.4cqw 7.2cqw
-  );
-}
-#cardDialog:not([open]) {
-  pointer-events: none;
+  box-shadow: 1px 2px 0 #c9c5b1, 0 10px 28px #102b3570;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .sides {
-    transition: transform 0.67s cubic-bezier(0.25, 0.69, 0.27, 1);
+  #cardDialog[open] {
+    animation: lift-letter 320ms ease-out;
+  }
+  @keyframes lift-letter {
+    from { opacity: 0; transform: translateY(12%) scale(.84) rotate(-3deg); }
+    to { opacity: 1; transform: rotate(1.5deg); }
   }
 }
 .visually-hidden {
@@ -299,6 +280,59 @@
   }
   #reply {
     min-height: 38px;
+  }
+}
+
+/* On a phone use the space for the letter and keep the bay caption clear. */
+.print { container-name: landscape; }
+@container landscape (max-width: 465px) {
+  #cardDialog {
+    width: 80%;
+    bottom: 47px;
+    aspect-ratio: auto;
+    max-height: none;
+  }
+  #cardDialog .mailer {
+    display: block;
+    height: auto;
+    padding: 12px;
+  }
+  #cardDialog .writing {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px;
+    padding: 0;
+    align-items: center;
+  }
+  #cardDialog .stamp,
+  #cardDialog #message,
+  #cardDialog .small {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  #cardDialog .stamp {
+    padding-right: 20px;
+    font-size: 10px;
+  }
+  #cardDialog #message {
+    font-size: clamp(15px, 6.2cqw, 18px);
+    max-height: 26cqw;
+  }
+  #cardDialog #signature {
+    font-size: 16px;
+  }
+  #cardDialog #reply {
+    justify-self: end;
+    margin: 0;
+    font-size: 11px;
+    min-height: 26px;
+  }
+  #cardDialog .destination {
+    display: none;
+  }
+  #cardDialog #closeCard {
+    width: 32px;
+    height: 32px;
   }
 }
 

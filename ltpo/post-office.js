@@ -477,11 +477,8 @@ function reachForCard(slot) {
     dialog.show();
     labelCardButton(true);
     $('message').scrollTop = 0;
-    $('front').inert = true;
-    $('sides').classList.toggle('flipped', true);
     $('closeCard').focus({ preventScroll: true });
     $('sides').scrollIntoView({ block:'nearest' });
-    scene?.cover(true);
 }
 
 function labelCardButton(open) {
@@ -493,13 +490,10 @@ function labelCardButton(open) {
 function turnBack(restoreFocus = false) {
     const dialog = $('cardDialog');
     if (!dialog.open) return;
-    $('sides').classList.toggle('flipped', false);
-    $('front').inert = false;
     dialog.close();
     dialog.inert = true;
     labelCardButton(false);
     reading = null;
-    scene?.cover(false);
     if (restoreFocus) returnFocus?.focus({ preventScroll:true });
 }
 
@@ -541,7 +535,7 @@ $('other').addEventListener('click', () => {
     $('visitors').showModal();
     scene?.cover(true);
 });
-$('visitors').addEventListener('close', () => scene?.cover($('cardDialog').open));
+$('visitors').addEventListener('close', () => scene?.cover(false));
 $('closeVisitors').addEventListener('click', () => $('visitors').close());
 $('previousCards').addEventListener('click', () => { showGuestPage(guestPage - 1); update(); });
 $('nextCards').addEventListener('click', () => { showGuestPage(guestPage + 1); update(); });
@@ -738,6 +732,7 @@ window.addEventListener('storage', event => {
         loadPostcards();
     }
 });
+$('view').addEventListener('click', () => turnBack(true));
 $('closeCard').addEventListener('click', () => turnBack(true));
 document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && $('cardDialog').open) turnBack(true);
