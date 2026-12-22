@@ -1,5 +1,58 @@
 'use strict';
 
+// Seconds of visible animation, independent of the date, tide and light.
+// Leave a stretch of empty water between each of the small events.
+const BayMotion = (() => {
+  const cycle = 132;
+  const visits = [
+    [3, 11, 'blow'],
+    [15, 27, 'porpoise'],
+    [32, 45, 'cormorants'],
+    [50, 60, 'flukes'],
+    [64, 100, 'climber'],
+    [104, 111, 'seal'],
+    [116, 128, 'sky']
+  ];
+  function sighting(seconds) {
+    const t = seconds % cycle;
+    for (const [start, end, name] of visits) {
+      if (t >= start && t < end) return { name, age: t - start, lap: Math.floor(seconds / cycle) };
+    }
+    return null;
+  }
+
+  // Travel between the right edge and the open channel, well beyond the
+  // staircase. Both the hull and its trailing wake sample this same route.
+  function ferry(seconds) {
+    const phase = (seconds + 9) % cycle;
+    const outbound = phase < 55;
+    const p = outbound ? phase / 42 : (110 - phase) / 42;
+    if (p < -0.16 || p >= 1) return null;
+    const depth = (1 - p) * (1 + 0.72 * p);
+    const scale = 0.13 + 0.87 * depth;
+    return {
+      x: 455 + 425 * (1 - p) ** 2,
+      y: 162 + 47 * depth,
+      scale,
+      width: scale * (1 - 0.55 * p ** 3),
+      direction: outbound ? -1 : 1,
+      opacity: Math.min(1, (1 - p) * 11)
+    };
+  }
+
+  // Endpoints and sag of the three main cables, in illustration coordinates.
+  const cables = [
+    [256, 149, 376, 68, 12],
+    [376, 68, 537, 50, 52],
+    [537, 50, 676, 131, 21]
+  ];
+  function cablePoint(span, fraction) {
+    const [x1, y1, x2, y2, sag] = cables[span];
+    return [x1 + (x2 - x1) * fraction, y1 + (y2 - y1) * fraction + 4 * sag * fraction * (1 - fraction)];
+  }
+  return { cycle, sighting, ferry, cablePoint };
+})();
+
 // A 2× print. Rebuild the sky and bank when the displayed minute changes,
 // and reuse them while animating the surface, wildlife and reflections.
 function createWharfScene(canvas, motion) {
@@ -393,16 +446,9 @@ function createWharfScene(canvas, motion) {
       g.restore();
     };
     for (let i = 0; i < 3; i++) {
-      const [a, y1, b, y2, s] = [
-          [256, 149, 376, 68, 12],
-          [376, 68, 537, 50, 52],
-          [537, 50, 676, 131, 21]
-        ][i],
-        cable = [];
+      const cable = [];
       for (let n = 0; n <= 64; n++) {
-        const z = n / 64,
-          x = mix(a, b, z),
-          y = mix(y1, y2, z) + 4 * s * z * (1 - z);
+        const [x, y] = BayMotion.cablePoint(i, n / 64);
         cable.push([x, y]);
         if (n % 3 === 0 && y < deck(x)) stroke(g, x, y, x, deck(x), blend(c.bridge, c.trim, 0.14), 0.84);
       }
@@ -1004,23 +1050,33 @@ function createWharfScene(canvas, motion) {
     g.restore();
   }
   function boat(g, t) {
-    const x = 872 - ((t * 10.8 + 160) % 906),
-      y = 205 + 1.2 * sin(t * 1.68);
-    if (x < 100 || x > 836) return;
+    const hull = BayMotion.ferry(t);
+    if (!hull) return;
     const c = colors;
     g.save();
-    g.translate(x, y);
-    for (let j = 0; j < 34; j++) {
-      const m = (j / 34 + t * 0.24) % 1;
-      const xx = m * 103 + 13,
-        yy = m * 7 * sin(j * 4) - 3 * m;
-      g.globalAlpha = (1 - m) * 0.88;
-      stroke(g, xx, yy, xx + 7 + 6 * cos(j), yy - 0.24, c.foam, 0.66 + sin(j) ** 2);
+    for (let j = 0; j < 38; j++) {
+      const m = (j / 38 + t * 0.24) % 1;
+      const wake = BayMotion.ferry(t - m * 4.8);
+      if (!wake || wake.direction !== hull.direction) continue;
+      const x = wake.x - wake.direction * 17 * wake.width;
+      const y = wake.y + wake.scale * ((2 + 7 * m) * sin(j * 4) - 1);
+      g.globalAlpha = (1 - m) * 0.84 * wake.opacity * hull.opacity;
+      stroke(
+        g,
+        x,
+        y,
+        x - wake.direction * (7 + 5 * cos(j)) * wake.width,
+        y - 0.24,
+        c.foam,
+        (0.66 + sin(j) ** 2) * wake.scale
+      );
     }
+    g.translate(hull.x, hull.y + hull.scale * 0.85 * sin(t * 1.68));
+    g.scale(-hull.direction * hull.width, hull.scale);
     for (let j = 0; j < 14; j++) {
       const xx = sin(j * 22 + t) * 15,
         f = sin(t * 2 + j);
-      g.globalAlpha = (14 - j) / 22;
+      g.globalAlpha = (hull.opacity * (14 - j)) / 22;
       stroke(
         g,
         xx,
@@ -1031,7 +1087,7 @@ function createWharfScene(canvas, motion) {
         1.4
       );
     }
-    g.globalAlpha = 1;
+    g.globalAlpha = hull.opacity;
     g.rotate(0.019 * sin(t * 1.5));
     const shell = blend('#f9ecd1', '#9dafaa', night);
     poly(
@@ -1285,25 +1341,409 @@ function createWharfScene(canvas, motion) {
     g.drawImage(paper.canvas, 0, 0, W, H);
   }
 
-  // The clocks run only while the print is visible. At most one small visitor
-  // at a time, with long quiet intervals between appearances.
-  let arrival = 9 + Math.random() * 12,
-    call = 0;
   function visitors(g, t) {
-    if (still || motion.matches || t < arrival) return;
-    const age = t - arrival;
-    if (call % 2 === 0) seal(g, age);
-    else if (night > 0.5) meteor(g, age);
-    else pelicans(g, age);
-    if (age > 12) {
-      arrival = t + 16 + Math.random() * 23;
-      call++;
+    if (motion.matches) return;
+    const visit = BayMotion.sighting(t);
+    if (!visit) return;
+    const { name, age, lap } = visit;
+    switch (name) {
+      case 'blow':
+        return whaleBlow(g, age, lap);
+      case 'porpoise':
+        return porpoise(g, age, lap);
+      case 'cormorants':
+        return cormorants(g, age, lap);
+      case 'flukes':
+        return flukes(g, age, lap);
+      case 'climber':
+        return climber(g, age);
+      case 'seal':
+        return seal(g, age, lap);
+      case 'sky':
+        return night > 0.5 ? meteor(g, age) : pelicans(g, age);
     }
   }
-  function seal(g, t) {
+
+  // A disturbed patch of water expands, breaks into highlights, then settles.
+  function rings(g, x, y, age, duration, radius) {
+    if (age <= 0 || age >= duration) return;
+    g.save();
+    for (let i = 0; i < 3; i++) {
+      const p = (age / duration - i * 0.13) / (1 - i * 0.13);
+      if (p <= 0) continue;
+      const w = radius * (0.21 + 0.79 * p) * (1 - 0.14 * i);
+      g.globalAlpha = smooth(0, 0.15, p) * (1 - p) ** 1.5 * (0.76 - i * 0.1);
+      for (let j = 0; j < 3; j++) {
+        const a = 0.26 * i + (j * TAU) / 3 + p * 0.4;
+        g.beginPath();
+        g.ellipse(x + 2 * p, y, w, 0.15 * w, 0, a, a + 1.63);
+        g.strokeStyle = j === 1 ? colors.deep : colors.foam;
+        g.lineWidth = 1.25 - p * 0.65;
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+
+  // Fixed droplet trajectories keep the spray coherent between frames.
+  const spray = Array.from({ length: 108 }, (_, i) => ({
+    drop: i % 3 === 0,
+    delay: r() * 1.05,
+    speed: 0.66 + r() * 0.4,
+    spread: (r() + r() - 1) * 24,
+    size: 0.4 + r() * 0.6
+  }));
+
+  function whaleBlow(g, t, lap) {
+    const c = colors;
+    const x = 501 + 15 * sin(lap * 2.8);
+    const y = 224 + 5 * sin(lap * 1.6);
+    const rise = smooth(0.2, 1.55, t) * (1 - smooth(2.9, 5.2, t));
+    const drift = (t - 1.4) * 3;
+    rings(g, x, y, t, 4.5, 38);
+    rings(g, x + 10, y, t - 3.4, 4.4, 48);
+    g.save();
+    g.translate(x, y);
+    // A low sliver of back. The plume is much easier to spot than the whale.
+    if (rise > 0) {
+      g.save();
+      g.translate(drift, 0);
+      oval(g, -2, 0.5, 26 * rise, 1.7 * rise, c.ink + '51');
+      g.scale(sqrt(rise), rise);
+      g.beginPath();
+      g.moveTo(-24, 0);
+      g.bezierCurveTo(-12, -2, -10, -4.2, 2, -4);
+      g.bezierCurveTo(14, -3.9, 16, -1.6, 22, 0);
+      g.fillStyle = blend('#36494b', '#142d3f', night);
+      g.fill();
+      stroke(g, -8, -3.1, 0, -3.7, c.dash, 0.95);
+      stroke(g, -27, 0, -13, -0.3, c.foam, 1.2);
+      stroke(g, 11, 0, 24, 0.35, c.foam, 1.1);
+      g.restore();
+    }
+    const vapor = blend('#fffcef', '#d2ebe8', night);
+    for (const { drop, delay, speed, spread, size } of spray) {
+      const age = t - 1 - delay;
+      if (age < 0 || age > 3.2) continue;
+      const dx = (delay - 0.4) * 3;
+      if (drop) {
+        // The heavier beads fall back into the water.
+        const h = 3.6 + 53 * speed * age - 24 * age * age;
+        if (h < 0) continue;
+        g.globalAlpha = 0.83 * size * smooth(0, 4, h);
+        const u = dx + age * (spread * 0.6 + 3);
+        stroke(g, u, -h, u + 0.16, -h + (53 * speed - 48 * age) * 0.047, vapor, size);
+      } else {
+        // Wind takes the fine mist sideways as it slows and spreads out.
+        const p = 1 - Math.exp(-1.9 * age);
+        const h = 3.4 + 40 * speed * p + age * 2;
+        const u = dx + spread * p * p + 3.6 * age * age;
+        g.globalAlpha = (1 - smooth(0.45, 3.2, age)) * 0.36;
+        glow(g, u, -h, (1.45 + 4.8 * p + 3 * age) * size, vapor, 1);
+      }
+    }
+    g.restore();
+  }
+
+  function flukes(g, t, lap) {
+    const c = colors;
+    const x = 679 + 32 * sin(lap * 2.4);
+    const y = 314 + 14 * sin(lap * 1.8);
+    const lift = smooth(0.7, 4.2, t) * (1 - smooth(4.35, 8.15, t));
+    const roll = smooth(0, 1.6, t) * (1 - smooth(1.65, 3.4, t));
+    const wetSkin = blend('#31484d', '#0c2236', night);
+    const rim = blend(c.foam, c.dash, 0.52);
+    rings(g, x + 5, y, t, 5.4, 53);
+    rings(g, x - 4, y, t - 5.8, 4.2, 57);
+    g.save();
+    g.translate(x, y);
+    // A broken reflection under the stock.
+    for (let j = 0; j < 6; j++) {
+      const offset = 3 * sin(2.6 * t + j * 2.7);
+      const w = (3 + 1.9 * j) * lift;
+      g.globalAlpha = (0.48 - j * 0.066) * lift;
+      stroke(g, offset - w, 2 + j * 1.9, offset + w, 1.7 + j * 1.9, wetSkin, 1.7);
+    }
+    g.globalAlpha = 1;
+    g.save();
+    g.beginPath();
+    g.rect(-50, -60, 100, 60);
+    g.clip();
+    if (roll > 0) {
+      g.save();
+      g.translate(10 - t * 4, 0);
+      g.scale(sqrt(roll), roll);
+      g.beginPath();
+      g.moveTo(-32, 0);
+      g.bezierCurveTo(-23, -1.2, -15, -8.9, -2, -8.6);
+      g.bezierCurveTo(9, -8.4, 18, -1.8, 29, 0);
+      g.fillStyle = wetSkin;
+      g.fill();
+      g.strokeStyle = rim;
+      g.lineWidth = 0.8;
+      g.stroke();
+      g.restore();
+    }
+    // As the whale tips head-down the blades roll into view, cant, then
+    // slip below the same waterline one tip at a time.
+    const a = mix(-0.29, 0.32, smooth(1, 7.8, t));
+    g.translate(5 - t * 1.2, 19 - 39 * lift);
+    g.rotate(a);
+    g.scale(0.78 + lift * 0.22, 0.44 + 0.56 * lift);
+    g.beginPath();
+    g.moveTo(-7, 36);
+    g.bezierCurveTo(-5, 21, -1, 12, -7, 7);
+    g.bezierCurveTo(-13, 2, -23, 3, -29, -12);
+    g.bezierCurveTo(-21, -8, -6, -13, 0, -4.6);
+    g.bezierCurveTo(6, -13, 21, -8, 29, -12);
+    g.bezierCurveTo(23, 3, 13, 2, 7, 7);
+    g.bezierCurveTo(1, 12, 5, 21, 7, 36);
+    g.closePath();
+    g.fillStyle = wetSkin;
+    g.fill();
+    g.lineWidth = 1.1;
+    g.strokeStyle = blend('#182f39', '#0b1e30', night);
+    g.stroke();
+    for (const s of [-1, 1]) {
+      g.save();
+      g.scale(s, 1);
+      g.beginPath();
+      g.moveTo(0.6, -4.5);
+      g.bezierCurveTo(7, -12.6, 20, -7, 28.6, -11.8);
+      g.strokeStyle = rim;
+      g.lineWidth = 1.2;
+      g.stroke();
+      g.beginPath();
+      g.moveTo(2, 5);
+      g.quadraticCurveTo(4, -5, 23, -6.4);
+      g.quadraticCurveTo(14, -2, 2, 5);
+      g.fillStyle = c.dash + '49';
+      g.fill();
+      for (let j = 0; j < 5; j++) dot(g, 13 + j * 2.7, -1 - j * 1.65, 0.5 + 0.25 * sin(j), rim);
+      g.restore();
+    }
+    g.restore();
+    // Little threads draining off the flukes, ending at the surface.
+    if (lift > 0.52) {
+      for (let j = 0; j < 14; j++) {
+        const u = (j % 2 ? -1 : 1) * (9 + 15 * sin(2.34 * j + 0.4) ** 2);
+        const p = (t * 1.55 + 3.41 * j) % 1;
+        const h = 39 * lift - 19 + (abs(u) - 17) * 0.7 - u * sin(a);
+        if (h < 3) continue;
+        g.globalAlpha = 0.78 * (1 - p) * smooth(0.52, 0.85, lift);
+        const xx = u + 5 - 1.2 * t;
+        stroke(g, xx, -h * (1 - p * p), xx + 0.25, Math.min(0, -h * (1 - p * p) + 1.4 + p * 7), c.foam, 0.9);
+      }
+    }
+    g.globalAlpha = Math.max(lift, roll);
+    const water = 5 + 17 * roll + 12 * (1 - lift);
+    stroke(g, -water, 0.25, water, 0, c.foam, 1.3);
+    g.restore();
+  }
+
+  function porpoise(g, t, lap) {
+    // Follow one animal along a shallow diagonal. The roll carries the rounded
+    // forehead through the surface first, then the triangular dorsal fin.
+    const c = colors;
+    const track = (age) => [760 - 21.8 * age, 290 - 6.05 * age + 7 * sin(lap * 1.7)];
+    const [x, y] = track(t);
+    const k = 1.02 - 0.025 * t;
+    for (const start of [0, 3.53, 6.88]) {
+      const age = t - start;
+      const [firstX, firstY] = track(start + 0.42);
+      const [lastX, lastY] = track(start + 2.2);
+      rings(g, firstX - 14 * k, firstY, age - 0.38, 2.8, 22 * k);
+      rings(g, lastX + 6 * k, lastY, age - 2.12, 2.9, 25 * k);
+      if (age < 0 || age > 2.95) continue;
+      const u = age / 2.95;
+      const arc = sin(PI * u);
+      const skin = blend('#314852', '#0c202e', night);
+      g.save();
+      g.translate(x, y);
+      g.scale(k, k);
+      g.globalAlpha = arc * 0.32;
+      oval(g, 1, 2, 18, 2.1, skin);
+      g.globalAlpha = 1;
+      g.save();
+      g.beginPath();
+      g.rect(-32, -35, 72, 35);
+      g.clip();
+      g.translate(0, 17 - 17.6 * arc);
+      g.rotate(0.47 * cos(PI * u));
+      g.beginPath();
+      g.moveTo(-22, 1);
+      g.bezierCurveTo(-22, -5.8, -8, -8.5, -1, -8);
+      g.quadraticCurveTo(2, -13.1, 5, -14.4);
+      g.quadraticCurveTo(5, -10, 9, -6.2);
+      g.bezierCurveTo(15, -4.6, 20, 0.8, 28, 2);
+      g.quadraticCurveTo(-10, 14, -22, 1);
+      g.fillStyle = skin;
+      g.fill();
+      g.beginPath();
+      g.moveTo(-20, 1);
+      g.quadraticCurveTo(-15, -4, 3, -3);
+      g.lineTo(12, 2);
+      g.fillStyle = c.dash + '58';
+      g.fill();
+      g.beginPath();
+      g.moveTo(-19, -2.5);
+      g.quadraticCurveTo(-13, -7.8, -1, -7.8);
+      g.lineTo(4.8, -14.2);
+      g.lineWidth = 1;
+      g.strokeStyle = blend(c.dash, c.foam, 0.4);
+      g.stroke();
+      g.restore();
+      g.globalAlpha = smooth(0.22, 0.43, u) * (1 - smooth(0.65, 0.85, u));
+      stroke(g, -20, 0, -12, -0.2, c.foam, 1.25);
+      stroke(g, 5, 0.6, 19, 0.3, c.foam, 1.15);
+      stroke(g, 22, -0.35, 34, 0, c.foam, 0.8);
+      g.restore();
+    }
+  }
+
+  function cormorants(g, t, lap) {
+    // A trailing, uneven line. Each bird alternates quick wing beats and
+    // brief glides, with its neck and bill stretched forward above the waves.
+    const black = '#101d22';
+    const feather = blend('#364546', '#465d6c', night);
+    for (let i = 0; i < 7; i++) {
+      const x = -24 + 81 * t - 31 * i + 4 * sin(i * 4.7 + lap);
+      if (x < -22 || x > W + 22) continue;
+      const y = 173 + 0.031 * x + 6.5 * sin(i * 1.65) + 2.2 * sin(1.82 * t + i);
+      const k = 0.66 + 0.13 * sin(i * 3.7) + 0.00016 * x;
+      const flap = 14.7 * t - i * 1.63 + 0.4 * sin(i + t * 1.7);
+      const glide = smooth(0.4, 0.92, cos(1.66 * t - 0.27 * i));
+      const beat = mix(sin(flap), -0.21, glide);
+      g.save();
+      g.translate(x, y);
+      g.scale(k, k);
+      // A broken reflection just under the wings.
+      stroke(g, -8, 18 + beat, 7, 18.3 + beat, black + '49', 1.7);
+      stroke(g, -6, 21 - beat, 3, 20.8 - beat, black + '35', 1);
+      for (const side of [1, -1]) {
+        const wrist = 7 * beat - 2;
+        const tip = wrist + 6.8 * mix(sin(flap - 0.65), -0.2, glide);
+        const sweep = 4 * cos(flap) * (1 - glide);
+        const elbow = side * 4 - 1;
+        const end = side * 8 - 6 + sweep;
+        poly(
+          g,
+          [
+            [2, 0],
+            [elbow + 2, wrist],
+            [end, tip],
+            [end - 3, tip + 0.7],
+            [elbow - 1.8, wrist + 1.8],
+            [-3, 0.6]
+          ],
+          side > 0 ? feather : black
+        );
+        if (side < 0 && night > 0) {
+          g.globalAlpha = 0.56 * night;
+          stroke(g, elbow + 2, wrist, end, tip, colors.foam, 0.85);
+          g.globalAlpha = 1;
+        }
+      }
+      poly(
+        g,
+        [
+          [-4, -1],
+          [-14, -1.7],
+          [-12, 1.2],
+          [-4, 1.3]
+        ],
+        black
+      );
+      oval(g, -1.4, 0, 6.4, 1.95, black);
+      line(
+        g,
+        [
+          [3, -0.2],
+          [6, -0.4],
+          [9.7, -2.1]
+        ],
+        black,
+        1.85
+      );
+      oval(g, 10.6, -2, 2.1, 1.38, black);
+      stroke(g, 12, -2, 16, -1.75, black, 1);
+      stroke(g, 5.8, -1.4, 9.6, -3, colors.dash + '95', 0.7);
+      g.restore();
+    }
+  }
+
+  function climber(g, t) {
+    // Follow the right-hand suspension cable, then step up onto the tower.
+    // A couple of short rests break up the ascent. Feet stay planted for
+    // the supporting half of each stride and lift on the return stroke.
+    const elapsed = t - 1.3 * smooth(9, 11.1, t) - 1.4 * smooth(21, 23.3, t);
+    const distance = 128 * clamp(elapsed / 27.4);
+    const z = 0.967 - distance / 139;
+    const [x, y] = BayMotion.cablePoint(2, z);
+    const top = smooth(29.7, 32.1, t);
+    const steps = (distance + top * 7) / 5.45;
+    const sway = sin(steps * TAU);
+    const crouch = 0.46 * cos(steps * TAU * 2) * (1 - top);
+    const lean = (1 - z) * (1 - top);
+    const headX = -0.72 - 1.55 * lean + 0.22 * sway;
+    const headY = -8.1 + crouch - lean * 0.56;
+    const alpha = smooth(0, 1.4, t) * (1 - smooth(34, 36, t));
+    const body = alpha * (1 - smooth(0.3, 0.93, night));
+    g.save();
+    g.translate(mix(x, 542, top), mix(y, 46.5, top));
+    if (body > 0) {
+      g.globalAlpha = body;
+      const ink = '#122933';
+      for (let i = 0; i < 2; i++) {
+        const p = (steps + 0.5 * i) % 1;
+        const dx = 5.45 * (p - 0.25 - smooth(0.5, 1, p));
+        const dy =
+          (BayMotion.cablePoint(2, z + dx / 139)[1] - y) * (1 - top) -
+          (p > 0.5 ? 1.24 * sin((p - 0.5) * TAU) : 0);
+        line(
+          g,
+          [
+            [0, -3.8 + crouch],
+            [dx * 0.6 - 0.85, dy * 0.63 - 2.2],
+            [dx, dy - 0.5],
+            [dx - 0.7, dy - 0.5]
+          ],
+          ink,
+          1.25
+        );
+      }
+      // Tiny ochre jacket, backpack, and a dark head in profile.
+      stroke(g, 0.1, -4 + crouch, headX * 0.7, headY + 1.95, ink, 4.1);
+      stroke(g, 0.1, -4 + crouch, headX * 0.7, headY + 1.95, '#ffbe47', 2.65);
+      oval(g, 1.54 + headX * 0.33, headY + 3, 1.2, 1.9, '#963f2c');
+      dot(g, headX, headY, 1.95, ink);
+      oval(g, headX - 1, headY + 0.6, 1.04, 1.17, '#efac72');
+      const wave = smooth(32, 32.6, t) * (1 - smooth(34.3, 34.8, t));
+      line(
+        g,
+        [
+          [headX * 0.68, headY + 2.3],
+          [-2.3, -4.4 - 3.1 * wave + crouch],
+          [-2.7 - 1.8 * lean + sway + wave * sin(8 * t), -3.3 - 6.5 * wave - lean + crouch]
+        ],
+        ink,
+        1.2
+      );
+    }
+    // The little lamp is the only visible part of the climber after dark.
+    const light = alpha * smooth(0.08, 0.85, night);
+    if (light > 0) {
+      g.globalAlpha = light;
+      glow(g, headX - 1.4, headY, 8, '#f5f7df', 0.64 + 0.1 * sway);
+      dot(g, headX - 1.4, headY, 1.56, '#ffffe8');
+    }
+    g.restore();
+  }
+
+  function seal(g, t, lap) {
     if (t > 7) return;
     const a = smooth(0, 1.25, t) * (1 - smooth(5.45, 6.62, t));
-    const x = 596 + 35 * sin(call * 3.47) + 6 * sin(t * 0.82),
+    const x = 596 + 35 * sin(lap * 3.47) + 6 * sin(t * 0.82),
       y = 272 + 2 * sin(1.9 * t);
     const c = colors;
     g.save();
