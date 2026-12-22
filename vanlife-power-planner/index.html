@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="../assets/fonts/typography.css?v=20261213" />
     <link rel="stylesheet" href="styles.css?v=20261221-ui" />
     <link rel="stylesheet" href="sail/link.css" />
+    <link rel="stylesheet" href="tour/tour.css" />
+    <script type="module" src="tour/tour.js"></script>
     <script type="module" src="planner-nav.js?v=20261221-ui"></script>
     <script type="module" src="app.js?v=20261221-ui"></script>
   </head>
@@ -69,7 +71,13 @@
             I’m setting sail. Help a sailor out! <span aria-hidden="true">→</span>
           </a>
         </div>
-        <img class="van-sketch" src="sprinter-sketch.webp" alt="Ink sketch of a silver high-roof Mercedes-Benz Sprinter" width="1056" height="528" />
+        <button type="button" class="power-invite" data-power-tour="0" aria-haspopup="dialog" aria-label="Watch the power tour. How van power works in 68 seconds">
+          <img src="tour/preview.webp" alt="" width="720" height="295" />
+          <span class="power-bubble">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <span>How van power works<small>Watch the 68-second tour</small></span>
+          </span>
+        </button>
       </header>
 
       <section id="sharedBanner" class="notice" hidden aria-label="Shared plan">
@@ -132,8 +140,13 @@
               <p>Turn on what you use and set your hours for a typical day.</p>
               <details>
                 <summary>How do I estimate watts and hours?</summary>
-                <p>Check the label for running watts (W) or use the estimate here. A 10 W light on for 3 hours uses 30 watt-hours (Wh) a day.</p>
+                <p>Check the label for running watts (W). If a DC light lists volts and amps, multiply them to get watts. At 12 V, a 1 A light uses 12 W.</p>
+                <p>Estimate how long it’s on each day. Four hours at 12 W uses 48 watt-hours (Wh).</p>
                 <p>For a fridge, set the daytime temperature inside the van. Warmer air makes the compressor run longer. If you have a meter reading for a full day, enter it under Details.</p>
+                <button class="power-help" type="button" data-power-tour="7" aria-haspopup="dialog">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                  See watts and hours inside the van
+                </button>
               </details>
             </div>
             <div class="loads-grid" id="loadsGrid"></div>
@@ -151,6 +164,10 @@
           <section class="panel-section" id="charging" aria-labelledby="charging-title">
             <h2 id="charging-title">How will you recharge?</h2>
             <p class="section-copy">Choose the sources you’ll use. Add campsite hookups in <a href="#trip">Trip</a>.</p>
+            <button class="power-help" type="button" data-power-tour="37" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+              Watch solar and DC-to-DC charging
+            </button>
 
             <details id="driveGuide" class="drive-guide">
               <summary>
