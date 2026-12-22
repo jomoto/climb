@@ -33,8 +33,9 @@ server and open `/vanlife-power-planner/`.
 4. **Trip** sets trip length, starting charge, the reserve and daily charging
    schedule. The reserve is the minimum charge you want left. The battery
    type can raise that minimum. The forecast shows the lowest charge, when
-   it happens and how much is left at the end. Select Explore by hour or tap
-   the chart, then drag or use arrow keys to see what changes the charge.
+   it happens and how much is left at the end. Drag the camper or focus the
+   graph and use the arrow keys to check each hour. Open **What changed the
+   charge?** for an explanation or to jump to the lowest charge.
    Show details includes the sizing calculation, daily energy and comparisons.
    Weather tests are examples. Winter uses a 35°F battery, up to eight hours
    of daylight and 50% solar. The cloudy test uses 15% solar and no driving

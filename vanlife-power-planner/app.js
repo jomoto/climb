@@ -482,7 +482,7 @@ let drivingUndo = null;
 let drivePreview = null;
 let showDriving = false;
 let undoScenario = null;
-let inspectedHour = null;
+let inspectedHour = 'end';
 let invalidField = null;
 let mapReturnFocus = null;
 let presetSignature = '';
@@ -2864,33 +2864,14 @@ function wireScenarioControls() {
 }
 
 function wireChart() {
-  const svg = byId('batteryChart'), range = byId('chartHour');
-  range.addEventListener('input', () => { inspectedHour = Number(range.value); refreshInspection(); });
-  byId('jumpLow').addEventListener('click', () => { inspectedHour = null; refreshInspection(); });
-  const inspect = event => {
-    if (!lastPlan || invalidField) return;
-    const pt = svg.createSVGPoint();
-    pt.x = event.clientX; pt.y = event.clientY;
-    const x = pt.matrixTransform(svg.getScreenCTM().inverse()).x;
-    inspectedHour = Math.round(clamp((x - 42) / 500, 0, 1) * state.trip.days * 24);
-    refreshInspection();
-  };
-  const details = byId('inspectChart');
-  details.addEventListener('toggle', () => {
-    if (!details.open) inspectedHour = null;
+  const range = byId('chartHour');
+  range.addEventListener('input', () => {
+    inspectedHour = range.value === range.max ? 'end' : range.valueAsNumber;
     refreshInspection();
   });
-  const openInspection = event => {
-    details.open = true;
-    inspect(event);
-  };
-  svg.addEventListener('pointerdown', event => {
-    if (event.pointerType === 'mouse') openInspection(event);
-  });
-  // A touch scroll across the graph shouldn't open the details.
-  svg.addEventListener('click', openInspection);
-  svg.addEventListener('pointermove', event => {
-    if (details.open && (event.pointerType === 'mouse' || event.buttons)) inspect(event);
+  byId('jumpLow').addEventListener('click', () => {
+    inspectedHour = 'low';
+    refreshInspection();
   });
 }
 
@@ -3447,27 +3428,36 @@ function explainHour(flow, time, soc, previousSoc) {
 function refreshInspection() {
   if (!lastPlan) return;
   const { trip, flow } = lastPlan;
-  const low = lowestSample(trip);
   const max = trip.daily.length * 24;
-  const time = inspectedHour == null ? low.hour : clamp(inspectedHour, 0, max);
+  // The exact low can fall between the slider's whole-hour stops.
+  const time = inspectedHour === 'low' ? lowestSample(trip).hour
+    : inspectedHour === 'end' ? max : clamp(inspectedHour, 0, max);
   const samples = trip.samples;
   const index = samples.findIndex(s => s.hour >= time);
   const right = samples[index], left = samples[Math.max(0, index - 1)];
   const fraction = (time - left.hour) / (right.hour - left.hour || 1);
   const soc = left.socPct + (right.socPct - left.socPct) * fraction;
-  const label = `${time === max ? 'Trip end' : formatTripTime(time)} · ${soc.toFixed(1)}% left`;
+  const when = time === max ? 'Trip end' : time === 0 ? 'Day 1, 00:00' : formatTripTime(time);
+  const label = `${when} · ${soc.toFixed(1)}% left`;
   const range = byId('chartHour');
   range.max = String(max);
   range.value = String(Math.round(time));
   paintRange(range, label);
   byId('hourReason').textContent = explainHour(flow, time, soc, left.socPct);
   byId('hourReadout').textContent = label;
-  byId('cursorLayer').innerHTML = !byId('inspectChart').open ? '' : `<path class="chart-cursor" d="M${42+time/max*500} 20v134"/><circle cx="${42+time/max*500}" cy="${154-soc*1.3}" r="5" class="chart-dot"/>`;
+  const { x, y } = chartAxes(trip);
+  byId('cursorLayer').setAttribute('transform', `translate(${x(time)} 0)`);
+  byId('camper').setAttribute('transform', `translate(0 ${y(soc)})`);
+}
+
+function chartAxes(trip) {
+  const x = hour => 42 + hour / (trip.daily.length * 24) * 500;
+  const y = soc => 154 - soc * 1.3;
+  return { x, y };
 }
 
 function chartLine(trip) {
-  const x = hour => 42 + hour / (trip.daily.length * 24) * 500;
-  const y = soc => 154 - soc * 1.3;
+  const { x, y } = chartAxes(trip);
   const path = trip.samples.map((sample, index) => `${index ? 'L' : 'M'}${x(sample.hour).toFixed(1)},${y(sample.socPct).toFixed(1)}`).join(' ');
   return { x, y, path };
 }
@@ -3505,7 +3495,7 @@ function renderChart(trip) {
         <stop offset="100%" stop-color="var(--chart-line)" stop-opacity=".015"/>
       </linearGradient>
     </defs>
-    ${[0, 50, 100].map(soc => `<line x1="42" x2="542" y1="${y(soc)}" y2="${y(soc)}" class="chart-grid"/><text x="33" text-anchor="end" y="${y(soc) + 5}">${soc}%</text>`).join('')}
+    ${[0, 50, 100].map(soc => `<line x1="42" x2="542" y1="${y(soc)}" y2="${y(soc)}" class="chart-grid"/><text x="17" text-anchor="end" y="${y(soc) + 5}">${soc}%</text>`).join('')}
     ${days > 10 ? '' : Array.from({length: days - 1}, (_, i) => `<path d="M${x((i+1)*24)} 24V154" class="chart-divider"/>`).join('')}
     <path d="${path} L542,154 H42 Z" fill="url(#chargeFill)"/>
     <rect x="42" y="${y(trip.reservePct)}" width="500" height="${154 - y(trip.reservePct)}" class="chart-reserve-area"/>
@@ -3514,7 +3504,26 @@ function renderChart(trip) {
     <circle cx="${x(low.hour)}" cy="${y(low.socPct)}" class="chart-low" r="5.5"/>
     <circle cx="542" cy="${y(trip.daily.at(-1).endSocPct)}" r="4.5" class="chart-end"/>
     ${breach == null ? '' : `<path class="chart-cross" d="M${x(breach)} 24V154"/><circle cx="${x(breach)}" cy="${y(trip.reservePct)}" r="4" class="chart-crossing"/>`}
-    <g id="cursorLayer"></g>${tickLabels}`;
+    ${tickLabels}
+    <g id="cursorLayer" aria-hidden="true">
+      <path class="chart-cursor" stroke-dasharray="2 3" opacity=".7" d="M0 24V154"/>
+      <g id="camper">
+        <g stroke="#142f2c" stroke-width=".9" stroke-linejoin="round" fill="#fff4d9">
+          <path d="M-16-20v-6l26 6Z" fill="#eab979"/>
+          <path d="M-17-26.5 11-21" stroke="#fff4d9" stroke-width="2" stroke-linecap="round"/>
+          <path d="M-20-6v-11q0-4 4-4h27q3 0 5 3l4 7v5q0 2-2 2h-36q-2 0-2-2Z"/>
+          <path d="M-20-12h40v7h-40Z" fill="#ed583b"/>
+          <path d="M-20-12h39" stroke="#fff4d9" stroke-width="1.3"/>
+          <path d="M-17-18h7v5h-7Zm9 0h7v5h-7Zm9 0h6v5H1Zm8 0h5l3 5H9Z" fill="#173d3d" stroke="none"/>
+          <path d="M-21-6h5v2h-5Zm37 0h5v2h-5Z" stroke="none"/>
+          <circle cx="18" cy="-9" r="1.3" stroke="none"/>
+          <g fill="#142f2c" stroke="#fff4d9" stroke-width="1.2">
+            <circle cx="-12" cy="-4" r="3.6"/><circle cx="12" cy="-4" r="3.6"/>
+          </g>
+          <circle cx="-12" cy="-4" r="1.4" stroke="none"/><circle cx="12" cy="-4" r="1.4" stroke="none"/>
+        </g>
+      </g>
+    </g>`;
   svg.setAttribute('aria-label', description);
   byId('batteryFill').setAttribute('width', String(13 * trip.daily.at(-1).endSocPct / 100));
   byId('chartSummary').innerHTML = `

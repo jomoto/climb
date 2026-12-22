@@ -579,6 +579,35 @@ test('appliance subtotals use actual daily energy and account for conversion onc
   assert.equal(element('syncInstalled').disabled, true);
 });
 
+test('the camper and readout track the selected hour, exact low and trip end', () => {
+  const { run, element } = app();
+  const range = element('chartHour');
+  const readout = element('hourReadout');
+  const cursor = element('cursorLayer');
+  const camper = element('camper');
+  for (const item of [range, cursor, camper]) {
+    item.setAttribute = (name, value) => { item[name] = value; };
+  }
+  range.addEventListener = element('jumpLow').addEventListener = function (event, listener) {
+    this[event] = listener;
+  };
+  run('wireChart(); calculate()');
+  assert.match(element('batteryChart').innerHTML, /id="camper"/);
+  assert.equal(cursor.transform, 'translate(542 0)');
+  assert.match(readout.textContent, /^Trip end/);
+  range.value = '84';
+  range.valueAsNumber = 84;
+  range.input();
+  assert.equal(cursor.transform, 'translate(292 0)');
+  assert.equal(camper.transform, 'translate(0 24)');
+  assert.equal(readout.textContent, 'Day 4, 12:00 · 100.0% left');
+  assert.equal(range['aria-valuetext'], readout.textContent);
+  element('jumpLow').click();
+  assert.equal(readout.textContent, 'Day 1, 06:15 · 88.8% left');
+  assert.equal(cursor.transform, `translate(${42 + 6.25 / 168 * 500} 0)`);
+  assert.notEqual(camper.transform, 'translate(0 24)');
+});
+
 test('hourly explanations follow actual timed sources and the charge curve', () => {
   const { run, element } = app();
   run(`applyPreset('weekender'); state.trip.days = 1; state.trip.startSocPct = 30;
