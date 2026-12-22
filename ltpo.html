@@ -126,7 +126,7 @@ button:disabled{cursor:wait;opacity:.65}
 @media(max-width:360px){#address{display:block;font-size:10px}}
 </style>
     <link rel="stylesheet" href="/assets/fonts/typography.css">
-    <link rel="stylesheet" href="/ltpo/postcard.css?v=4">
+    <link rel="stylesheet" href="/ltpo/postcard.css?v=6">
 </head>
 <body>
 <header>
@@ -229,18 +229,6 @@ button:disabled{cursor:wait;opacity:.65}
    <p id="tease">Fine. Change the tide yourself.</p>
    <label><span>High</span><input id="tide" type="range" min="0" max="100" value="0" aria-label="Move the tide from high to low" aria-describedby="tease"><span>Low</span></label>
   </div>
-  <div id="timeTools" class="tools" hidden>
-   <div class="dateRow">
-    <select id="travelDay" aria-label="Date at Torpedo Wharf"></select>
-    <output for="travelTime" id="travelLabel" aria-live="off"></output>
-   </div>
-   <div class="transport">
-    <button class="play" id="playDay" type="button" aria-label="Play the day" title="Play the day">
-     <svg width="17" height="17" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path id="playIcon" d="M5 3.4Q5 2 6.6 3L17 9.2Q18.5 10 17 10.8L6.6 17Q5 18 5 16.6Z"/></svg>
-    </button>
-    <input type="range" id="travelTime" min="0" max="239" value="0" step="1" aria-label="Time in San Francisco">
-   </div>
-  </div>
   <div class="choices" id="bayActions">
    <button id="reach" class="cta" disabled>Checking the bay…</button>
    <button class="cta" id="manualAction" hidden>Open the postcard</button>
@@ -287,8 +275,8 @@ button:disabled{cursor:wait;opacity:.65}
   </div>
  </article>
 </dialog>
-<script src="/ltpo/wharf.js"></script>
+<script src="/ltpo/wharf.js?v=6"></script>
 <script src="/ltpo/bay.js"></script>
-<script src="/ltpo/post-office.js?v=5"></script>
+<script src="/ltpo/post-office.js?v=6"></script>
 </body>
 </html>

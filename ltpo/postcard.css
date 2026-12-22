@@ -166,8 +166,7 @@
   border-radius: 50%;
   margin: -2px -7px;
 }
-#still:hover,
-.play:hover {
+#still:hover {
   background: var(--pale);
 }
 #still svg {
@@ -313,7 +312,7 @@
   flex-shrink: 0;
 }
 .actions.with-tide {
-  min-height: 310px;
+  min-height: 225px;
 }
 .actions.with-tide #note {
   min-height: 3lh;
@@ -325,50 +324,7 @@
   --track: linear-gradient(to right, #245359, #719b97 60%, #d8c899);
 }
 
-#timeTools {
-  max-width: 410px;
-  margin-top: 6px;
-}
-.dateRow,
-.transport {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  justify-content: space-between;
-}
-.dateRow {
-  color: var(--dim);
-  font-size: 14px;
-}
-#travelDay {
-  min-height: 33px;
-  max-width: 62%;
-  color: var(--ink);
-  padding: 0 4px 0 0;
-  font: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  margin-left: -3px;
-}
-#travelLabel {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.transport {
-  margin: 3px 0 8px;
-}
-.play {
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  height: 37px;
-  width: 37px;
-  flex: none;
-  border: 1px solid var(--line);
-}
-#tide,
-#travelTime {
+#tide {
   min-width: 0;
   appearance: none;
   -webkit-appearance: none;
@@ -383,24 +339,20 @@
   cursor: grab;
   touch-action: pan-y;
 }
-#tide:active,
-#travelTime:active {
+#tide:active {
   cursor: grabbing;
 }
-#tide::-webkit-slider-runnable-track,
-#travelTime::-webkit-slider-runnable-track {
+#tide::-webkit-slider-runnable-track {
   height: 7px;
-  background: var(--track, var(--sky, #839e96));
+  background: var(--track);
   border-radius: 9px;
 }
-#tide::-moz-range-track,
-#travelTime::-moz-range-track {
+#tide::-moz-range-track {
   height: 7px;
-  background: var(--track, var(--sky, #839e96));
+  background: var(--track);
   border-radius: 9px;
 }
-#tide::-webkit-slider-thumb,
-#travelTime::-webkit-slider-thumb {
+#tide::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 18px;
   height: 18px;
@@ -410,8 +362,7 @@
   box-shadow: 0 0 0 1px var(--ink);
   border-radius: 50%;
 }
-#tide::-moz-range-thumb,
-#travelTime::-moz-range-thumb {
+#tide::-moz-range-thumb {
   width: 14px;
   height: 14px;
   background: var(--ink);
@@ -424,8 +375,6 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23fffaea' stroke-width='1.6'%3E%3Cpath d='M10 3 3 10l7 7M4 10h17'/%3E%3C/svg%3E");
 }
 @media (max-width: 900px) {
-  .actions.with-tide { min-height: 0; }
-  #timeTools,
   #tools {
     max-width: none;
     margin-top: 9px;
@@ -435,9 +384,6 @@
   }
 }
 @media (pointer: coarse) {
-  .play { width: 44px; height: 44px; }
-  #travelDay { font-size: 16px; min-height: 44px; }
-  #travelTime,
   #tide {
     height: 44px;
   }

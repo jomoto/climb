@@ -133,7 +133,19 @@ const Wharf = (() => {
       }
       return { first, low, time: rows[first].time };
     }
-    return { rows, days: fullDays, at, reading, nextWindow };
+    // Use the next low that uncovers this envelope and its preceding high.
+    // A higher overnight low may leave the selected step underwater.
+    function ebbFor(slot, time) {
+      for (let low = Math.max(1, at(time)); low < end; low++) {
+        if (!available(rows[low].height, slot) || rows[low].height >= rows[low - 1].height ||
+            rows[low].height > rows[low + 1].height) continue;
+        let high = low;
+        while (high > 0 && rows[high - 1].height >= rows[high].height) high--;
+        if (high > 0 && !available(rows[high].height, slot)) return rows.slice(high, low + 1);
+      }
+      return null;
+    }
+    return { rows, days: fullDays, at, reading, nextWindow, ebbFor };
   }
 
   return {
