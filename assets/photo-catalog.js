@@ -6,6 +6,12 @@ const featured = [
     'torres_del_paine.jpg', 'washington_pass.jpg', 'anica_kuk.jpg', 'oman.jpg',
 ];
 
+// The view back across the valley gives the headwall shot its scale.
+const yosemiteOpening = [
+    'salathe_headwall.jpg', 'el-cap-from-middle.jpg', 'riding-on-the-wind.jpg',
+    'harding_slot.jpg', 'snake_dike.jpg',
+];
+
 function searchable(value) {
     return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']/g, '');
 }
@@ -99,21 +105,34 @@ export function nearestPhotos(start, photos) {
 // Remember one circuit so reversing direction retraces the same route.
 export function createPhotoTour(start, photos, matches = photos, visible = matches) {
     const groups = [visible, matches, photos].filter(group => group.includes(start));
-    const route = [start];
+    const opening = start.filename === yosemiteOpening[0]
+        ? yosemiteOpening.map(name => visible.find(photo => photo.filename === name))
+        : [];
+    const highlights = opening.length && opening.every(Boolean) ? opening : null;
+    const route = highlights ? [...highlights] : [start];
     const visited = new Set(route);
     let index = 0;
+
+    function appendNearest() {
+        const group = groups.find(items => items.some(photo => !visited.has(photo)));
+        const [next] = nearestPhotos(route.at(-1), group.filter(photo => !visited.has(photo)));
+        route.push(next);
+        visited.add(next);
+    }
 
     return {
         get current() { return route[index]; },
         get position() { return index + 1; },
+        get highlights() { return highlights?.includes(route[index]) ? highlights : null; },
         move(direction) {
             index = (index + direction + photos.length) % photos.length;
-            while (route.length <= index) {
-                const group = groups.find(items => items.some(photo => !visited.has(photo)));
-                const [next] = nearestPhotos(route.at(-1), group.filter(photo => !visited.has(photo)));
-                route.push(next);
-                visited.add(next);
-            }
+            while (route.length <= index) appendNearest();
+        },
+        // Selecting a pin in the viewer must not restart the tour or change its order.
+        goTo(photo) {
+            if (!photos.includes(photo)) return;
+            while (!visited.has(photo)) appendNearest();
+            index = route.indexOf(photo);
         },
     };
 }

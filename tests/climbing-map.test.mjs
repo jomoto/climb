@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readPhotos, filterPhotos, nearestPhotos, createPhotoTour, groupPins } from '../assets/photo-catalog.js';
 import { photoPlaces } from '../assets/photo-places.js';
+import { tourPins } from '../assets/photo-map.js';
+import { swipeDirection } from '../assets/photo-tour.js';
 
 const photos = readPhotos(readFileSync(new URL('../photos.csv', import.meta.url), 'utf8'));
 
@@ -40,6 +42,66 @@ test('photos at identical GPS points are separate nearby stops', () => {
     assert.equal(nearby.length, photos.length - 1);
     assert.equal(nearby.includes(first), false);
     assert.ok(nearby.slice(0, 3).every(p => p.lat === first.lat && p.lng === first.lng));
+});
+
+test('the opening sequence leads into the whole collection and map jumps keep the order', () => {
+    const tour = createPhotoTour(photos[0], photos);
+    const opening = tour.highlights;
+    assert.deepEqual(opening.map(p => p.title), [
+        'Salathé Headwall', 'El Cap from Middle Cathedral', 'Riding On The Wind', 'Harding Slot', 'Snake Dike',
+    ]);
+    tour.goTo(opening[3]);
+    assert.equal(tour.position, 4);
+    tour.move(-1);
+    assert.equal(tour.current, opening[2]);
+    const stops = new Set();
+    tour.goTo(opening[0]);
+    for (let i = 0; i < photos.length; i++) {
+        assert.equal(tour.highlights, i < 5 ? opening : null);
+        if (i < 5) assert.equal(tour.current, opening[i]);
+        stops.add(tour.current);
+        tour.move(1);
+    }
+    assert.deepEqual(stops, new Set(photos));
+    assert.equal(tour.current, opening[0]);
+    tour.goTo({});
+    assert.equal(tour.position, 1);
+    tour.goTo(photos.at(-1));
+    assert.equal(tour.current, photos.at(-1));
+});
+
+test('a narrower Salathé search or map group takes precedence over the opening', () => {
+    const pair = filterPhotos(photos, 'salathe', '');
+    for (const matches of [photos, pair]) {
+        const tour = createPhotoTour(pair[0], photos, matches, pair);
+        assert.equal(tour.highlights, null);
+        tour.move(1);
+        assert.equal(tour.current, pair[1]);
+    }
+});
+
+test('touch navigation ignores taps, vertical scrolling and multi-pointer gestures', () => {
+    const point = (clientX, clientY, pointerId = 1) => ({ clientX, clientY, pointerId });
+    const start = point(160, 150);
+    assert.equal(swipeDirection(start, point(40, 165)), 1);
+    assert.equal(swipeDirection(start, point(270, 130)), -1);
+    for (const end of [point(172, 155), point(225, 265), point(300, 151, 2)]) {
+        assert.equal(swipeDirection(start, end), 0);
+    }
+    assert.equal(swipeDirection(null, point(10, 150)), 0);
+});
+
+test('the five tour pins remain separate on a phone without changing their coordinates', () => {
+    const opening = createPhotoTour(photos[0], photos).highlights;
+    const points = [[89, 102], [93, 133], [38, 150], [225, 63], [266, 74]]
+        .map(([x, y], i) => ({ x, y, photo: opening[i] }));
+    const pins = tourPins(points);
+    assert.equal(pins.length, 5);
+    for (const { x, y, photos: [photo] } of pins) {
+        assert.deepEqual({ x, y, photo }, points.find(p => p.photo === photo));
+    }
+    const coincident = [points[0], { ...points[0], photo: opening[1] }];
+    assert.equal(tourPins(coincident).length, 1);
 });
 
 test('Next continues past the Smith Rock pair, visits every photo and wraps in both directions', () => {

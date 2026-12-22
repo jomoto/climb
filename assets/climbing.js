@@ -1,6 +1,7 @@
-import { readPhotos, filterPhotos, createPhotoTour } from './photo-catalog.js?v=20261212tour';
-import { bindPhotoPreview, renderPhoto, showPhotoViewer } from './photo-viewer.js';
-import { createPhotoMap } from './photo-map.js?v=20261212tour';
+import { readPhotos, filterPhotos, createPhotoTour } from './photo-catalog.js?v=20261222viewer';
+import { renderPhoto } from './photo-viewer.js';
+import { createPhotoMap } from './photo-map.js?v=20261222viewer';
+import { createTourViewer } from './photo-tour.js?v=20261222viewer';
 
 const $ = selector => document.querySelector(selector);
 const mapStatus = $('.map-status');
@@ -13,9 +14,10 @@ const reset = $('.all-photos');
 const count = $('#photo-count');
 const detail = $('.photo-detail');
 const share = $('.share-photo span');
+const preview = $('.photo-open');
 const mobile = matchMedia('(max-width: 820px)');
 
-let map, photos, matches, results, selected, opener, tour;
+let map, photos, matches, results, selected, opener, tour, viewer;
 let copyTimer;
 
 const thumbnails = new IntersectionObserver(entries => {
@@ -84,6 +86,8 @@ function updateUrl(photo) {
     url.searchParams.delete('v');
     if (photo) url.searchParams.set('photo', photo.filename);
     else url.searchParams.delete('photo');
+    if (viewer.isOpen) url.searchParams.set('view', 'tour');
+    else url.searchParams.delete('view');
     history.replaceState(null, '', url);
 }
 
@@ -101,13 +105,35 @@ function displayPhoto(animate = true) {
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
     $('.photo-open canvas').replaceWith(canvas);
-    bindPhotoPreview($('.photo-open'), selected);
-    map?.select(selected, animate);
+    preview.setAttribute('aria-label', 'Open photo tour: ' + selected.title);
+    renderPhoto(canvas, selected.thumbnailUrl).catch(() => {
+        // The full-size photo may still be available.
+    });
+    map?.select(selected, animate, tour.highlights);
+    if (viewer.isOpen) viewer.update(tour);
+}
+
+function movePhoto(direction) {
+    tour.move(direction);
+    displayPhoto();
+}
+
+function openViewer() {
+    viewer.open(tour);
+    updateUrl(selected);
 }
 
 function openPhoto(photo, source, animate = true) {
+    if (viewer.isOpen) {
+        viewer.showPhoto();
+        if (photo !== selected) {
+            tour.goTo(photo);
+            displayPhoto();
+        }
+        return;
+    }
     if (photo === selected) {
-        showPhotoViewer(photo, $('.photo-open'));
+        openViewer();
         return;
     }
     const focusDetail = document.activeElement.matches(':focus-visible');
@@ -160,14 +186,12 @@ function connectControls() {
         list.children[start]?.querySelector('button').focus();
     };
     shuffle.onclick = () => openPhoto(results[Math.floor(Math.random() * results.length)], shuffle);
+    preview.onclick = openViewer;
     $('.back-list').onclick = () => closePhoto();
     for (const [selector, direction] of [['.previous', -1], ['.next', 1]]) {
         const button = $(selector);
         button.disabled = photos.length < 2;
-        button.onclick = () => {
-            tour.move(direction);
-            displayPhoto();
-        };
+        button.onclick = () => movePhoto(direction);
     }
     $('.share-photo').onclick = async () => {
         try {
@@ -226,10 +250,15 @@ async function init() {
         console.warn('Could not start the climbing map', error);
     }
 
+    viewer = createTourViewer({
+        map, preview, total: photos.length, onMove: movePhoto,
+        onClose: () => updateUrl(selected),
+    });
     filter(false);
-    const requested = new URLSearchParams(location.search).get('photo');
-    const start = photos.find(photo => photo.filename === requested);
+    const requested = new URLSearchParams(location.search);
+    const start = photos.find(photo => photo.filename === requested.get('photo'));
     if (start) openPhoto(start, null, false);
+    if (start && requested.get('view') === 'tour') openViewer();
 }
 
 init();

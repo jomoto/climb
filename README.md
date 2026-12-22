@@ -18,8 +18,13 @@ with one. Keep the underlying HTML filenames for existing bookmarks.
 
 The map uses MapLibre GL JS, OpenFreeMap tiles and Mapzen elevation data. Search
 and the photo list also work without WebGL. The selected photo is stored in
-`?photo=` using the original filename. Existing links to `combined-map.html`
-redirect to the climbing page.
+`?photo=` using the original filename. Append `&view=tour` to open the full-size
+viewer directly, as in the [Yosemite tour](https://shinojomoto.com/climbing?photo=salathe_headwall.jpg&view=tour).
+Swipe or use the arrow keys to navigate. The small map opens the interactive
+map, and Escape closes the viewer on the current photo. The opening sequence
+in `assets/photo-catalog.js` applies when all five shots are in the current
+results and the tour starts at Salathé Headwall. Existing links to
+`combined-map.html` redirect to the climbing page.
 
 ## Add photos to the climbing map
 
