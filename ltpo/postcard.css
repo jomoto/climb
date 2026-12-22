@@ -374,10 +374,49 @@
 #reach.turn::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23fffaea' stroke-width='1.6'%3E%3Cpath d='M10 3 3 10l7 7M4 10h17'/%3E%3C/svg%3E");
 }
+/* Share the bottom edge of the picture with the tide control. Keep
+   the buttons below that row so opening an envelope cannot move it. */
+@media (min-width: 901px) {
+  .spread:has(.with-tide) {
+    grid-template-rows: auto auto auto 1fr;
+  }
+  .spread:has(.with-tide) .print {
+    grid-row: 1 / 5;
+    align-self: end;
+  }
+  .actions.with-tide {
+    display: contents;
+  }
+  .with-tide > * {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .with-tide #note {
+    grid-row: 2;
+    margin-top: 21px;
+  }
+  .with-tide #status {
+    grid-row: 3;
+  }
+  .with-tide #tools {
+    grid-row: 4;
+    align-self: end;
+    justify-self: stretch;
+    margin-top: 44px;
+    margin-bottom: calc(14px + clamp(8px, 1vw, 15px));
+  }
+  .with-tide #bayActions {
+    grid-row: 5;
+    margin-top: -16px;
+  }
+  .with-tide #other {
+    grid-row: 6;
+  }
+}
 @media (max-width: 900px) {
   #tools {
     max-width: none;
-    margin-top: 9px;
+    margin-top: 36px;
   }
   .choices {
     gap: 6px 14px;
