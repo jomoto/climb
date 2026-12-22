@@ -167,11 +167,15 @@ iframe {
     pointer-events: none;
 }
 
+.nav-icon img,
+.nav-icon.carabiner {
+    filter: drop-shadow(0 1px 1px #0004);
+}
+
 .nav-icon img {
     width: 100%;
     height: 100%;
     object-fit: contain;
-    filter: drop-shadow(0 1px 1px #0004);
     transform: var(--rest, none);
     transition: transform 280ms ease-out;
 }
@@ -179,10 +183,6 @@ iframe {
 .nav-icon.envelope {
     --rest: rotate(-9deg) scale(.93);
     --lift: translateY(-14%) rotate(4deg);
-}
-
-.nav-icon.carabiner {
-    --lift: translateY(-8%) rotate(-22deg) scale(1.08);
 }
 
 .nav-icon.map {
@@ -238,6 +238,17 @@ iframe {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    .carabiner .gate {
+        /* Lower rivet in the original artwork. */
+        transform-origin: 149px 183px;
+        transition: transform 140ms ease-in;
+    }
+
+    .nav-item:is(:hover, :focus-visible, :active) .carabiner .gate {
+        transform: rotate(-26deg);
+        transition: transform 220ms ease-out;
+    }
+
     .nav-item:is(:hover, :focus-visible, :active) .nav-icon img {
         transform: var(--lift);
         transition-timing-function: cubic-bezier(.2, .8, .18, 1.3);

@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="assets/fonts/typography.css">
-    <link rel="stylesheet" href="style.css?v=20261220inline">
+    <link rel="stylesheet" href="style.css?v=20261222gate">
     <title>Shino Jomoto</title>
     <meta name="description" content="Shino Jomoto is a climber sometimes and is fervently dedicated to helping people find a great burrito.">
     <meta name="author" content="Shino Jomoto">
@@ -63,9 +63,19 @@
                 <span>Low Tide Post Office</span>
             </a>
             <a class="nav-item" href="/climbing">
-                <span class="nav-icon carabiner" aria-hidden="true">
-                    <img src="assets/images/projects/carabiner.webp" alt="">
-                </span>
+                <svg class="nav-icon carabiner" viewBox="0 0 219 250" aria-hidden="true">
+                    <defs>
+                        <image id="carabiner-art" href="assets/images/projects/carabiner.webp" width="219" height="250"/>
+                        <clipPath id="carabiner-frame">
+                            <path d="M0 0H219V70 Q201 86 199 75 Q180 58 172 71 Q166 76 159 63 L110 171 Q149 164 168 180 L219 203V250H0Z"/>
+                        </clipPath>
+                        <clipPath id="carabiner-gate">
+                            <path d="M169 76 Q173 61 190 67 Q205 71 200 84 L193 106 218 122 184 173 175 165 162 196 Q159 207 138 199 Q129 197 134 185 L144 155 115 152 149 91 160 93Z"/>
+                        </clipPath>
+                    </defs>
+                    <use href="#carabiner-art" clip-path="url(#carabiner-frame)"/>
+                    <use class="gate" href="#carabiner-art" clip-path="url(#carabiner-gate)"/>
+                </svg>
                 <span>Climbing</span>
             </a>
             <a class="nav-item" href="https://cragmaps.com/">
