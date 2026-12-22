@@ -233,7 +233,9 @@ function update() {
     const waiting = !measured && !period && !predicted && (checkingGauge || checkingForecast);
     const missing = !measured && !period && !predicted && !waiting;
     const reach = $('reach');
-    const nextDry = !ready && !manual && predicted && forecast.nextWindow(selected, now);
+    const nextDry = !ready && (!manual || submergedTimer) && predicted && forecast.nextWindow(selected, now);
+    const invitation = nextDry && 'the ' + step + ' step should be dry around ' +
+        Wharf.dryTime(nextDry.time, now) + '.\ncome back then.';
     const showTide = manual || !!predicted;
     let note, hint = '';
     reach.hidden = manual || (!!predicted && !ready);
@@ -288,8 +290,7 @@ function update() {
         // An observation and a prediction can disagree near a crossing.
         note = available(predicted.height, selected)
             ? 'the ' + step + ' step is still underwater.\ncome back soon.'
-            : 'the ' + step + ' step should be dry around ' + Wharf.dryTime(nextDry.time, now) +
-              '.\ncome back then.';
+            : invitation;
     } else if (predicted) {
         note = 'the ' + step + ' step is underwater.\nyou can still move the water yourself.';
     } else {
@@ -298,7 +299,7 @@ function update() {
     }
     if (ready) clearSubmergedNotice();
     if (submergedTimer) {
-        note = 'the tide’s too high.\nslide toward Low to uncover the ' + step + ' step.';
+        note = 'the tide’s too high. ' + (invitation || 'the ' + step + ' step is underwater.\ncome back soon.');
     }
     $('note').classList.toggle('submerged', !!submergedTimer);
     if ($('note').textContent !== note) $('note').textContent = note;
