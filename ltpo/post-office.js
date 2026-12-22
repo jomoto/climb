@@ -310,7 +310,7 @@ function update() {
     canvas.setAttribute('aria-label', 'Golden Gate Bridge, ' + Wharf.light(time).description +
         '. Five wooden steps lead into the bay. ' + description +
         (visibleGuests.length ? ' Other steps hold postcards left by visitors.' : ''));
-    stampColors = scene?.set(time, height, slots, selected);
+    stampColors = scene?.set(time, height, slots, selected, manual);
     if ($('cardDialog').open) labelCardButton(true);
 }
 

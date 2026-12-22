@@ -13,16 +13,20 @@ function checkRotation(lowTide, seconds, order) {
   const seen = [];
   let quiet = 0;
   for (let t = 0; t < 2 * seconds; t += 0.25) {
-    const visit = next(t, lowTide);
+    const { visit, crabAge } = next(t, lowTide);
     if (!lowTide) assert.deepEqual(visit, sighting(t));
-    if (!visit) {
+    if (!visit && crabAge === null) {
       quiet += 0.25;
       continue;
     }
-    if (visit.name !== 'crab') assert.equal(visit.lap, Math.floor(t / seconds));
-    if (visit.age === 0) {
-      assert.ok(quiet >= 3, visit.name);
-      seen.push(visit.name);
+    if (visit) {
+      assert.equal(crabAge, null);
+      assert.equal(visit.lap, Math.floor(t / seconds));
+    }
+    if (visit?.age === 0 || crabAge === 0) {
+      const name = visit?.name ?? 'crab';
+      assert.ok(quiet >= 3, name);
+      seen.push(name);
     }
     quiet = 0;
   }
@@ -46,17 +50,69 @@ test('low tide adds one crab per rotation and leaves quiet gaps on both sides', 
   ]);
 });
 
-test('lowering the water waits for a gap and raising it hides the crab immediately', () => {
+test('a live low tide waits for a gap and raising the water hides the crab immediately', () => {
   const next = createRotation();
-  assert.equal(next(18, false).name, 'porpoise');
-  assert.equal(next(19, true).age, 4);
-  assert.equal(next(29.9, true), null);
-  assert.equal(next(30, true).name, 'crab');
-  assert.equal(next(34, true).age, 4);
-  assert.equal(next(34, false), null);
-  assert.equal(next(34, true).age, 4);
-  assert.equal(next(39, true), null);
-  assert.equal(next(44, true).name, 'cormorants');
+  assert.equal(next(18, false).visit.name, 'porpoise');
+  assert.equal(next(19, true).visit.age, 4);
+  assert.equal(next(29.9, true).crabAge, null);
+  assert.equal(next(30, true).crabAge, 0);
+  assert.equal(next(34, true).crabAge, 4);
+  assert.equal(next(34, false).crabAge, null);
+  assert.equal(next(34, true).crabAge, 4);
+  assert.equal(next(39, true).crabAge, null);
+  assert.equal(next(44, true).visit.name, 'cormorants');
+});
+
+test('a slider crossing brings out the crab immediately without cutting off a sighting', () => {
+  const next = createRotation();
+  assert.equal(next(18, false, true).crabAge, null);
+  const start = next(19, true, true);
+  assert.ok(start.crabAge > 0);
+  assert.equal(start.visit.name, 'porpoise');
+  assert.equal(start.visit.age, 4);
+  const during = next(23, true, true);
+  assert.equal(during.crabAge, start.crabAge + 4);
+  assert.equal(during.visit.age, 8);
+  assert.equal(next(27, true, true).visit, null);
+  assert.equal(next(28, true, true).crabAge, null);
+  assert.equal(next(32, true, true).visit, null);
+  assert.equal(next(36, true, true).visit.name, 'cormorants');
+});
+
+test('taking control while a crab is already on the live beach keeps its position', () => {
+  const next = createRotation();
+  assert.equal(next(14, true).crabAge, 0);
+  assert.equal(next(18, true).crabAge, 4);
+  assert.equal(next(18, true, true).crabAge, 4);
+  assert.equal(next(19, false, true).crabAge, null);
+  const back = next(19, true, true);
+  assert.ok(back.crabAge > 0 && back.crabAge < 1);
+});
+
+test('holding the slider low returns the crab to the rotation, and a new crossing can call it back', () => {
+  const next = createRotation();
+  next(0, true); // Already low when the visitor first touches the slider.
+  assert.ok(next(1, true, true).crabAge > 0);
+  const seen = [];
+  for (let t = 1.25; t < 166; t += 0.25) {
+    const { visit, crabAge } = next(t, true, true);
+    if (visit?.age < 0.25) seen.push(visit.name);
+    if (crabAge === 0) seen.push('crab');
+    if (crabAge !== null) assert.equal(visit, null);
+  }
+  assert.deepEqual(seen, [
+    'blow',
+    'porpoise',
+    'cormorants',
+    'flukes',
+    'climber',
+    'seal',
+    'sky',
+    'crab',
+    'blow'
+  ]);
+  assert.equal(next(166, false, true).crabAge, null);
+  assert.ok(next(167, true, true).crabAge > 0);
 });
 
 test('the ferry recedes into the middle span and returns through open water', () => {
@@ -110,12 +166,12 @@ test('changing the tide and light keeps the same animation clock, including duri
       document: { addEventListener: noop, createElement: () => canvas }
     }
   );
-  let elapsed, visit;
+  let elapsed, wildlife;
   const next = BayMotion.createRotation();
-  BayMotion.createRotation = () => (seconds, lowTide) => {
+  BayMotion.createRotation = () => (seconds, lowTide, manual) => {
     elapsed = seconds;
-    visit = next(seconds, lowTide);
-    return visit;
+    wildlife = next(seconds, lowTide, manual);
+    return wildlife;
   };
   const scene = createWharfScene(canvas, { matches: false, addEventListener: noop });
   const noon = Date.parse('2026-12-22T12:00:00-08:00');
@@ -136,14 +192,16 @@ test('changing the tide and light keeps the same animation clock, including duri
   // Switch to the exact postcard threshold just after the whale's visit.
   for (let ms = 90100; ms <= 99500; ms += 100) nextFrame(ms);
   const edge = Wharf.limit(3);
-  scene.set(noon, edge + 0.001, []);
-  assert.equal(visit, null);
-  scene.set(noon, edge, []);
-  assert.equal(visit.name, 'crab');
+  scene.set(noon, edge + 0.001, [], null, true);
+  assert.equal(wildlife.crabAge, null);
+  scene.set(noon, edge, [], null, true);
+  const first = wildlife.crabAge;
+  assert.ok(first > 0);
   for (let ms = 99600; ms <= 103500; ms += 100) nextFrame(ms);
-  assert.ok(Math.abs(visit.age - 4) < 0.01);
-  scene.set(evening, -1, []);
-  assert.equal(visit.name, 'crab');
-  scene.set(evening, 4.8, []);
-  assert.equal(visit, null);
+  assert.ok(Math.abs(wildlife.crabAge - first - 4) < 0.01);
+  const beforeDrag = wildlife.crabAge;
+  scene.set(evening, -1, [], null, true);
+  assert.equal(wildlife.crabAge, beforeDrag);
+  scene.set(evening, 4.8, [], null, true);
+  assert.equal(wildlife.crabAge, null);
 });

@@ -21,25 +21,39 @@ const BayMotion = (() => {
     return null;
   }
 
-  // Slip one beach visit into the next quiet gap at low tide. Only the other
-  // visitors wait for it. The ferry, light and waves keep their own time.
+  // Natural low tides get a beach visit in the next quiet gap. Moving the
+  // slider into low water brings the crab out immediately, once per crossing.
   function createRotation() {
     const quiet = 3;
     const duration = 9;
     const slot = duration + quiet;
     let delay = 0;
+    let resumeAt = 0;
     let crabAt = -Infinity;
-    return (seconds, lowTide) => {
-      if (seconds >= crabAt + slot) {
-        const t = seconds - delay;
-        const visit = sighting(t);
-        if (visit || !lowTide || seconds < crabAt + cycle + slot) return visit;
-        if (t < quiet || sighting(t - quiet)) return null;
+    let sliderLow = false;
+    let onBeach = false;
+    return (seconds, lowTide, manual = false) => {
+      const t = seconds - delay;
+      const visit = seconds < resumeAt ? null : sighting(t);
+      const enteredLow = manual && lowTide && !sliderLow;
+      sliderLow = manual && lowTide;
+      if (enteredLow && !onBeach) {
+        // Skip the offscreen lead-in so a claw is visible on the input frame.
+        crabAt = seconds - 0.6;
+      } else if (lowTide && !visit && seconds >= crabAt + cycle + slot && t >= quiet && !sighting(t - quiet)) {
         crabAt = seconds;
-        delay += slot;
+      }
+
+      // Let a sighting already in progress finish. Hold just the empty part
+      // of the timeline so a new visitor won't start during the crab's turn.
+      const extra = crabAt + slot - Math.max(seconds, resumeAt);
+      if (!visit && lowTide && extra > 0) {
+        delay += extra;
+        resumeAt = crabAt + slot;
       }
       const age = seconds - crabAt;
-      return lowTide && age < duration ? { name: 'crab', age } : null;
+      onBeach = lowTide && age < duration;
+      return { visit, crabAge: onBeach ? age : null };
     };
   }
 
@@ -88,12 +102,13 @@ function createWharfScene(canvas, motion) {
   let minutes, day, colors, night, shine, sunX, sunY, moonX, moonY, moon, tideY;
   let tick = 0,
     displayedMinute,
+    manualTide = false,
     slots = [],
     selected,
     still = false,
     visible = true;
   const effects = [];
-  const nextVisitor = BayMotion.createRotation();
+  const rotation = BayMotion.createRotation();
   // Use the same low water mark that uncovers the fourth step.
   const crabLine = Wharf.waterline(Wharf.limit(3));
   const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(x, b)),
@@ -1340,10 +1355,10 @@ function createWharfScene(canvas, motion) {
     life(g, tick);
     waves(g, tick);
     boat(g, tick);
-    const visit = motion.matches ? null : nextVisitor(tick, tideY >= crabLine);
-    if (visit && visit.name !== 'crab') visitors(g, visit);
+    const wildlife = motion.matches ? null : rotation(tick, tideY >= crabLine, manualTide);
+    if (wildlife?.visit) visitors(g, wildlife.visit);
     nearShore(g, tick);
-    if (visit?.name === 'crab') crab(g, visit.age);
+    if (wildlife && wildlife.crabAge !== null) crab(g, wildlife.crabAge);
     for (const slot of slots) envelope(g, tick, slot);
     for (let i = effects.length - 1; i >= 0; i--) {
       const { x, y, at } = effects[i],
@@ -1975,7 +1990,8 @@ function createWharfScene(canvas, motion) {
     }
     schedule();
   }
-  function set(time, height, cards, focus) {
+  function set(time, height, cards, focus, manual = false) {
+    manualTide = manual;
     const m = Math.floor(time / 60000);
     const y = Wharf.waterline(height);
     if (m !== displayedMinute) {
