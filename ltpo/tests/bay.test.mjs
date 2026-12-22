@@ -33,59 +33,54 @@ function checkRotation(lowTide, seconds, order) {
   assert.deepEqual(seen, [...order, ...order]);
 }
 
-test('at high tide the original rotation and quiet gaps are unchanged', () => {
-  checkRotation(false, cycle, ['blow', 'porpoise', 'cormorants', 'flukes', 'climber', 'seal', 'sky']);
+const order = ['pelicans', 'blow', 'porpoise', 'cormorants', 'flukes', 'climber', 'seal', 'meteor'];
+
+test('the pelicans open each rotation with a full pass and quiet gaps between sightings', () => {
+  assert.equal(sighting(3).name, 'pelicans');
+  assert.equal(sighting(14.99).name, 'pelicans');
+  checkRotation(false, cycle, order);
 });
 
 test('low tide adds one crab per rotation and leaves quiet gaps on both sides', () => {
-  checkRotation(true, cycle + 12, [
-    'blow',
-    'crab',
-    'porpoise',
-    'cormorants',
-    'flukes',
-    'climber',
-    'seal',
-    'sky'
-  ]);
+  checkRotation(true, cycle + 12, [order[0], 'crab', ...order.slice(1)]);
 });
 
 test('a live low tide waits for a gap and raising the water hides the crab immediately', () => {
   const next = createRotation();
-  assert.equal(next(18, false).visit.name, 'porpoise');
-  assert.equal(next(19, true).visit.age, 4);
-  assert.equal(next(29.9, true).crabAge, null);
-  assert.equal(next(30, true).crabAge, 0);
-  assert.equal(next(34, true).crabAge, 4);
-  assert.equal(next(34, false).crabAge, null);
-  assert.equal(next(34, true).crabAge, 4);
-  assert.equal(next(39, true).crabAge, null);
-  assert.equal(next(44, true).visit.name, 'cormorants');
+  assert.equal(next(34, false).visit.name, 'porpoise');
+  assert.equal(next(35, true).visit.age, 4);
+  assert.equal(next(45.9, true).crabAge, null);
+  assert.equal(next(46, true).crabAge, 0);
+  assert.equal(next(50, true).crabAge, 4);
+  assert.equal(next(50, false).crabAge, null);
+  assert.equal(next(50, true).crabAge, 4);
+  assert.equal(next(55, true).crabAge, null);
+  assert.equal(next(60, true).visit.name, 'cormorants');
 });
 
 test('a slider crossing brings out the crab immediately without cutting off a sighting', () => {
   const next = createRotation();
-  assert.equal(next(18, false, true).crabAge, null);
-  const start = next(19, true, true);
+  assert.equal(next(6, false, true).crabAge, null);
+  const start = next(7, true, true);
   assert.ok(start.crabAge > 0);
-  assert.equal(start.visit.name, 'porpoise');
+  assert.equal(start.visit.name, 'pelicans');
   assert.equal(start.visit.age, 4);
-  const during = next(23, true, true);
+  const during = next(11, true, true);
   assert.equal(during.crabAge, start.crabAge + 4);
   assert.equal(during.visit.age, 8);
-  assert.equal(next(27, true, true).visit, null);
-  assert.equal(next(28, true, true).crabAge, null);
-  assert.equal(next(32, true, true).visit, null);
-  assert.equal(next(36, true, true).visit.name, 'cormorants');
+  assert.equal(next(15, true, true).visit, null);
+  assert.equal(next(16, true, true).crabAge, null);
+  assert.equal(next(20, true, true).visit, null);
+  assert.equal(next(24, true, true).visit.name, 'blow');
 });
 
 test('taking control while a crab is already on the live beach keeps its position', () => {
   const next = createRotation();
-  assert.equal(next(14, true).crabAge, 0);
-  assert.equal(next(18, true).crabAge, 4);
-  assert.equal(next(18, true, true).crabAge, 4);
-  assert.equal(next(19, false, true).crabAge, null);
-  const back = next(19, true, true);
+  assert.equal(next(18, true).crabAge, 0);
+  assert.equal(next(22, true).crabAge, 4);
+  assert.equal(next(22, true, true).crabAge, 4);
+  assert.equal(next(23, false, true).crabAge, null);
+  const back = next(23, true, true);
   assert.ok(back.crabAge > 0 && back.crabAge < 1);
 });
 
@@ -100,17 +95,7 @@ test('holding the slider low returns the crab to the rotation, and a new crossin
     if (crabAge === 0) seen.push('crab');
     if (crabAge !== null) assert.equal(visit, null);
   }
-  assert.deepEqual(seen, [
-    'blow',
-    'porpoise',
-    'cormorants',
-    'flukes',
-    'climber',
-    'seal',
-    'sky',
-    'crab',
-    'blow'
-  ]);
+  assert.deepEqual(seen, [...order, 'crab', 'pelicans']);
   assert.equal(next(166, false, true).crabAge, null);
   assert.ok(next(167, true, true).crabAge > 0);
 });
@@ -173,31 +158,40 @@ test('changing the tide and light keeps the same animation clock, including duri
     wildlife = next(seconds, lowTide, manual);
     return wildlife;
   };
-  const scene = createWharfScene(canvas, { matches: false, addEventListener: noop });
+  const motion = { matches: false, addEventListener: noop };
+  const scene = createWharfScene(canvas, motion);
   const noon = Date.parse('2026-12-22T12:00:00-08:00');
   const evening = Date.parse('2026-12-22T21:00:00-08:00');
   assert.equal(scene.set(noon, 4.8, []).night, false);
   for (let ms = 100; ms <= 4900; ms += 100) nextFrame(ms);
-  const midSpray = elapsed;
-  assert.equal(sighting(midSpray).name, 'blow');
+  const midFlight = elapsed;
+  assert.equal(sighting(midFlight).name, 'pelicans');
   assert.equal(scene.set(evening, -0.3, []).night, true);
-  assert.equal(elapsed, midSpray);
+  assert.equal(elapsed, midFlight);
+  assert.equal(wildlife.visit.name, 'pelicans');
+  // A reduced-motion redraw skips the flock entirely, even mid-flight.
+  motion.matches = true;
+  wildlife = null;
+  scene.set(noon, 4.8, []);
+  assert.equal(wildlife, null);
+  motion.matches = false;
   scene.pause(true);
   nextFrame(5000);
   scene.set(noon, 4.8, []);
-  assert.equal(elapsed, midSpray);
+  assert.equal(elapsed, midFlight);
+  assert.equal(wildlife.visit.name, 'pelicans');
   scene.pause(false);
   nextFrame(90000);
-  assert.ok(elapsed > midSpray && elapsed < midSpray + 0.2);
-  // Switch to the exact postcard threshold just after the whale's visit.
-  for (let ms = 90100; ms <= 99500; ms += 100) nextFrame(ms);
+  assert.ok(elapsed > midFlight && elapsed < midFlight + 0.2);
+  // Switch to the exact postcard threshold just after the flock passes.
+  for (let ms = 90100; ms <= 103500; ms += 100) nextFrame(ms);
   const edge = Wharf.limit(3);
   scene.set(noon, edge + 0.001, [], null, true);
   assert.equal(wildlife.crabAge, null);
   scene.set(noon, edge, [], null, true);
   const first = wildlife.crabAge;
   assert.ok(first > 0);
-  for (let ms = 99600; ms <= 103500; ms += 100) nextFrame(ms);
+  for (let ms = 103600; ms <= 107500; ms += 100) nextFrame(ms);
   assert.ok(Math.abs(wildlife.crabAge - first - 4) < 0.01);
   const beforeDrag = wildlife.crabAge;
   scene.set(evening, -1, [], null, true);

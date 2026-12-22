@@ -5,13 +5,14 @@
 const BayMotion = (() => {
   const cycle = 132;
   const visits = [
-    [3, 11, 'blow'],
-    [15, 27, 'porpoise'],
-    [32, 45, 'cormorants'],
-    [50, 60, 'flukes'],
-    [64, 100, 'climber'],
-    [104, 111, 'seal'],
-    [116, 128, 'sky']
+    [3, 15, 'pelicans'],
+    [19, 27, 'blow'],
+    [31, 43, 'porpoise'],
+    [48, 61, 'cormorants'],
+    [64, 74, 'flukes'],
+    [78, 114, 'climber'],
+    [118, 125, 'seal'],
+    [128, 130, 'meteor']
   ];
   function sighting(seconds) {
     const t = seconds % cycle;
@@ -1201,8 +1202,9 @@ function createWharfScene(canvas, motion) {
     if (night < 0.87) {
       g.save();
       g.globalAlpha = 1 - smooth(0.21, 0.88, night);
+      // Send the distant gulls off to the left as the first pelicans arrive.
       for (let i = 0; i < 3; i++) {
-        const x = 846 - ((t * 15 + 212 + i * 23) % 946),
+        const x = 846 - ((t * 15 + 762 + i * 23) % 946),
           y = 33 + (i % 2) * 8 + 4.5 * sin(t * 0.54 + i);
         const v = sin(t * 3.7 - i * 0.82);
         const a = 2.4 + v * (1.9 + 1.1 * sin(t * 0.91 + i));
@@ -1385,6 +1387,8 @@ function createWharfScene(canvas, motion) {
 
   function visitors(g, { name, age, lap }) {
     switch (name) {
+      case 'pelicans':
+        return pelicans(g, age, lap);
       case 'blow':
         return whaleBlow(g, age, lap);
       case 'porpoise':
@@ -1397,8 +1401,9 @@ function createWharfScene(canvas, motion) {
         return climber(g, age);
       case 'seal':
         return seal(g, age, lap);
-      case 'sky':
-        return night > 0.5 ? meteor(g, age) : pelicans(g, age);
+      case 'meteor':
+        if (night > 0.5) meteor(g, age);
+        break;
     }
   }
 
@@ -1910,53 +1915,91 @@ function createWharfScene(canvas, motion) {
     g.restore();
     stroke(g, x - 11 * a, y + 1, x + 11 * a, y + 1, c.foam, 1.5);
   }
-  function pelicans(g, t) {
-    g.save();
-    g.fillStyle = colors.ink;
-    for (let i = 0; i < 3; i++) {
-      const x = 886 - t * 87 + i * 37,
-        y = 58 + 12 * i + 4 * sin(t * 1.14 - i);
-      const lift = -5 + sin(t * 4.5 - i) * 9 * smooth(0.32, 0.72, cos(t * 1.24 - i * 0.22));
+  function pelicans(g, t, lap) {
+    const shadow = blend('#38393a', '#0a1625', night);
+    const mantle = blend('#786f60', '#536d80', night);
+    const silver = blend('#c5b89d', '#9bb6c3', night);
+    const crown = blend('#fff1bb', '#c8d9d8', night);
+    const pouch = blend('#ca8246', '#a58c70', night);
+    const size = canvas.clientWidth < 450 ? 1.14 : 1;
+
+    // A loose V. Each bird follows the same rising air a little later.
+    for (const [lag, offset, scale] of [[65, -21, 0.84], [0, 0, 1], [101, 18, 0.93]]) {
+      const x = 846 - 83 * t + lag;
+      if (x < -40 || x > W + 40) continue;
+      const u = t - lag / 106 + lap * 0.65;
+      const y = 57 + 0.000085 * (x - 170) ** 2 + 4 * sin(x * 0.009 + lap) + offset;
+
+      // Two slow strokes, then several seconds on outstretched wings.
+      // The tips trail the wrists and the body rises on the downstroke.
+      const phase = TAU * u / 4.8;
+      const power = smooth(-0.27, 0.7, cos(phase - 1.58));
+      const beat = phase * 4;
+      const wrist = power * sin(beat);
+      const tips = power * sin(beat - 0.55);
+      const bank = 0.74 + 0.25 * cos(phase + 0.8);
+      const k = size * scale;
       g.save();
-      g.translate(x, y);
-      g.scale(1 - i * 0.1, 1 - i * 0.1);
-      oval(g, 0, 0, 7, 1.8, colors.ink);
-      dot(g, -7, -1, 1.8, colors.ink);
-      poly(
-        g,
-        [
-          [-7, -2],
-          [-17, 0.5],
-          [-9, 0.4]
-        ],
-        colors.ink
-      );
-      poly(
-        g,
-        [
-          [-4, 0],
-          [-2, lift],
-          [9, lift - 3],
-          [15, lift - 3],
-          [3, lift + 1],
-          [2, 0]
-        ],
-        colors.ink
-      );
-      poly(
-        g,
-        [
-          [-4, 0],
-          [-5, lift * 0.69],
-          [-12, lift - 1],
-          [-4, lift * 0.53],
-          [1, 1]
-        ],
-        colors.ink
-      );
+      g.translate(x, y + 1.9 * sin(phase) + 1.35 * tips);
+      g.rotate(0.00015 * (x - 170) + 0.025 * wrist);
+      g.scale(k, k);
+
+      // Far wing, short tail and heavy, tucked-in neck.
+      const elbow = -2 + 4 * bank - 11 * wrist;
+      const far = -2 + 9 * bank - 20 * tips;
+      const spread = clamp(far / 10, -1, 1);
+      poly(g, [
+        [4, 0], [-1, elbow], [-7, far - spread], [-8, far - 4 * spread],
+        [-10, far], [-10, far - 4 * spread], [-13, far], [-10, elbow - 2], [-4, -2]
+      ], shadow);
+      poly(g, [[5, -2], [17, 0.4], [18, 3.5], [8, 2.5]], shadow);
+      oval(g, 0, 0, 12.5, 4.5, shadow);
+      oval(g, -1, -1.3, 11, 3.1, mantle);
+      line(g, [[-11, -5.5], [-8, -5], [-5, 0], [-9, 1.1]], crown, 3.2);
+      oval(g, -11, -5.1, 4.1, 3.5, crown);
+      // A long bill with the folded pouch underneath.
+      g.beginPath();
+      g.moveTo(-13, -5.7);
+      g.lineTo(-33, -2);
+      g.quadraticCurveTo(-23, 1.4, -12, -1.8);
+      g.closePath();
+      g.fillStyle = pouch;
+      g.fill();
+      g.strokeStyle = shadow;
+      g.lineWidth = 0.8;
+      g.stroke();
+      stroke(g, -32, -2.2, -13.3, -5.5, crown, 1.35);
+      dot(g, -12.1, -5.9, 1.05, shadow);
+
+      // Broad near wing, with the outer flight feathers spread apart.
+      const joint = 5 - 4 * wrist ** 2;
+      const lift = -2 - 7 * bank * (1 - power) - 11 * wrist;
+      const reach = 27 - 11 * tips ** 2;
+      const tip = -2 - 12 * bank * (1 - power) - 24 * tips;
+      const fan = 8 * clamp(-tip / 11, -1, 1);
+      g.beginPath();
+      g.moveTo(-4, -1);
+      g.quadraticCurveTo(joint - 4, lift, joint, lift);
+      g.lineTo(reach, tip);
+      for (let j = 1; j <= 4; j++) {
+        const f = j / 4;
+        g.lineTo(mix(reach, joint, 0.29) + 3 * f, mix(tip, lift, 0.29) + (f - 0.12) * fan);
+        g.lineTo(reach + 2 * sin(PI * f) - 1.6 * f, tip + fan * f);
+      }
+      g.quadraticCurveTo(joint + 9, lift + fan * 0.6, 8, 2);
+      g.closePath();
+      g.fillStyle = shadow;
+      g.fill();
+      g.beginPath();
+      g.moveTo(-4, -1);
+      g.quadraticCurveTo(joint - 4, lift, joint, lift);
+      g.lineTo(mix(joint, reach, 0.57), mix(lift, tip, 0.57));
+      g.quadraticCurveTo(joint + 3, lift + fan * 0.35, 4, 0.4);
+      g.fillStyle = mantle;
+      g.fill();
+      stroke(g, joint - 1, lift, mix(joint, reach, 0.6), mix(lift, tip, 0.6), silver, 1.2);
       g.restore();
     }
-    g.restore();
   }
   function meteor(g, t) {
     if (t > 1.42) return;
