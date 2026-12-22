@@ -100,6 +100,12 @@ const shino = {
 };
 const stepNames = ['first', 'second', 'third', 'fourth', 'fifth'];
 let selected = shino;
+let submergedTimer;
+
+function clearSubmergedNotice() {
+    clearTimeout(submergedTimer);
+    submergedTimer = null;
+}
 let reading = null;
 
 function showGuestPage(page) {
@@ -290,6 +296,11 @@ function update() {
         reach.textContent = 'Check the envelope';
         note = 'See the red corner under the ' + step + ' step?' + (measured ? ' The water here follows the bay.' : '');
     }
+    if (ready) clearSubmergedNotice();
+    if (submergedTimer) {
+        note = 'the tide’s too high.\nslide toward Low to uncover the ' + step + ' step.';
+    }
+    $('note').classList.toggle('submerged', !!submergedTimer);
     if ($('note').textContent !== note) $('note').textContent = note;
     $('status').hidden = !hint;
     if ($('status').textContent !== hint) $('status').textContent = hint;
@@ -376,6 +387,7 @@ async function checkForecast() {
 }
 
 function backToBay() {
+    clearSubmergedNotice();
     manualTime = null;
     ebb = null;
     turnBack();
@@ -418,6 +430,11 @@ function reachForCard(slot) {
     selected = slot;
     const tide = tideAt(Date.now());
     if (!available(tide.height, slot)) {
+        clearSubmergedNotice();
+        submergedTimer = setTimeout(() => {
+            submergedTimer = null;
+            update();
+        }, 6000);
         focusTide();
         return;
     }
@@ -486,6 +503,7 @@ function turnBack(restoreFocus = false) {
 }
 
 function moveTide() {
+    clearSubmergedNotice();
     turnBack();
     const position = Number($('tide').value);
     manual = true;
@@ -509,7 +527,10 @@ $('tide').addEventListener('input', moveTide);
 $('manualAction').addEventListener('click', () => reachForCard(selected));
 $('liveMode').addEventListener('click', backToBay);
 $('retryTide').addEventListener('click', refreshTides);
-$('reach').addEventListener('click', () => reachForCard(selected));
+$('reach').addEventListener('click', () => {
+    if (selected.available) reachForCard(selected);
+    else focusTide();
+});
 $('letterTarget').addEventListener('click', () => reachForCard(shino));
 $('letterTarget').style.left = envelopeX / W * 100 + '%';
 $('letterTarget').style.top = envelopeY / H * 100 + '%';

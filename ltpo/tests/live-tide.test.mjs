@@ -367,3 +367,20 @@ test('one tide slider retraces the same forecast and sky in either direction', a
   get('liveMode').click();
   assert.equal(get('bayClock').dateTime, new Date(winterNow).toISOString());
 });
+
+test('the red corner explains high water briefly and clears on slider input', async () => {
+  const { get, advanceTo } = await visit({height: 3.7, now: winterNow, table: winterTable()});
+  const invitation = get('note').textContent;
+  get('letterTarget').click();
+  assert.match(get('note').textContent, /tide’s too high.*slide toward Low/s);
+  assert.equal(get('cardDialog').open, false);
+  assert.equal(get('source').textContent, 'NOAA · 3.70 ft');
+  advanceTo('2026-12-22T04:00:07Z');
+  assert.equal(get('note').textContent, invitation);
+  get('letterTarget').click();
+  get('tide').value = '100';
+  get('tide').input();
+  assert.match(get('note').textContent, /read the postcard now/);
+  get('letterTarget').click();
+  assert.equal(get('cardDialog').open, true);
+});
