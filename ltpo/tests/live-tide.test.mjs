@@ -98,21 +98,29 @@ test('a visitor can delete an earlier postcard without discarding their newer pr
   assert.equal(get('writeResult').textContent, 'Your postcard was removed.');
 });
 
-test('the Golden Gate postcard names Shino only in the email link, which stays off visitor cards', async () => {
+test('the main postcard opens without a heading and keeps its private email link off visitor cards', async () => {
   const dialog = html.match(/<dialog id="cardDialog"[\s\S]*?<\/dialog>/)[0];
-  assert.match(dialog, /id="reply" href="mailto:[^>]+>Email Shino privately/);
+  assert.ok(dialog.includes('href="mailto:shino.jomoto@gmail.com?subject=Low%20Tide%20Post%20Office" hidden>Email Shino privately ↗'));
   assert.doesNotMatch(dialog, /id="signature"/);
   assert.doesNotMatch(html.replace(dialog, ''), /mailto:/);
   const { get } = await visit({ height: -1 });
   get('letterTarget').click();
   assert.equal(get('cardDialog').open, true);
-  assert.equal(get('from').textContent, 'Golden Gate');
-  assert.equal(get('cardDialog')['aria-label'], 'Golden Gate postcard');
+  assert.equal(get('from').hidden, true);
+  assert.equal(get('from').textContent, '');
+  assert.equal(get('cardDialog')['aria-label'], 'Postcard');
   assert.equal(get('reply').hidden, false);
   get('closeCard').click();
   get('guestTargets').children[0].click();
   assert.equal(get('cardDialog').open, true);
+  assert.equal(get('from').hidden, false);
+  assert.match(get('from').textContent, /^Visitor · Step /);
   assert.equal(get('reply').hidden, true);
+  get('closeCard').click();
+  get('letterTarget').click();
+  assert.equal(get('from').hidden, true);
+  assert.equal(get('from').textContent, '');
+  assert.equal(get('reply').hidden, false);
 });
 
 test('a new visitor can open the exposed fourth step after the predicted window ends', async () => {

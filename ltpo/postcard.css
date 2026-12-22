@@ -66,6 +66,9 @@
   text-wrap: pretty;
   margin: 3.25cqw 0;
 }
+#message:not(.visitor) {
+  margin-block: auto;
+}
 #message.visitor {
   font: normal clamp(15px, 3.06cqw, 22px)/1.42 var(--book);
   letter-spacing: normal;
@@ -312,9 +315,16 @@
     font-size: clamp(15px, 6.2cqw, 18px);
     max-height: 26cqw;
   }
+  #cardDialog #message:not(.visitor) {
+    padding: 0 24px 2px 0;
+    max-height: 3.5lh;
+  }
+  #cardDialog:not(.guest) .mailer {
+    padding-block: 18px 5px;
+  }
   #cardDialog #reply {
     justify-self: end;
-    margin: 0;
+    margin: 9px 0 0;
     font-size: 11px;
     min-height: 26px;
   }
