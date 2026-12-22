@@ -5,7 +5,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const html = readFileSync(new URL('../../ltpo.html', import.meta.url), 'utf8');
-const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const code = ['wharf.js', 'bay.js', 'post-office.js']
+  .map(name => readFileSync(new URL('../' + name, import.meta.url), 'utf8')).join('\n');
 const predictions = [
   { t: '2026-11-29 04:30', v: '-0.987', type: 'L' },
   { t: '2026-11-29 12:03', v: '5.011', type: 'H' },
@@ -19,12 +20,13 @@ async function visit({ height, now = '2026-11-29T05:53:00Z', table = predictions
   const timers = new Map();
   function element() {
     return {
-      style: {}, open: false, value: '', getContext: () => null,
+      style: { setProperty() {} }, open: false, value: '', getContext: () => null,
       classList: { toggle() {} }, append() {}, focus() {}, scrollIntoView() {}, setCustomValidity() {},
       setAttribute(name, value) { this[name] = value; },
-      addEventListener(name, fn) { this[name] = fn; },
+      addEventListener(name, fn) { this[name === 'close' ? 'onclose' : name] = fn; },
       replaceChildren(...children) { this.children = children; },
-      showModal() { this.open = true; }, close() { this.open = false; }
+      show() { this.open = true; }, showModal() { this.open = true; },
+      close() { this.open = false; this.onclose?.(); }
     };
   }
   function get(id) {
@@ -251,4 +253,98 @@ test('delete controls follow other tabs without errors on unrelated storage even
   storage.clear();
   window.storage({ key: null });
   assert.equal(get('postcardControls').hidden, true);
+});
+
+const winterNow = '2026-12-22T04:00:00Z'; // 8 pm on Monday, Pacific time.
+function winterTable() {
+  const start = Date.parse('2026-12-21T08:00Z');
+  const samples = Array.from({ length: 720 }, (_, i) => ({
+    t: new Date(start + i * 360000).toISOString().slice(0,16).replace('T',' '), v: '3.5'
+  }));
+  // Earlier low today, a higher low overnight, then a dry interval tomorrow.
+  for (const [start, end, a, b] of [[130,153,.81,-.93],[153,180,-.93,.81],[180,181,.81,.917],
+      [267,268,3.1,3.2],[376,401,.817,-1.43],[401,402,-1.43,-1.42]]) {
+    for (let i = start; i <= end; i++) samples[i].v = (a + (b-a)*(i-start)/(end-start)).toFixed(3);
+  }
+  return samples;
+}
+
+test('the invitation targets the fourth step, and reduced motion goes straight to its next low', async () => {
+  const {get} = await visit({height: 3.7, now: winterNow, table: winterTable()});
+  assert.match(get('note').textContent, /dry around 1:36pm tomorrow/);
+  assert.match(get('note').textContent, /come back then, or borrow a few hours/);
+  assert.equal(get('reach').textContent, 'Find low tide');
+  get('reach').click();
+  assert.equal(get('timeTools').hidden, false);
+  assert.equal(get('travelDay').value, '12/22/2026');
+  assert.equal(get('travelLabel').textContent, '4:06 PM PST');
+  assert.equal(get('source').textContent, 'Predicted · −1.43 ft · low tide');
+  assert.equal(get('travelAction').textContent, 'Open the postcard');
+  get('travelAction').click();
+  assert.equal(get('cardDialog').open, true);
+  assert.equal(get('front').inert, true);
+  assert.equal(get('travelAction').textContent, 'Close the postcard');
+  assert.equal(get('stamp-time').textContent, '4:06 PM');
+  assert.equal(get('stamp-date').textContent, 'DEC 22 2026');
+  assert.match(get('stamp-tide').textContent, /−1.43 ft/);
+  get('closeCard').click();
+  assert.equal(get('front').inert, false);
+  assert.equal(get('travelAction').textContent, 'Open the postcard');
+  get('leaveTravel').click();
+  assert.equal(get('timeTools').hidden, true);
+  assert.equal(get('source').textContent, 'NOAA · 3.70 ft');
+  assert.equal(get('reach').textContent, 'Find low tide');
+});
+
+test('moving the clock submerges a card and changing dates keeps the local hour', async () => {
+  const { get } = await visit({height: 4, now: winterNow, table: winterTable()});
+  get('explore').click();
+  get('travelTime').value = '180';
+  get('travelTime').input();
+  assert.match(get('view')['aria-label'], /night.*cream envelope/);
+  get('letterTarget').click();
+  assert.equal(get('cardDialog').open, true);
+  assert.match(get('postmark').textContent, /DEC 21 2026 at 6:00 PM PST/);
+  get('travelTime').value = '181';
+  get('travelTime').input();
+  assert.equal(get('cardDialog').open, false);
+  assert.match(get('view')['aria-label'], /red envelope/);
+  assert.equal(get('travelAction').textContent, 'Find low tide');
+  get('travelDay').value = '12/22/2026';
+  get('travelDay').change();
+  assert.equal(get('travelLabel').textContent, '6:06 PM PST');
+  get('leaveTravel').click();
+  assert.equal(get('explore').hidden, false);
+});
+
+test('a time-travelling visitor can open a guest card without exposing the private reply link', async () => {
+  const {get} = await visit({height: 3, now: winterNow, table: winterTable()});
+  get('guestTargets').children[0].click();
+  assert.match(get('note').textContent,/fifth step/);
+  get('travelAction').click();
+  assert.equal(get('message').textContent, 'hello');
+  assert.equal(get('reply').hidden, true);
+  get('leaveTravel').click();
+  assert.equal(get('cardDialog').open, false);
+  assert.match(get('note').textContent, /fourth step/);
+});
+
+test('a missing observation uses the predicted height and never labels it measured', async () => {
+  const {get} = await visit({now: '2026-12-22T02:00Z', table: winterTable()});
+  assert.match(get('source').textContent, /Predicted · 0.81 ft/);
+  assert.equal(get('reach').textContent, 'Open the postcard');
+  get('reach').click();
+  assert.match(get('stamp-tide').textContent, /predicted/);
+});
+
+test('when the forecast never exposes a card, visitors can still move the water', async () => {
+  const table = winterTable().map(row => ({...row, v:'3.99'}));
+  const {get} = await visit({height: 3, now: winterNow, table});
+  assert.doesNotMatch(get('note').textContent,/dry around/);
+  get('reach').click();
+  assert.equal(get('tools').hidden, false);
+  get('tide').value = '100';
+  get('tide').input();
+  get('manualAction').click();
+  assert.match(get('stamp-tide').textContent,/your tide/);
 });

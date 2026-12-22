@@ -1,0 +1,444 @@
+/* The same sheet turns in place. Retain its dimensions while reading a long note. */
+.sides {
+  position: relative;
+  transform-style: preserve-3d;
+}
+.sides.flipped {
+  transform: rotateY(180deg);
+}
+.front,
+#cardDialog {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.front {
+  transform: rotateY(0);
+}
+#cardDialog {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: none;
+  padding: 1.25cqw;
+  margin: 0;
+  overflow: hidden;
+  transform: rotateY(180deg);
+  border-color: #a8ac98;
+  box-shadow:
+    1px 3px 0 #c9c5b1,
+    1px 7px 14px -7px #183d3630;
+  background: repeating-linear-gradient(
+    130deg,
+    #b65239 0 1.8cqw,
+    #f8ebce 1.8cqw 3.6cqw,
+    #325d60 3.6cqw 5.4cqw,
+    #f8ebce 5.4cqw 7.2cqw
+  );
+}
+#cardDialog:not([open]) {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sides {
+    transition: transform 0.67s cubic-bezier(0.25, 0.69, 0.27, 1);
+  }
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.mailer {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 57fr) minmax(0, 43fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding: 6cqw 3cqw 5cqw 5cqw;
+  background: #fff5dc;
+}
+.writing {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  min-height: 0;
+  padding-right: 4cqw;
+}
+.writing .stamp {
+  font-size: clamp(11px, 1.9cqw, 15px);
+  letter-spacing: 0.08em;
+}
+#message {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font: italic 4.35cqw/1.21 var(--book);
+  letter-spacing: -0.028em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  margin: 3.25cqw 0;
+}
+#message.visitor {
+  font: normal clamp(15px, 3.06cqw, 22px)/1.42 var(--book);
+  letter-spacing: normal;
+}
+#signature {
+  font: italic 3.9cqw/1.2 var(--book);
+}
+#reply {
+  margin-top: 2cqw;
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  font-size: clamp(12px, 1.95cqw, 15px);
+}
+.destination {
+  border-left: 1px solid #acac97;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.mark {
+  align-self: center;
+  max-height: 46%;
+  width: 84%;
+  margin: 0 1.7cqw 0 0;
+  overflow: visible;
+}
+.lines {
+  font:
+    italic 3.45cqw/1.62 Georgia,
+    serif;
+  color: #3c5c5b;
+  margin: 0 2.2cqw 1cqw 5.2cqw;
+  transform: rotate(-1.2deg);
+}
+.lines p {
+  border-bottom: 1px solid #bbb9a3;
+}
+#stamp-tide {
+  font: 400 clamp(11px, 2.1cqw, 16px)/1.45 var(--book);
+  padding: 1.1cqw 0;
+}
+#closeCard {
+  position: absolute;
+  top: 1.2cqw;
+  right: 1.2cqw;
+  border: none;
+  font-size: clamp(21px, 3cqw, 26px);
+}
+#closeCard:focus-visible,
+#still:focus-visible {
+  outline-offset: -2px;
+}
+#closeCard:hover {
+  background: #a13e2b12;
+}
+#source {
+  font-variant-numeric: tabular-nums;
+}
+#bayClock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.meta {
+  justify-content: flex-start;
+  gap: 2px 13px;
+  padding-top: 6px;
+  margin-bottom: -4px;
+  min-height: 38px;
+}
+#address {
+  margin-left: auto;
+}
+#still {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  margin: -2px -7px;
+}
+#still:hover,
+.play:hover {
+  background: var(--pale);
+}
+#still svg {
+  width: 13px;
+}
+#still[hidden] {
+  display: none;
+}
+@container (max-width:525px) {
+  .mailer {
+    padding: 4.6cqw 3cqw 3.6cqw 4.2cqw;
+  }
+  .writing .stamp {
+    letter-spacing: 0.035em;
+    font-size: 11px;
+  }
+  #message {
+    font-size: 4.65cqw;
+    margin: 2.2cqw 0;
+  }
+  #signature {
+    font-size: 4.6cqw;
+  }
+  .mark {
+    width: 90%;
+    margin-top: 3.5cqw;
+  }
+  .lines {
+    font-size: 4.1cqw;
+    margin-left: 3cqw;
+  }
+  #reply {
+    margin-top: 1.2cqw;
+  }
+  #closeCard {
+    top: 0;
+    right: 0;
+    width: 32px;
+    height: 32px;
+  }
+  .meta {
+    gap: 0 9px;
+    padding: 4px 0 2px;
+    font-size: 11px;
+    min-height: 34px;
+  }
+  #source {
+    gap: 4px;
+  }
+  #source:before {
+    width: 5px;
+    height: 5px;
+  }
+  #address {
+    font-size: 12px;
+  }
+  #still {
+    margin: 0 -7px;
+  }
+  #cardDialog.guest .mailer {
+    grid-template-columns: 1fr;
+    padding-top: 3.8cqw;
+  }
+  .guest .mark,
+  .guest .lines p:not(#stamp-tide) {
+    display: none;
+  }
+  .guest .destination {
+    border: none;
+    position: absolute;
+    right: 12cqw;
+    top: 3.5cqw;
+  }
+  .guest .lines {
+    margin: 0;
+    transform: none;
+  }
+  .guest #stamp-tide {
+    border: none;
+    padding: 0;
+  }
+  .guest .writing {
+    padding: 0 1cqw 0 0;
+    justify-content: start;
+  }
+  .guest #byline,
+  .guest #privateByline {
+    max-width: none;
+  }
+}
+@container (max-width:365px) {
+  #source {
+    font-size: 10.5px;
+  }
+  #address {
+    font-size: 11px;
+  }
+  .meta {
+    gap: 0 7px;
+  }
+  .writing .stamp {
+    font-size: 10.5px;
+  }
+  #message {
+    font-size: 4.67cqw;
+  }
+  .mark {
+    margin-top: 5cqw;
+  }
+}
+@container (max-width:315px) {
+  .meta {
+    gap: 0 5px;
+  }
+  #address {
+    font-size: 10.5px;
+  }
+  .guest .destination {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  #still {
+    min-height: 40px;
+    width: 40px;
+  }
+  #closeCard {
+    height: 40px;
+    width: 40px;
+  }
+  #reply {
+    min-height: 38px;
+  }
+}
+
+/* Time travel replaces the invitation. The print and title stay put. */
+#timeTools {
+  max-width: 410px;
+  margin-top: 17px;
+}
+.dateRow,
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.dateRow {
+  color: var(--dim);
+  font-size: 14px;
+}
+#travelDay {
+  min-height: 33px;
+  max-width: 62%;
+  color: var(--ink);
+  padding: 0 4px 0 0;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  margin-left: -3px;
+}
+#travelLabel {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.transport {
+  margin: 3px 0 8px;
+}
+.play {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  height: 37px;
+  width: 37px;
+  flex: none;
+  border: 1px solid var(--line);
+}
+#travelTime {
+  min-width: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  height: 42px;
+  background: transparent;
+  border: none;
+  color: var(--ink);
+  cursor: grab;
+  touch-action: pan-y;
+}
+#travelTime:active {
+  cursor: grabbing;
+}
+#travelTime::-webkit-slider-runnable-track {
+  height: 7px;
+  background: var(--sky, #839e96);
+  border-radius: 9px;
+}
+#travelTime::-moz-range-track {
+  height: 7px;
+  background: var(--sky, #839e96);
+  border-radius: 9px;
+}
+#travelTime::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -5.5px;
+  background: var(--ink);
+  border: 2px solid var(--paper);
+  box-shadow: 0 0 0 1px var(--ink);
+  border-radius: 50%;
+}
+#travelTime::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--ink);
+  border: 2px solid var(--paper);
+  box-shadow: 0 0 0 1px var(--ink);
+  border-radius: 50%;
+}
+#travelAction {
+  min-width: 182px;
+}
+#reach.waves::before,
+#travelAction.waves::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23fffaea' stroke-width='1.6'%3E%3Cpath d='M2 6Q4 3 7 6T12 6T17 6T22 6M2 13Q4 10 7 13T12 13T17 13T22 13'/%3E%3C/svg%3E");
+}
+#travelAction.seeking::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23fffaea' stroke-width='1.7'%3E%3Cpath d='m5 4 6 6-6 6m8-12 6 6-6 6'/%3E%3C/svg%3E");
+}
+#reach.turn::before,
+#travelAction.turn::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23fffaea' stroke-width='1.6'%3E%3Cpath d='M10 3 3 10l7 7M4 10h17'/%3E%3C/svg%3E");
+}
+.actions.traveling {
+  min-height: 226px;
+}
+@media (max-width: 900px) {
+  #timeTools {
+    max-width: none;
+    margin-top: 9px;
+  }
+  .actions.traveling {
+    min-height: 0;
+  }
+  .choices {
+    gap: 6px 14px;
+  }
+}
+@media (pointer: coarse) {
+  .play {
+    width: 44px;
+    height: 44px;
+  }
+  #travelTime {
+    height: 44px;
+  }
+  #travelDay {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 360px) {
+  #travelAction {
+    min-width: 0;
+    padding-left: 11px;
+    padding-right: 11px;
+    gap: 7px;
+  }
+}
