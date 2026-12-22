@@ -21,6 +21,28 @@ const BayMotion = (() => {
     return null;
   }
 
+  // Slip one beach visit into the next quiet gap at low tide. Only the other
+  // visitors wait for it. The ferry, light and waves keep their own time.
+  function createRotation() {
+    const quiet = 3;
+    const duration = 9;
+    const slot = duration + quiet;
+    let delay = 0;
+    let crabAt = -Infinity;
+    return (seconds, lowTide) => {
+      if (seconds >= crabAt + slot) {
+        const t = seconds - delay;
+        const visit = sighting(t);
+        if (visit || !lowTide || seconds < crabAt + cycle + slot) return visit;
+        if (t < quiet || sighting(t - quiet)) return null;
+        crabAt = seconds;
+        delay += slot;
+      }
+      const age = seconds - crabAt;
+      return lowTide && age < duration ? { name: 'crab', age } : null;
+    };
+  }
+
   // Travel between the right edge and the open channel, well beyond the
   // staircase. Both the hull and its trailing wake sample this same route.
   function ferry(seconds) {
@@ -50,7 +72,7 @@ const BayMotion = (() => {
     const [x1, y1, x2, y2, sag] = cables[span];
     return [x1 + (x2 - x1) * fraction, y1 + (y2 - y1) * fraction + 4 * sag * fraction * (1 - fraction)];
   }
-  return { cycle, sighting, ferry, cablePoint };
+  return { cycle, sighting, createRotation, ferry, cablePoint };
 })();
 
 // A 2× print. Rebuild the sky and bank when the displayed minute changes,
@@ -71,6 +93,9 @@ function createWharfScene(canvas, motion) {
     still = false,
     visible = true;
   const effects = [];
+  const nextVisitor = BayMotion.createRotation();
+  // Use the same low water mark that uncovers the fourth step.
+  const crabLine = Wharf.waterline(Wharf.limit(3));
   const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(x, b)),
     mix = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, x) => {
@@ -1315,8 +1340,10 @@ function createWharfScene(canvas, motion) {
     life(g, tick);
     waves(g, tick);
     boat(g, tick);
-    visitors(g, tick);
+    const visit = motion.matches ? null : nextVisitor(tick, tideY >= crabLine);
+    if (visit && visit.name !== 'crab') visitors(g, visit);
     nearShore(g, tick);
+    if (visit?.name === 'crab') crab(g, visit.age);
     for (const slot of slots) envelope(g, tick, slot);
     for (let i = effects.length - 1; i >= 0; i--) {
       const { x, y, at } = effects[i],
@@ -1341,11 +1368,7 @@ function createWharfScene(canvas, motion) {
     g.drawImage(paper.canvas, 0, 0, W, H);
   }
 
-  function visitors(g, t) {
-    if (motion.matches) return;
-    const visit = BayMotion.sighting(t);
-    if (!visit) return;
-    const { name, age, lap } = visit;
+  function visitors(g, { name, age, lap }) {
     switch (name) {
       case 'blow':
         return whaleBlow(g, age, lap);
@@ -1362,6 +1385,87 @@ function createWharfScene(canvas, motion) {
       case 'sky':
         return night > 0.5 ? meteor(g, age) : pelicans(g, age);
     }
+  }
+
+  function crab(g, t) {
+    // Two sideways dashes, a pause to work the claws, then back to the rocks.
+    const x =
+      -36 +
+      96 * smooth(0, 1.7, t) +
+      53 * smooth(2, 3.1, t) -
+      27 * smooth(5.95, 6.65, t) -
+      122 * smooth(7.04, 9, t);
+    const y = 301 - 4 * sin(x / 41) - 3 * smooth(6, 7.5, t);
+    const scale = canvas.clientWidth < 450 ? 1.17 : 1;
+    const stride = (x * TAU) / (14 * scale);
+    const ink = blend('#542e24', '#301e25', night);
+    const rust = blend('#b43d23', '#a34632', night);
+    const shell = blend('#df6233', '#ca6340', night);
+    const rim = blend('#ffbc79', '#ffc086', night);
+    g.save();
+    g.translate(x, y);
+    g.scale(scale, scale);
+    oval(g, 0, 7.3, 20, 3.5, colors.ink + '58');
+    oval(g, 0, 6.6, 12, 2, ink + '68');
+    // Alternating pairs lift at the knee as their feet come forward.
+    for (const side of [-1, 1]) {
+      g.save();
+      g.scale(side, 1);
+      for (let i = 0; i < 4; i++) {
+        const phase = stride + i * 2.6 + side * 1.4;
+        const reach = 3.4 * sin(phase) * side;
+        const lift = 2.5 * Math.max(0, cos(phase));
+        const knee = [19 - i * 2.6 + reach * 0.4, -1.3 + i * 1.5 - lift * 0.55];
+        const foot = [22.5 - i * 3.5 + reach, 6 + i * 1.15 - lift];
+        const leg = [[7, 1], knee, foot];
+        line(g, leg, ink, 2.5);
+        line(g, leg, i < 2 ? rust : shell, 1.35);
+      }
+      // The outer finger stays fixed to the palm. The inner one hinges shut.
+      const u = t - (side > 0 ? 0.62 : 0);
+      const pinch = smooth(2.88, 3.55, u) * (1 - smooth(5.15, 5.75, u));
+      const open = pinch * (0.54 + 0.46 * cos(((u - 3.55) * TAU) / 0.88));
+      const wrist = [18, -5 - 4.7 * pinch - 1.3 * open + 0.55 * sin(stride + side)];
+      const arm = [[9, 0], [14, 1], wrist];
+      line(g, arm, ink, 4.8);
+      line(g, arm, rust, 3.25);
+      g.translate(...wrist);
+      g.rotate(-0.15 - 0.25 * pinch);
+      g.beginPath();
+      g.moveTo(-3, 2);
+      g.bezierCurveTo(2, 5, 7.5, 0, 5.1, -8);
+      g.quadraticCurveTo(3.4, -3.4, -0.4, -2.6);
+      g.quadraticCurveTo(-5, -2, -3, 2);
+      g.fillStyle = rust;
+      g.strokeStyle = ink;
+      g.lineWidth = 1.1;
+      g.fill();
+      g.stroke();
+      stroke(g, 5, -7.2, 4.3, -5.1, rim, 1.25);
+      g.rotate(-0.12 - 0.98 * open);
+      g.beginPath();
+      g.moveTo(-3.3, 0.4);
+      g.quadraticCurveTo(-5.3, -6, 4.1, -8.2);
+      g.quadraticCurveTo(0.6, -4.6, 0, -0.5);
+      g.fillStyle = shell;
+      g.fill();
+      g.stroke();
+      stroke(g, 3.5, -7.9, 1.3, -6.9, rim, 1.3);
+      g.restore();
+    }
+    g.translate(0, 0.45 * sin(2 * stride));
+    oval(g, 0, 0, 12.6, 7.4, ink);
+    oval(g, 0, -0.5, 11.6, 6.3, rust);
+    oval(g, 0, -2.1, 10.5, 4.7, shell);
+    stroke(g, -6, -4.7, 3.5, -5.5, rim, 1.1);
+    for (const side of [-1, 1]) {
+      stroke(g, side * 4, -4, side * 5.2, -7.3, ink, 2.7);
+      dot(g, side * 5.2, -7.7, 2, colors.ink);
+      dot(g, side * 5.2 - 0.4, -8.3, 0.86, colors.light);
+      dot(g, side * 7.6, -1.1, 0.92, rim);
+      dot(g, side * 5.7, 0.5, 0.6, rim);
+    }
+    g.restore();
   }
 
   // A disturbed patch of water expands, breaks into highlights, then settles.
