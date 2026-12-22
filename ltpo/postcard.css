@@ -70,9 +70,6 @@
   font: normal clamp(15px, 3.06cqw, 22px)/1.42 var(--book);
   letter-spacing: normal;
 }
-#signature {
-  font: italic 3.9cqw/1.2 var(--book);
-}
 #reply {
   margin-top: 2cqw;
   display: flex;
@@ -167,9 +164,6 @@
   #message {
     font-size: 4.65cqw;
     margin: 2.2cqw 0;
-  }
-  #signature {
-    font-size: 4.6cqw;
   }
   .mark {
     width: 90%;
@@ -299,7 +293,7 @@
   }
   #cardDialog .writing {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     padding: 0;
     align-items: center;
@@ -317,9 +311,6 @@
   #cardDialog #message {
     font-size: clamp(15px, 6.2cqw, 18px);
     max-height: 26cqw;
-  }
-  #cardDialog #signature {
-    font-size: 16px;
   }
   #cardDialog #reply {
     justify-self: end;

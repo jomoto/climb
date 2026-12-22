@@ -442,11 +442,10 @@ function reachForCard(slot) {
     const { card } = slot;
     const fromShino = slot === shino;
     const privateCard = !fromShino && card.createdAt === null;
-    $('from').textContent = fromShino ? 'Golden Gate · From Shino'
+    $('from').textContent = fromShino ? 'Golden Gate'
         : (privateCard ? 'Saved here' : 'Visitor') + ' · Step ' + (slot.step + 1);
     $('message').textContent = card.message;
     $('message').classList.toggle('visitor', !fromShino);
-    $('signature').hidden = !fromShino;
     $('reply').hidden = !fromShino;
     $('privateByline').hidden = !privateCard;
     $('byline').hidden = fromShino || privateCard;
@@ -454,7 +453,7 @@ function reachForCard(slot) {
         $('postDate').dateTime = new Date(card.createdAt).toISOString();
         $('postDate').textContent = postDateFormat.format(card.createdAt);
     }
-    const label = privateCard ? 'Postcard saved in this browser' : fromShino ? 'Postcard from Shino' : 'Postcard left by a visitor';
+    const label = privateCard ? 'Postcard saved in this browser' : fromShino ? 'Golden Gate postcard' : 'Postcard left by a visitor';
     $('cardDialog').setAttribute('aria-label', label);
     reading = slot;
     update();
