@@ -109,9 +109,9 @@ h1{font-size:clamp(22.32px,6.768vw,39.6px);line-height:1.02}h1 br{display:none}
 @media(max-width:360px){.meta{padding:7px 0 0}.small{font-size:11px}#note{font-size:17px}#status{font-size:12px}}
 @media(prefers-reduced-motion:no-preference){dialog[open]:not(#cardDialog){animation:open .18s ease-out}@keyframes open{from{opacity:.2;transform:translateY(5px)}}}
 button:disabled{cursor:wait;opacity:.65}
-#manualAction::before,#reach::before,#travelAction::before{content:"";height:20px;width:22px;background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23f5efe1' stroke-width='1.45'%3E%3Crect x='1.5' y='2.5' width='21' height='15' rx='1'/%3E%3Cpath d='m2 3 10 8L22 3M2 17l7-8m13 8-7-8'/%3E%3C/svg%3E")}
+#manualAction::before,#reach::before{content:"";height:20px;width:22px;background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' fill='none' stroke='%23f5efe1' stroke-width='1.45'%3E%3Crect x='1.5' y='2.5' width='21' height='15' rx='1'/%3E%3Cpath d='m2 3 10 8L22 3M2 17l7-8m13 8-7-8'/%3E%3C/svg%3E")}
 #address{text-decoration:none}#address:hover{text-decoration:underline}
-#manualMode,#retryTide,#explore{display:block}
+#manualMode,#retryTide{display:block}
 #byline,#privateByline{max-width:24ch}
 
 #writeResult,#loadError,#postcardControls,#moreCards{font:13px/1.5 var(--mono);margin-top:18px}
@@ -126,7 +126,7 @@ button:disabled{cursor:wait;opacity:.65}
 @media(max-width:360px){#address{display:block;font-size:10px}}
 </style>
     <link rel="stylesheet" href="/assets/fonts/typography.css">
-    <link rel="stylesheet" href="/ltpo/postcard.css?v=2">
+    <link rel="stylesheet" href="/ltpo/postcard.css?v=3">
 </head>
 <body>
 <header>
@@ -224,32 +224,15 @@ button:disabled{cursor:wait;opacity:.65}
   <p id="note" role="status"></p>
   <p id="status" hidden></p>
   <noscript>Turn on JavaScript to check the tide and open the postcards.</noscript>
-  <div class="choices" id="bayActions">
-   <button id="reach" class="cta" disabled>Checking the bay…</button>
-   <button class="link" id="explore" hidden>Move through the day</button>
-   <button class="cta" id="manualAction" hidden>Open the postcard</button>
-   <button id="liveMode" class="link" hidden>Back to the bay</button>
-  </div>
-  <div id="timeTools" class="tools" hidden>
-   <div class="dateRow">
-    <select id="travelDay" aria-label="Date at Torpedo Wharf"></select>
-    <output for="travelTime" id="travelLabel" aria-live="off"></output>
-   </div>
-   <div class="transport">
-    <button class="play" id="playDay" type="button" aria-label="Play the day" title="Play the day">
-     <svg width="17" height="17" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path id="playIcon" d="M5 3.4Q5 2 6.6 3L17 9.2Q18.5 10 17 10.8L6.6 17Q5 18 5 16.6Z"/></svg>
-    </button>
-    <input type="range" id="travelTime" min="0" max="239" value="0" step="1" aria-label="Time in San Francisco">
-   </div>
-   <div class="choices">
-    <button id="travelAction" class="cta">Find low tide</button>
-    <button id="leaveTravel" class="link">Back to the bay</button>
-   </div>
-  </div>
   <button class="link" id="manualMode" hidden>Change the tide yourself</button>
   <div id="tools" class="tools" hidden>
    <p id="tease">Fine. Change the tide yourself.</p>
    <label><span>High</span><input id="tide" type="range" min="0" max="100" value="0" aria-label="Move the tide from high to low" aria-describedby="tease"><span>Low</span></label>
+  </div>
+  <div class="choices" id="bayActions">
+   <button id="reach" class="cta" disabled>Checking the bay…</button>
+   <button class="cta" id="manualAction" hidden>Open the postcard</button>
+   <button id="liveMode" class="link" hidden>Back to the bay</button>
   </div>
   <button class="link" id="retryTide" hidden>Retry the tide reading</button>
   <button class="link" id="other" hidden></button>
@@ -294,6 +277,6 @@ button:disabled{cursor:wait;opacity:.65}
 </dialog>
 <script src="/ltpo/wharf.js"></script>
 <script src="/ltpo/bay.js"></script>
-<script src="/ltpo/post-office.js?v=2"></script>
+<script src="/ltpo/post-office.js?v=3"></script>
 </body>
 </html>

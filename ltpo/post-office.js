@@ -155,9 +155,6 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const scene = canvas.getContext('2d') ? createWharfScene(canvas, reducedMotion) : null;
 let paused = false;
 let forecast = null;
-let travel = null;
-let timer = null;
-let trip = null;
 let stampColors;
 let returnFocus;
 
@@ -193,9 +190,8 @@ function tideAt(now) {
     // The high/low-only fallback has no intervening heights. Keep its illustrative
     // waterline out of the measured readout and off the postmark.
     const bay = measured ? observed.height : predicted?.height ?? (estimatedLow ? -1.25 : 4.5);
-    const sample = travel?.rows[travel.index];
-    const time = sample?.time ?? now;
-    const height = sample?.height ?? (manual ? manualHeight : bay);
+    const time = now;
+    const height = manual ? manualHeight : bay;
     return { period, estimatedLow, measured, predicted, bay, time, height };
 }
 
@@ -205,16 +201,14 @@ function update() {
     const next = lowTides.find(tide => tide.time > now);
     clearTimeout(boundaryTimer);
     // Run at minute boundaries even between gauge readings, so the sky and the
-    // return invitation stay in sync. A borrowed moment belongs to the reader.
-    if (!travel) {
-        const boundary = Math.min(
-            next?.time ?? Infinity,
-            !manual && period ? (estimatedLow ? period.end + 1 : period.start) : Infinity,
-            !manual && measured ? observed.time + readingLifetime : Infinity,
-            now + minute - now % minute
-        );
-        boundaryTimer = setTimeout(update, boundary - now);
-    }
+    // return invitation stay in sync.
+    const boundary = Math.min(
+        next?.time ?? Infinity,
+        !manual && period ? (estimatedLow ? period.end + 1 : period.start) : Infinity,
+        !manual && measured ? observed.time + readingLifetime : Infinity,
+        now + minute - now % minute
+    );
+    boundaryTimer = setTimeout(update, boundary - now);
 
     if ($('cardDialog').open && reading && !available(height, reading)) turnBack();
     const slots = [shino, ...visibleGuests];
@@ -231,18 +225,14 @@ function update() {
     const waiting = !measured && !period && !predicted && (checkingGauge || checkingForecast);
     const missing = !measured && !period && !predicted && !waiting;
     const reach = $('reach');
-    const nextDry = !ready && !travel && predicted && forecast.nextWindow(selected, now);
-    const inReach = ready || !travel ? null : findLow();
-    const showTide = manual || (!travel && !!predicted && (ready || !!nextDry));
+    const nextDry = !ready && !manual && predicted && forecast.nextWindow(selected, now);
+    const showTide = manual || !!predicted;
     let note, hint = '';
-    $('bayActions').hidden = !!travel;
-    reach.hidden = !!travel || (manual && !nextDry);
-    reach.disabled = !manual && !travel && waiting;
-    reach.classList.toggle('waves', !!nextDry);
-    $('actions').classList.toggle('traveling', !!travel);
+    reach.hidden = manual || (!!predicted && !ready);
+    $('bayActions').hidden = !manual && reach.hidden;
+    reach.disabled = !manual && waiting;
     $('actions').classList.toggle('with-tide', showTide);
-    $('explore').hidden = manual || !!travel || !predicted;
-    $('manualMode').hidden = manual || !!travel || !!predicted || !ready;
+    $('manualMode').hidden = manual || !!predicted || !ready;
     $('tools').hidden = !showTide;
     $('manualAction').hidden = !manual || !ready;
     $('liveMode').hidden = !manual;
@@ -253,36 +243,23 @@ function update() {
         $('tide').setAttribute('aria-valuetext', $('tide').value + '% toward low tide, ' +
             (ready ? 'postcard in reach' : 'postcard underwater'));
     }
-    $('timeTools').hidden = !travel;
     $('letterTarget').hidden = false;
     $('letterTarget').disabled = reach.disabled;
-    $('retryTide').hidden = manual || !!travel || !missing;
+    $('retryTide').hidden = manual || !missing;
 
     const level = Wharf.feet(height);
-    const trend = travel?.reading(time)?.trend;
     const clock = $('bayClock');
-    clock.hidden = !!travel;
     clock.dateTime = new Date(time).toISOString();
     clock.textContent = Wharf.label.format(time).replace('AM','am').replace('PM','pm');
     $('source').textContent = manual ? 'Your tide · ' + level
-        : travel || (!measured && predicted) ? 'Predicted · ' + level + (trend ? ' · ' + trend : '')
+        : !measured && predicted ? 'Predicted · ' + level
         : measured ? 'NOAA · ' + level
         : period ? 'NOAA · Estimated tide' : waiting ? 'Checking the bay…' : 'Reading unavailable';
-    $('source').title = manual ? 'Illustrative water level' : travel || (!measured && predicted)
+    $('source').title = manual ? 'Illustrative water level' : !measured && predicted
         ? 'NOAA prediction at Torpedo Wharf, feet above mean lower low water'
         : measured ? 'Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : '';
 
-    if (travel) {
-        const action = $('travelAction');
-        const seeking = trip?.kind === 'seek';
-        note = seeking ? 'following the water out…' : ready ? 'there it is, under the ' + step + ' step.'
-            : 'the ' + step + ' step is underwater.';
-        action.textContent = seeking ? 'Skip ahead' : ready ? 'Open the postcard' : inReach ? 'Find low tide' : 'Change the tide';
-        action.classList.toggle('waves', !ready);
-        action.classList.toggle('seeking', !!seeking);
-        syncTravel(time, level, ready);
-    } else if (manual) {
-        if (nextDry) reach.textContent = 'Find low tide';
+    if (manual) {
         note = 'The ' + step + (ready
             ? ' step is above water.\nYou can read the postcard now.'
             : ' step is underwater.\nThe tide is too high to read the postcard.');
@@ -299,14 +276,12 @@ function update() {
         note = waiting ? 'Looking up the tide at the Golden Gate.'
             : 'The tide gauge is quiet. You can still move the water yourself.';
     } else if (nextDry) {
-        reach.textContent = 'Find low tide';
         // An observation and a prediction can disagree near a crossing.
         note = available(predicted.height, selected)
-            ? 'the ' + step + ' step is still underwater.\ncome back soon, or borrow a few hours.'
+            ? 'the ' + step + ' step is still underwater.\ncome back soon.'
             : 'the ' + step + ' step should be dry around ' + Wharf.dryTime(nextDry.time, now) +
-              '.\ncome back then, or borrow a few hours.';
+              '.\ncome back then.';
     } else if (predicted) {
-        reach.textContent = 'Change the tide';
         note = 'the ' + step + ' step is underwater.\nyou can still move the water yourself.';
     } else {
         reach.textContent = 'Check the envelope';
@@ -397,144 +372,13 @@ async function checkForecast() {
     }
 }
 
-function findLow() {
-    // At the end of the forecast, the reader may still revisit a previous low.
-    return travel.nextWindow(selected, travel.rows[travel.index].time)
-        ?? travel.nextWindow(selected, travel.rows[travel.days[0].start].time - 1);
-}
-
-function syncTravel(time, level, ready) {
-    const row = travel.rows[travel.index];
-    const slider = $('travelTime');
-    if (travel.date !== row.day.key) {
-        travel.date = row.day.key;
-        $('travelDay').value = row.day.key;
-        slider.max = String(row.day.end - row.day.start);
-        const stops = [];
-        for (let j=0; j<=48; j++) {
-            const i = Math.round(row.day.start + j/48 * (row.day.end-row.day.start));
-            const gap = Wharf.light(travel.rows[i].time).gap;
-            stops.push(gap < -60 ? '#182f4c' : gap < -21 ? '#555479' :
-                gap < 9 ? '#df795f' : gap < 64 ? '#edb673' : '#78aba4');
-        }
-        slider.style.setProperty('--sky', 'linear-gradient(90deg,' + stops.join(',') + ')');
-    }
-    slider.value = String(travel.index - row.day.start);
-    slider.setAttribute('aria-valuetext', Wharf.label.format(time) + ', predicted ' + level +
-        (ready ? ', postcard in reach' : ', postcard underwater'));
-    $('travelLabel').textContent = Wharf.label.format(time);
-}
-
-function startTravel() {
-    if (travel) return true;
-    const now = Date.now();
-    if (!forecast?.reading(now)) return false;
-    const index = forecast.at(now);
-    const days = forecast.days.filter(d => d.end >= index);
-    if (!days.length || index < days[0].start) return false;
-    manual = false;
-    travel = { ...forecast, index, days };
-    $('travelDay').replaceChildren(...days.map(d => {
-        const option = document.createElement('option');
-        option.value = d.key;
-        option.textContent = Wharf.day.format(travel.rows[d.start].time);
-        return option;
-    }));
-    return true;
-}
-
-function stopClock() {
-    clearTimeout(timer);
-    timer = null;
-    trip = null;
-    $('playDay').setAttribute('aria-label', 'Play the day');
-    $('playDay').title = 'Play the day';
-    $('playIcon').setAttribute('d', 'M5 3.4Q5 2 6.6 3L17 9.2Q18.5 10 17 10.8L6.6 17Q5 18 5 16.6Z');
-}
-
-function advanceClock() {
-    if (!trip || !travel) return;
-    if (trip.kind === 'seek') {
-        const p = Math.min(1, (performance.now() - trip.start) / trip.duration);
-        travel.index = Math.round(trip.from + (trip.to-trip.from)*p*p*(3-2*p));
-        if (p === 1) stopClock();
-    } else {
-        const { day } = travel.rows[travel.index];
-        travel.index = travel.index === day.end ? day.start : travel.index + 1;
-    }
-    update();
-    if (trip) timer = setTimeout(advanceClock, trip.kind === 'seek' ? 64 : 125);
-}
-
-function runClock(target) {
-    stopClock();
-    turnBack();
-    if (target !== undefined && (reducedMotion.matches || paused)) {
-        travel.index = target;
-        update();
-        return;
-    }
-    trip = target === undefined ? { kind: 'play' } : {
-        kind: 'seek', start: performance.now(), from: travel.index, to: target,
-        duration: Math.min(3600, 850 + Math.abs(travel.index-target)*13)
-    };
-    $('playDay').setAttribute('aria-label', 'Pause time');
-    $('playDay').title = 'Pause time';
-    $('playIcon').setAttribute('d','M4 3h4v14H4zM12 3h4v14h-4z');
-    advanceClock();
-}
-
-function findPostcard() {
-    if (!startTravel()) return enterManual();
-    const target = findLow();
-    if (!target) return enterManual();
-    runClock(target.low);
-    $('travelAction').focus({ preventScroll: true });
-    $('timeTools').scrollIntoView({ block: 'nearest' });
-}
-
-$('explore').addEventListener('click', () => {
-    turnBack();
-    if (!startTravel()) return enterManual();
-    update();
-    $('travelTime').focus({ preventScroll: true });
-    $('timeTools').scrollIntoView({ block:'nearest' });
-});
-$('travelTime').addEventListener('input', () => {
-    stopClock();
-    turnBack();
-    travel.index = travel.rows[travel.index].day.start + Number($('travelTime').value);
-    update();
-});
-$('travelDay').addEventListener('change', () => {
-    stopClock();
-    turnBack();
-    const day = travel.days.find(d => d.key === $('travelDay').value);
-    const time = Wharf.clock.format(travel.rows[travel.index].time);
-    // Preserve wall-clock time across the two DST boundaries if that time exists.
-    let index = day.start;
-    while (index <= day.end && Wharf.clock.format(travel.rows[index].time) !== time) index++;
-    travel.index = index <= day.end ? index : day.start + 20;
-    update();
-});
-$('playDay').addEventListener('click', () => {
-    if (trip) { stopClock(); update(); }
-    else runClock();
-});
-$('travelAction').addEventListener('click', () => {
-    if (trip?.kind === 'seek') { travel.index = trip.to; stopClock(); update(); }
-    else reachForCard(selected);
-});
 function backToBay() {
     turnBack();
-    stopClock();
     manual = false;
-    travel = null;
     selected = shino;
     refreshTides();
-    $('reach').focus({ preventScroll: true });
+    ($('reach').hidden ? $('tide') : $('reach')).focus({ preventScroll: true });
 }
-$('leaveTravel').addEventListener('click', backToBay);
 
 // Track the real bay until the first input, then keep the range fixed for the drag.
 function alignTideSlider(height) {
@@ -545,11 +389,9 @@ function alignTideSlider(height) {
 
 function enterManual() {
     turnBack();
-    stopClock();
     if (!manual) {
         // Preserve the exact starting level, even on unusually high or low days.
         manualHeight = tideAt(Date.now()).height;
-        travel = null;
         alignTideSlider(manualHeight);
         manual = true;
     }
@@ -565,11 +407,9 @@ function reachForCard(slot) {
         if (same) return;
     }
     selected = slot;
-    stopClock();
     const tide = tideAt(Date.now());
     if (!available(tide.height, slot)) {
-        if (manual || (!travel && forecast?.reading(Date.now()) && !forecast.nextWindow(slot, Date.now()))) enterManual();
-        else findPostcard();
+        enterManual();
         return;
     }
     const { card } = slot;
@@ -595,8 +435,7 @@ function reachForCard(slot) {
     const date = Wharf.stamp.format(tide.time).replace(',', '').toUpperCase();
     const time = Wharf.clock.format(tide.time);
     const level = Wharf.feet(tide.height);
-    const trend = travel?.reading(tide.time)?.trend;
-    const report = manual ? level + ' · your tide' : travel ? level + ' · ' + trend
+    const report = manual ? level + ' · your tide'
         : tide.measured ? level + ' · NOAA' : tide.predicted ? level + ' · predicted' : 'estimated low tide';
     $('stamp-time').textContent = time;
     $('stamp-date').textContent = date;
@@ -619,7 +458,7 @@ function reachForCard(slot) {
 }
 
 function labelCardButton(open) {
-    const button = $(manual ? 'manualAction' : travel ? 'travelAction' : 'reach');
+    const button = $(manual ? 'manualAction' : 'reach');
     button.textContent = open ? 'Close the postcard' : 'Open the postcard';
     button.classList.toggle('turn', open);
 }
@@ -649,13 +488,12 @@ $('tide').addEventListener('input', moveTide);
 $('manualAction').addEventListener('click', () => reachForCard(selected));
 $('liveMode').addEventListener('click', backToBay);
 $('retryTide').addEventListener('click', refreshTides);
-$('reach').addEventListener('click', () => manual ? findPostcard() : reachForCard(selected));
+$('reach').addEventListener('click', () => reachForCard(selected));
 $('letterTarget').addEventListener('click', () => reachForCard(shino));
 $('letterTarget').style.left = envelopeX / W * 100 + '%';
 $('letterTarget').style.top = envelopeY / H * 100 + '%';
 $('other').addEventListener('click', () => {
     turnBack();
-    stopClock();
     update();
     $('visitors').showModal();
     scene?.cover(true);
@@ -870,21 +708,15 @@ function motionControls() {
 }
 $('still').addEventListener('click', () => {
     paused = !paused;
-    if (paused && trip) { stopClock(); update(); }
     motionControls();
 });
 reducedMotion.addEventListener?.('change', () => {
-    if (reducedMotion.matches && trip) { stopClock(); update(); }
     motionControls();
 });
 motionControls();
 
 function refreshTides() {
-    if (document.hidden) {
-        if (trip) { stopClock(); update(); }
-        return;
-    }
-    if (manual || travel) return;
+    if (document.hidden || manual) return;
     update();
     checkForecast();
     if (!hasReading() || Date.now() - observed.time >= 6 * minute) refreshReading();

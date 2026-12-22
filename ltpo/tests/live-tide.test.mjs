@@ -275,7 +275,7 @@ test('the tide slider starts at the observation and works beside a full forecast
   assert.equal(get('tease').textContent, 'Fine. Change the tide yourself.');
   assert.equal(get('tide').value, '40');
   assert.equal(get('source').textContent, 'NOAA · 3.70 ft');
-  assert.equal(get('explore').hidden, false);
+  assert.equal(get('bayActions').hidden, true);
   assert.equal(get('liveMode').hidden, true);
 
   get('tide').value = '100';
@@ -295,85 +295,30 @@ test('the tide slider starts at the observation and works beside a full forecast
   get('liveMode').click();
   assert.equal(get('tide').value, '40');
   assert.equal(get('source').textContent, 'NOAA · 3.70 ft');
-  assert.equal(get('explore').hidden, false);
+  assert.equal(get('bayActions').hidden, true);
 });
 
-test('Find low tide switches from the hand-operated tide to the predicted one', async () => {
-  const { get } = await visit({ height: -0.425, now: winterNow, table: winterTable() });
-  assert.equal(get('tools').hidden, false);
-  assert.equal(get('tide').value, '90');
-  assert.equal(get('reach').textContent, 'Open the postcard');
-  get('tide').value = '10';
-  get('tide').input();
-  assert.equal(get('reach').hidden, false);
-  assert.equal(get('reach').textContent, 'Find low tide');
-  get('reach').click();
-  assert.equal(get('tools').hidden, true);
-  assert.equal(get('timeTools').hidden, false);
-  assert.equal(get('source').textContent, 'Predicted · −1.43 ft · low tide');
-  get('travelAction').click();
-  assert.match(get('postmark').textContent, /4:06 PM PST, −1.43 ft · low tide/);
-  get('leaveTravel').click();
-  assert.equal(get('tools').hidden, false);
-  assert.equal(get('tide').value, '90');
-});
-
-test('the invitation targets the fourth step, and reduced motion goes straight to its next low', async () => {
-  const {get} = await visit({height: 3.7, now: winterNow, table: winterTable()});
-  assert.match(get('note').textContent, /dry around 1:36pm tomorrow/);
-  assert.match(get('note').textContent, /come back then, or borrow a few hours/);
-  assert.equal(get('reach').textContent, 'Find low tide');
-  get('reach').click();
-  assert.equal(get('timeTools').hidden, false);
-  assert.equal(get('travelDay').value, '12/22/2026');
-  assert.equal(get('travelLabel').textContent, '4:06 PM PST');
-  assert.equal(get('source').textContent, 'Predicted · −1.43 ft · low tide');
-  assert.equal(get('travelAction').textContent, 'Open the postcard');
-  get('travelAction').click();
-  assert.equal(get('cardDialog').open, true);
-  assert.equal(get('front').inert, true);
-  assert.equal(get('travelAction').textContent, 'Close the postcard');
-  assert.equal(get('stamp-time').textContent, '4:06 PM');
-  assert.equal(get('stamp-date').textContent, 'DEC 22 2026');
-  assert.match(get('stamp-tide').textContent, /−1.43 ft/);
-  get('closeCard').click();
-  assert.equal(get('front').inert, false);
-  assert.equal(get('travelAction').textContent, 'Open the postcard');
-  get('leaveTravel').click();
-  assert.equal(get('timeTools').hidden, true);
-  assert.equal(get('source').textContent, 'NOAA · 3.70 ft');
-  assert.equal(get('reach').textContent, 'Find low tide');
-});
-
-test('moving the clock submerges a card and changing dates keeps the local hour', async () => {
-  const { get } = await visit({height: 4, now: winterNow, table: winterTable()});
-  get('explore').click();
-  get('travelTime').value = '180';
-  get('travelTime').input();
-  assert.match(get('view')['aria-label'], /night.*cream envelope/);
+test('a submerged envelope offers the slider and a short return invitation', async () => {
+  const { get } = await visit({ height: 3.7, now: winterNow, table: winterTable() });
+  assert.equal(get('note').textContent, 'the fourth step should be dry around 1:36pm tomorrow.\ncome back then.');
+  assert.doesNotMatch(html, /Find low tide|Move through the day|travelTime/);
   get('letterTarget').click();
-  assert.equal(get('cardDialog').open, true);
-  assert.match(get('postmark').textContent, /DEC 21 2026 at 6:00 PM PST/);
-  get('travelTime').value = '181';
-  get('travelTime').input();
-  assert.equal(get('cardDialog').open, false);
-  assert.match(get('view')['aria-label'], /red envelope/);
-  assert.equal(get('travelAction').textContent, 'Find low tide');
-  get('travelDay').value = '12/22/2026';
-  get('travelDay').change();
-  assert.equal(get('travelLabel').textContent, '6:06 PM PST');
-  get('leaveTravel').click();
-  assert.equal(get('explore').hidden, false);
+  assert.equal(get('tools').hidden, false);
+  assert.equal(get('reach').hidden, true);
+  assert.equal(get('source').textContent, 'Your tide · 3.70 ft');
 });
 
-test('a time-travelling visitor can open a guest card without exposing the private reply link', async () => {
+test('a visitor can lower the water for a guest card without changing the time', async () => {
   const {get} = await visit({height: 3, now: winterNow, table: winterTable()});
   get('guestTargets').children[0].click();
   assert.match(get('note').textContent,/fifth step/);
-  get('travelAction').click();
+  get('tide').value = '100';
+  get('tide').input();
+  get('manualAction').click();
   assert.equal(get('message').textContent, 'hello');
   assert.equal(get('reply').hidden, true);
-  get('leaveTravel').click();
+  assert.equal(get('stamp-time').textContent, '8:00 PM');
+  get('liveMode').click();
   assert.equal(get('cardDialog').open, false);
   assert.match(get('note').textContent, /fourth step/);
 });
@@ -390,7 +335,6 @@ test('when the forecast never exposes a card, visitors can still move the water'
   const table = winterTable().map(row => ({...row, v:'3.99'}));
   const {get} = await visit({height: 3, now: winterNow, table});
   assert.doesNotMatch(get('note').textContent,/dry around/);
-  get('reach').click();
   assert.equal(get('tools').hidden, false);
   get('tide').value = '100';
   get('tide').input();
