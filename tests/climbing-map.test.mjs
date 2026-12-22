@@ -5,6 +5,7 @@ import { readPhotos, filterPhotos, nearestPhotos, createPhotoTour, groupPins } f
 import { photoPlaces } from '../assets/photo-places.js';
 import { tourPins } from '../assets/photo-map.js';
 import { swipeDirection } from '../assets/photo-tour.js';
+import { renderPhoto } from '../assets/photo-viewer.js';
 
 const photos = readPhotos(readFileSync(new URL('../photos.csv', import.meta.url), 'utf8'));
 
@@ -36,6 +37,31 @@ test('search combines place, country and title, ignoring case, apostrophes and a
     assert.ok(french.thumbnailUrl.includes(encodeURIComponent(french.filename.slice(0, -4)) + '-thumb.jpg'));
 });
 
+test('Harding Slot renders clockwise in both sizes without rotating other shots or upright replacements', async () => {
+    const [slot] = filterPhotos(photos, 'Astroman', '');
+    assert.equal(slot.filename, 'harding_slot.jpg');
+    async function draw(url, width, height) {
+        const calls = [];
+        const image = { naturalWidth: width, naturalHeight: height, decode: async () => {} };
+        const canvas = {
+            ownerDocument: { createElement: () => image }, isConnected: true,
+            getContext: () => ({
+                translate: (x, y) => calls.push(['translate', x, y]),
+                rotate: angle => calls.push(['rotate', angle]),
+                drawImage: () => calls.push(['draw']),
+            }),
+        };
+        await renderPhoto(canvas, url);
+        return [canvas.width, canvas.height, ...calls];
+    }
+    for (const url of [slot.fullUrl, slot.thumbnailUrl]) {
+        assert.deepEqual(await draw(url, 400, 300),
+            [300, 400, ['translate', 300, 0], ['rotate', Math.PI / 2], ['draw']]);
+    }
+    assert.deepEqual(await draw(slot.fullUrl, 300, 400), [300, 400, ['draw']]);
+    assert.deepEqual(await draw(photos[0].fullUrl, 400, 300), [400, 300, ['draw']]);
+});
+
 test('photos at identical GPS points are separate nearby stops', () => {
     const [first] = photos;
     const nearby = nearestPhotos(first, photos);
@@ -48,7 +74,7 @@ test('the opening sequence leads into the whole collection and map jumps keep th
     const tour = createPhotoTour(photos[0], photos);
     const opening = tour.highlights;
     assert.deepEqual(opening.map(p => p.title), [
-        'Salathé Headwall', 'El Cap from Middle Cathedral', 'Riding On The Wind', 'Harding Slot', 'Snake Dike',
+        'Salathé Headwall', 'El Cap from Middle Cathedral', 'Riding On The Wind', 'Harding Slot, Astroman', 'Snake Dike',
     ]);
     tour.goTo(opening[3]);
     assert.equal(tour.position, 4);

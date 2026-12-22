@@ -5,9 +5,17 @@ export async function renderPhoto(canvas, url) {
     await image.decode();
     if (!canvas.isConnected) return;
 
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    canvas.getContext('2d').drawImage(image, 0, 0);
+    const { naturalWidth: width, naturalHeight: height } = image;
+    // Both Harding Slot files are sideways. Skip any future upright replacement.
+    const clockwise = width > height && /\/harding_slot(?:-thumb)?\.jpg$/.test(new URL(image.src).pathname);
+    canvas.width = clockwise ? height : width;
+    canvas.height = clockwise ? width : height;
+    const context = canvas.getContext('2d');
+    if (clockwise) {
+        context.translate(canvas.width, 0);
+        context.rotate(Math.PI / 2);
+    }
+    context.drawImage(image, 0, 0);
 }
 
 export function bindPhotoPreview(button, photo) {

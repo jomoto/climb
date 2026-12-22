@@ -1,7 +1,7 @@
 import { readPhotos, filterPhotos, createPhotoTour } from './photo-catalog.js?v=20261222viewer';
-import { renderPhoto } from './photo-viewer.js';
-import { createPhotoMap } from './photo-map.js?v=20261222viewer';
-import { createTourViewer } from './photo-tour.js?v=20261222viewer';
+import { renderPhoto } from './photo-viewer.js?v=20261222astroman';
+import { createPhotoMap } from './photo-map.js?v=20261222astroman';
+import { createTourViewer } from './photo-tour.js?v=20261222astroman';
 
 const $ = selector => document.querySelector(selector);
 const mapStatus = $('.map-status');

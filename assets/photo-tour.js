@@ -1,4 +1,4 @@
-import { renderPhoto } from './photo-viewer.js';
+import { renderPhoto } from './photo-viewer.js?v=20261222astroman';
 
 // A horizontal swipe advances one frame. Leave scrolling and pinch zoom to
 // the browser, and let MapLibre handle gestures on the expanded map.

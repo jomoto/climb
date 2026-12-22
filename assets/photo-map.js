@@ -1,5 +1,5 @@
 import { groupPins } from './photo-catalog.js?v=20261222viewer';
-import { renderPhoto } from './photo-viewer.js';
+import { renderPhoto } from './photo-viewer.js?v=20261222astroman';
 import { terrainStyle } from './terrain.js';
 
 // On phones, two nearby stops can share a pin at the opening zoom. Lift
