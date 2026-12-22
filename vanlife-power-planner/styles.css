@@ -198,9 +198,9 @@ a:hover { text-decoration-thickness: 2px; }
 }
 
 .van-sketch {
-  width: min(22.4%, 16rem);
+  width: min(17%, 11.25rem);
   height: auto;
-  margin-right: 5%;
+  margin-right: 12%;
   mix-blend-mode: multiply;
 }
 
@@ -1291,7 +1291,7 @@ input[type="number"]:invalid, input[aria-invalid="true"] { outline: 2px solid va
   .hero { padding-block: 1.25rem 1.55rem; }
   .hero h1 { font-size: clamp(1.95rem, 6.7vw, 2.6rem); }
   .subtitle { margin-top: .55rem; }
-  .van-sketch { margin: 0; width: 26.4%; }
+  .van-sketch { width: 17.5%; margin-right: 9%; }
   .planner-links { width: 100%; justify-content: space-between; gap: .4rem; }
   .planner-links a { gap: .36rem; font-size: .9rem; }
   .planner-links a span { width: 1.25rem; height: 1.25rem; font-size: .77rem; }
@@ -1336,7 +1336,7 @@ input[type="number"]:invalid, input[aria-invalid="true"] { outline: 2px solid va
   .hero { display: grid; grid-template-columns: 1.6fr minmax(0, 1fr); gap: .45rem .25rem; }
   .hero > div { display: contents; }
   .hero h1 { grid-column: span 2; }
-  .van-sketch { width: 80%; justify-self: center; }
+  .van-sketch { width: 55%; margin-right: 0; justify-self: center; }
   .masthead-inner { min-height: 3.1rem; gap: .75rem; }
   .masthead-inner a { font-size: .88rem; }
   .tools { gap: .75rem; }
