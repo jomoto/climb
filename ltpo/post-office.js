@@ -165,6 +165,8 @@ let checkingForecast = false;
 let forecastCheckedAt = 0;
 let manual = false;
 let manualHeight;
+let travel = null;
+let timer = null;
 let highLimit;
 let lowLimit;
 let boundaryTimer;
@@ -190,7 +192,7 @@ function tideAt(now) {
     // The high/low-only fallback has no intervening heights. Keep its illustrative
     // waterline out of the measured readout and off the postmark.
     const bay = measured ? observed.height : predicted?.height ?? (estimatedLow ? -1.25 : 4.5);
-    const time = now;
+    const time = travel ? travel.rows[travel.index].time : now;
     const height = manual ? manualHeight : bay;
     return { period, estimatedLow, measured, predicted, bay, time, height };
 }
@@ -249,13 +251,17 @@ function update() {
 
     const level = Wharf.feet(height);
     const clock = $('bayClock');
+    clock.hidden = !!travel;
+    $('timeTools').hidden = !travel;
+    if (travel) syncTravel(time, level, ready);
     clock.dateTime = new Date(time).toISOString();
     clock.textContent = Wharf.label.format(time).replace('AM','am').replace('PM','pm');
-    $('source').textContent = manual ? 'Your tide · ' + level
+    $('source').textContent = travel?.following ? 'Predicted · ' + level
+        : manual ? 'Your tide · ' + level
         : !measured && predicted ? 'Predicted · ' + level
         : measured ? 'NOAA · ' + level
         : period ? 'NOAA · Estimated tide' : waiting ? 'Checking the bay…' : 'Reading unavailable';
-    $('source').title = manual ? 'Illustrative water level' : !measured && predicted
+    $('source').title = manual && !travel?.following ? 'Illustrative water level' : travel?.following || (!measured && predicted)
         ? 'NOAA prediction at Torpedo Wharf, feet above mean lower low water'
         : measured ? 'Observed ' + pacific.format(observed.time) + ' · feet above mean lower low water' : '';
 
@@ -349,7 +355,7 @@ async function checkForecast() {
     update();
     const day = 24 * hour;
     const utcDate = time => new Date(time).toISOString().slice(0, 10).replaceAll('-', '');
-    const dates = { begin_date: utcDate(now - day), end_date: utcDate(now + 7 * day) };
+    const dates = { begin_date: utcDate(now - 2 * day), end_date: utcDate(now + 7 * day) };
     try {
         const samples = await readGauge('predictions', { ...dates, interval: '6' }).catch(() => []);
         const series = Wharf.forecast(samples, now);
@@ -372,7 +378,103 @@ async function checkForecast() {
     }
 }
 
+function syncTravel(time, level, ready) {
+    const row = travel.rows[travel.index];
+    const slider = $('travelTime');
+    if (travel.date !== row.day.key) {
+        travel.date = row.day.key;
+        $('travelDay').value = row.day.key;
+        slider.max = String(row.day.end - row.day.start);
+        const stops = [];
+        for (let j=0; j<=48; j++) {
+            const i = Math.round(row.day.start + j/48 * (row.day.end-row.day.start));
+            const gap = Wharf.light(travel.rows[i].time).gap;
+            stops.push(gap < -60 ? '#182f4c' : gap < -21 ? '#555479' :
+                gap < 9 ? '#df795f' : gap < 64 ? '#edb673' : '#78aba4');
+        }
+        slider.style.setProperty('--sky', 'linear-gradient(90deg,' + stops.join(',') + ')');
+    }
+    slider.value = String(travel.index - row.day.start);
+    slider.setAttribute('aria-valuetext', Wharf.label.format(time) + ', ' + level +
+        (ready ? ', postcard in reach' : ', postcard underwater'));
+    $('travelLabel').textContent = Wharf.label.format(time);
+}
+
+function startTravel() {
+    if (travel) return true;
+    const now = Date.now();
+    if (!forecast?.reading(now)) return false;
+    const index = forecast.at(now);
+    const days = forecast.days.filter(d => d.end >= index - 240);
+    if (!days.length || index < days[0].start) return false;
+    travel = { ...forecast, index, days };
+    anchorTide();
+    $('travelDay').replaceChildren(...days.map(d => {
+        const option = document.createElement('option');
+        option.value = d.key;
+        option.textContent = Wharf.day.format(travel.rows[d.start].time);
+        return option;
+    }));
+    return true;
+}
+
+function stopClock() {
+    clearTimeout(timer);
+    timer = null;
+    $('playDay').setAttribute('aria-label', 'Play the day');
+    $('playDay').title = 'Play the day';
+    $('playIcon').setAttribute('d', 'M5 3.4Q5 2 6.6 3L17 9.2Q18.5 10 17 10.8L6.6 17Q5 18 5 16.6Z');
+}
+
+// A full High–Low sweep spans a day. Anchor at the displayed tide so the
+// clock moves continuously in either direction, even across midnight.
+function anchorTide() {
+    travel.origin = travel.index;
+    travel.position = Number($('tide').value);
+}
+
+function followForecast(index) {
+    travel.index = index;
+    travel.following = true;
+    manualHeight = travel.rows[index].height;
+    alignTideSlider(manualHeight);
+    anchorTide();
+    update();
+}
+
+function advanceClock() {
+    const { day } = travel.rows[travel.index];
+    followForecast(travel.index === day.end ? day.start : travel.index + 1);
+    timer = setTimeout(advanceClock, 125);
+}
+
+$('playDay').addEventListener('click', () => {
+    if (timer !== null) return stopClock();
+    turnBack();
+    $('playDay').setAttribute('aria-label', 'Pause time');
+    $('playDay').title = 'Pause time';
+    $('playIcon').setAttribute('d', 'M4 3h4v14H4zM12 3h4v14h-4z');
+    advanceClock();
+});
+
+$('travelTime').addEventListener('input', () => {
+    stopClock();
+    turnBack();
+    followForecast(travel.rows[travel.index].day.start + Number($('travelTime').value));
+});
+$('travelDay').addEventListener('change', () => {
+    stopClock();
+    turnBack();
+    const day = travel.days.find(d => d.key === $('travelDay').value);
+    const time = Wharf.clock.format(travel.rows[travel.index].time);
+    // Preserve wall-clock time across the two DST boundaries if that time exists.
+    let index = day.start;
+    while (index <= day.end && Wharf.clock.format(travel.rows[index].time) !== time) index++;
+    followForecast(index <= day.end ? index : day.start + 20);
+});
 function backToBay() {
+    stopClock();
+    travel = null;
     turnBack();
     manual = false;
     selected = shino;
@@ -388,6 +490,7 @@ function alignTideSlider(height) {
 }
 
 function enterManual() {
+    stopClock();
     turnBack();
     if (!manual) {
         // Preserve the exact starting level, even on unusually high or low days.
@@ -395,12 +498,14 @@ function enterManual() {
         alignTideSlider(manualHeight);
         manual = true;
     }
+    startTravel();
     update();
     $('tide').focus({ preventScroll: true });
     $('tools').scrollIntoView({ block: 'nearest' });
 }
 
 function reachForCard(slot) {
+    stopClock();
     if ($('cardDialog').open) {
         const same = reading?.card.id === slot.card.id;
         turnBack();
@@ -435,7 +540,7 @@ function reachForCard(slot) {
     const date = Wharf.stamp.format(tide.time).replace(',', '').toUpperCase();
     const time = Wharf.clock.format(tide.time);
     const level = Wharf.feet(tide.height);
-    const report = manual ? level + ' · your tide'
+    const report = travel?.following ? level + ' · predicted' : manual ? level + ' · your tide'
         : tide.measured ? level + ' · NOAA' : tide.predicted ? level + ' · predicted' : 'estimated low tide';
     $('stamp-time').textContent = time;
     $('stamp-date').textContent = date;
@@ -477,9 +582,22 @@ function turnBack(restoreFocus = false) {
 }
 
 function moveTide() {
+    stopClock();
     turnBack();
+    const position = Number($('tide').value);
+    if (!manual) {
+        // The input event already contains the new position.
+        alignTideSlider(tideAt(Date.now()).height);
+        startTravel();
+        $('tide').value = String(position);
+    }
+    if (travel) {
+        travel.following = false;
+        const offset = Math.round((position - travel.position) * 24 * hour / Wharf.interval / 100);
+        travel.index = Math.max(travel.days[0].start, Math.min(travel.days.at(-1).end, travel.origin + offset));
+    }
     manual = true;
-    manualHeight = highLimit - (highLimit - lowLimit) * Number($('tide').value) / 100;
+    manualHeight = highLimit - (highLimit - lowLimit) * position / 100;
     update();
 }
 
@@ -493,6 +611,7 @@ $('letterTarget').addEventListener('click', () => reachForCard(shino));
 $('letterTarget').style.left = envelopeX / W * 100 + '%';
 $('letterTarget').style.top = envelopeY / H * 100 + '%';
 $('other').addEventListener('click', () => {
+    stopClock();
     turnBack();
     update();
     $('visitors').showModal();
@@ -708,6 +827,7 @@ function motionControls() {
 }
 $('still').addEventListener('click', () => {
     paused = !paused;
+    if (paused) stopClock();
     motionControls();
 });
 reducedMotion.addEventListener?.('change', () => {
@@ -716,7 +836,8 @@ reducedMotion.addEventListener?.('change', () => {
 motionControls();
 
 function refreshTides() {
-    if (document.hidden || manual) return;
+    if (document.hidden) return stopClock();
+    if (manual) return;
     update();
     checkForecast();
     if (!hasReading() || Date.now() - observed.time >= 6 * minute) refreshReading();

@@ -281,11 +281,11 @@ test('the tide slider starts at the observation and works beside a full forecast
   get('tide').value = '100';
   get('tide').input();
   assert.equal(get('source').textContent, 'Your tide · −1.25 ft');
-  assert.match(get('view')['aria-label'], /night.*cream envelope/);
+  assert.match(get('view')['aria-label'], /daylight.*cream envelope/);
   assert.equal(get('manualAction').hidden, false);
   assert.equal(get('reach').hidden, true);
   get('manualAction').click();
-  assert.match(get('postmark').textContent, /8:00 PM PST, −1.25 ft · your tide/);
+  assert.match(get('postmark').textContent, /10:24 AM PST, −1.25 ft · your tide/);
   get('tide').value = '0';
   get('tide').input();
   assert.equal(get('cardDialog').open, false);
@@ -301,14 +301,14 @@ test('the tide slider starts at the observation and works beside a full forecast
 test('a submerged envelope offers the slider and a short return invitation', async () => {
   const { get } = await visit({ height: 3.7, now: winterNow, table: winterTable() });
   assert.equal(get('note').textContent, 'the fourth step should be dry around 1:36pm tomorrow.\ncome back then.');
-  assert.doesNotMatch(html, /Find low tide|Move through the day|travelTime/);
+  assert.doesNotMatch(html, /Find low tide|Move through the day/);
   get('letterTarget').click();
   assert.equal(get('tools').hidden, false);
   assert.equal(get('reach').hidden, true);
   assert.equal(get('source').textContent, 'Your tide · 3.70 ft');
 });
 
-test('a visitor can lower the water for a guest card without changing the time', async () => {
+test('a visitor can lower the water for a guest card and see the simulated time on its postmark', async () => {
   const {get} = await visit({height: 3, now: winterNow, table: winterTable()});
   get('guestTargets').children[0].click();
   assert.match(get('note').textContent,/fifth step/);
@@ -317,7 +317,7 @@ test('a visitor can lower the water for a guest card without changing the time',
   get('manualAction').click();
   assert.equal(get('message').textContent, 'hello');
   assert.equal(get('reply').hidden, true);
-  assert.equal(get('stamp-time').textContent, '8:00 PM');
+  assert.equal(get('stamp-time').textContent, '8:30 AM');
   get('liveMode').click();
   assert.equal(get('cardDialog').open, false);
   assert.match(get('note').textContent, /fourth step/);
@@ -340,4 +340,32 @@ test('when the forecast never exposes a card, visitors can still move the water'
   get('tide').input();
   get('manualAction').click();
   assert.match(get('stamp-tide').textContent,/your tide/);
+});
+
+test('taking control reveals the day, and playback, date and tide stay linked', async () => {
+  const {get, advanceTo} = await visit({height: 3.7, now: winterNow, table: winterTable()});
+  assert.equal(get('timeTools').hidden, true);
+  get('tide').value = '100';
+  get('tide').input();
+  assert.equal(get('timeTools').hidden, false);
+  assert.equal(get('travelDay').value, '12/22/2026');
+  assert.equal(get('travelLabel').textContent, '10:24 AM PST');
+  get('travelTime').value = '180';
+  get('travelTime').input();
+  assert.match(get('view')['aria-label'], /night/);
+  get('travelDay').value = '12/21/2026';
+  get('travelDay').change();
+  assert.equal(get('travelLabel').textContent, '6:00 PM PST');
+  assert.equal(get('source').textContent, 'Predicted · 0.81 ft');
+  get('playDay').click();
+  assert.equal(get('playDay')['aria-label'], 'Pause time');
+  assert.equal(get('manualAction').hidden, true);
+  advanceTo('2026-12-22T04:00:01Z');
+  assert.equal(get('travelLabel').textContent, '6:12 PM PST');
+  get('tide').value = '80';
+  get('tide').input();
+  assert.equal(get('playDay')['aria-label'], 'Play the day');
+  get('liveMode').click();
+  assert.equal(get('timeTools').hidden, true);
+  assert.equal(get('source').textContent, 'NOAA · 3.70 ft');
 });
