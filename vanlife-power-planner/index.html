@@ -8,10 +8,10 @@
     <link rel="canonical" href="https://shinojomoto.com/vanlife-power-planner/" />
     <meta name="description" content="Plan your van's power system with timed appliances, driving and weather scenarios, and a battery reserve simulation." />
     <link rel="stylesheet" href="../assets/fonts/typography.css?v=20261213" />
-    <link rel="stylesheet" href="styles.css?v=camper-chart" />
+    <link rel="stylesheet" href="styles.css?v=20261223-planners" />
     <link rel="stylesheet" href="sail/link.css" />
     <script type="module" src="planner-nav.js?v=20261221-ui"></script>
-    <script type="module" src="app.js?v=camper-chart"></script>
+    <script type="module" src="app.js?v=20261223-planners"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your daily energy use and show the battery forecast.</noscript>
@@ -107,7 +107,7 @@
 
       <div class="app-grid">
         <div class="controls-panel" id="planner-controls" tabindex="-1">
-          <section class="panel-section" id="appliances" aria-labelledby="appliances-title">
+          <section class="panel-section" id="appliances" aria-labelledby="appliances-title" tabindex="-1">
             <h2 id="appliances-title">What will you power?</h2>
             <p class="section-copy" id="presetNote" aria-live="polite">Pick a starting setup for appliances, charging and battery size.</p>
             <div class="presets" id="presets" role="group" aria-label="Starting setup" aria-describedby="presetNote">
@@ -149,11 +149,11 @@
             </details>
           </section>
 
-          <section class="panel-section" id="charging" aria-labelledby="charging-title">
+          <section class="panel-section" id="charging" aria-labelledby="charging-title" tabindex="-1">
             <h2 id="charging-title">How will you recharge?</h2>
             <p class="section-copy">Choose the sources you’ll use. Add campsite hookups in <a href="#trip">Trip</a>.</p>
 
-            <details id="driveGuide" class="drive-guide">
+            <details id="driveGuide" class="drive-guide" tabindex="-1">
               <summary>
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3h3l3 4v4h-2m-4 0H8m-4 0H2v-1m14-7v4h6M10 6.5l-3 4h4l-3 4"/><circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="17.5" r="2"/></svg>
                 <span>Can I skip solar?<small>Find your daily driving time.</small></span>
@@ -298,7 +298,7 @@
               </div>
             </div>
 
-            <div class="recharge-block" id="while-driving">
+            <div class="recharge-block" id="while-driving" tabindex="-1">
               <div class="block-header">
                 <h3>While driving</h3>
                 <div class="segmented" id="alternatorToggle" role="group" aria-label="Alternator charging">
@@ -344,7 +344,7 @@
             </div>
           </section>
 
-          <section class="panel-section" id="battery" aria-labelledby="battery-title">
+          <section class="panel-section" id="battery" aria-labelledby="battery-title" tabindex="-1">
             <h2 id="battery-title">How much battery do you need?</h2>
             <p class="section-copy">Use the type, voltage and capacity on your battery label. Still shopping? Leave the sample battery in place and try the suggested size below.</p>
 
@@ -389,7 +389,7 @@
             <p id="bankHint" class="assumption-note"></p>
           </section>
 
-          <section class="panel-section" id="trip" aria-labelledby="trip-title">
+          <section class="panel-section" id="trip" aria-labelledby="trip-title" tabindex="-1">
             <h2 id="trip-title">What’s your trip like?</h2>
             <p class="section-copy">Set how long you’ll be away and how full the battery will be when you leave.</p>
             <div class="planning-fields">
@@ -462,11 +462,11 @@
             </details>
           </section>
 
-          <section class="panel-section" id="save-plan" aria-labelledby="save-title">
+          <section class="panel-section" id="save-plan" aria-labelledby="save-title" tabindex="-1">
             <h2 id="save-title">Save &amp; share</h2>
             <p id="shareSummary" class="section-copy"></p>
             <p id="driveShareNote" class="section-copy" hidden>Sharing and exporting use My plan. To include the driving preview, <a href="#saveDriving">save the schedule</a> first.</p>
-            <label class="checkbox-field"><input type="checkbox" id="includePins" /> Include pinned coordinates in the share link</label>
+            <label class="checkbox-field"><input type="checkbox" id="includePins" autocomplete="off" /> Include pinned coordinates in the share link</label>
             <p class="assumption-note">Without pins, the link uses current solar and temperature estimates. File exports keep coordinates. Both exclude API keys.</p>
             <a id="openCopy" href="./?copy=1" hidden>Open saved copy</a>
 

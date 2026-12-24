@@ -394,6 +394,28 @@ test('charge taper constrains strong sources near full and conserves generated e
   close(simulateTrip({...system, shoreAmps: 1}, buildLoadProfile([]), schedule).daily[0].acceptedWh, .71 * .9);
 });
 
+test('a voltage change with charging switched off preserves a saved amp rating', () => {
+  const alternator = { enabled: false, outputAmps: 900, powerWatts: 25560 };
+  const saved = { defaults: { alternator, trip: { chargeVoltage: 28.4 } } };
+  assert.equal(validateSettings(saved), saved);
+  alternator.enabled = true;
+  assert.throws(() => validateSettings(saved));
+  alternator.enabled = false;
+  delete alternator.outputAmps;
+  assert.throws(() => validateSettings(saved));
+});
+
+test('van imports distinguish sailing files and reject empty or unrelated updates', () => {
+  for (const input of [{}, {version: 2}, {notes: 'Weather'}, {defaults: {}}, {defaults: {theme: 'dark'}}, {assumptions: {other: 1}}]) {
+    assert.throws(() => validateSettings(input), /Vanlife/);
+  }
+  assert.throws(() => validateSettings({type: 'sailboat-power-plan', plan: {maxChargeAmps: null}}), /sailing plan/);
+  assert.throws(() => validateSettings({type: 'race-power-budget'}), /race budget/);
+  for (const input of [{componentMode: 'auto'}, {version: 1, defaults: {trip: {days: 2}}}, {assumptions: {baseSunHours: 5}}]) {
+    assert.equal(validateSettings(input), input);
+  }
+});
+
 test('new numeric limits and switches are validated before import', () => {
   for (const trip of [{autoDaylight: 1}, {peukertExponent: .9}, {vehicleMaxWatts: -1}, {taperStartPct: 110}, {startupSeconds: -1}]) {
     assert.throws(() => validateSettings({defaults: {trip}}));

@@ -95,7 +95,9 @@ function addRow(group, load, defaults = { watts: 10, hours: 1 }) {
     details.hidden = hours.valueAsNumber === 24 || hours.valueAsNumber === 0;
     start.disabled = !enabled || details.hidden;
     if (standby) standby.disabled = !enabled;
-    slider.value = hours.value;
+    // Keep exact runtimes (such as 0.1 h on the VHF) on the slider too.
+    // Clearing the number while typing must not move the thumb to 12 h.
+    if (hours.validity.valid) slider.value = hours.value;
     slider.style.setProperty('--progress', slider.valueAsNumber / 24 * 100 + '%');
   }
   toggle.onclick = () => {
@@ -103,7 +105,20 @@ function addRow(group, load, defaults = { watts: 10, hours: 1 }) {
     sync();
     recalculate();
   };
-  slider.oninput = () => { hours.value = slider.value; sync(); };
+  // Only slider gestures snap to quarter hours. Arrow keys move to the
+  // next tick in either direction, including from an exact typed value.
+  slider.oninput = () => {
+    hours.value = String(Math.round(slider.valueAsNumber * 4) / 4);
+    sync();
+  };
+  slider.onkeydown = event => {
+    const direction = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const ticks = slider.valueAsNumber * 4;
+    slider.value = String((direction > 0 ? Math.floor(ticks) + 1 : Math.ceil(ticks) - 1) / 4);
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  };
   watts.oninput = hours.oninput = sync;
   sync();
   rows.set(load.id, { group, total, read: () => ({
@@ -451,7 +466,7 @@ const sharing = setupSharing(data => {
 }, () => race?.hasChanges() ?? false);
 
 // A failed or slow report download must never block the ordinary calculator.
-import('./race.js?v=20261221-invite').then(({ setupRace }) => {
+import('./race.js?v=20261223-planners').then(({ setupRace }) => {
   race = setupRace(applyPlan);
   race.update(reportPlan);
   if (sharing.raceFragment !== null) {

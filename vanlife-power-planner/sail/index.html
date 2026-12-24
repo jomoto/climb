@@ -9,11 +9,11 @@
     <link rel="canonical" href="https://shinojomoto.com/vanlife-power-planner/sail/" />
     <meta name="description" content="Estimate house battery use on a sailboat away from shore power. Plan for autopilot, navigation, Starlink, Iridium, refrigeration, solar and more." />
     <link rel="stylesheet" href="../../assets/fonts/typography.css?v=20261213" />
-    <link rel="stylesheet" href="../styles.css?v=20261221-ui" />
-    <link rel="stylesheet" href="sail.css?v=20261221-timing" />
+    <link rel="stylesheet" href="../styles.css?v=20261223-planners" />
+    <link rel="stylesheet" href="sail.css?v=20261223-planners" />
     <link rel="stylesheet" href="race.css?v=20261221-comparison" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
-    <script type="module" src="app.js?v=20261221-duration"></script>
+    <script type="module" src="app.js?v=20261223-planners"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -104,7 +104,7 @@
 
       <div class="app-grid">
         <div class="controls-panel" id="planner-controls">
-          <section class="panel-section" id="passage" aria-labelledby="passage-title">
+          <section class="panel-section" id="passage" aria-labelledby="passage-title" tabindex="-1">
             <div class="passage-duration">
               <h2 id="passage-title">How long are you sailing?</h2>
               <div class="planning-fields timing">
@@ -123,7 +123,7 @@
             </details>
           </section>
 
-          <section class="panel-section" id="gear" aria-labelledby="gear-title">
+          <section class="panel-section" id="gear" aria-labelledby="gear-title" tabindex="-1">
             <h2 id="gear-title">What’s running on board?</h2>
             <p class="section-copy">Enter daily hours and average watts drawn from the bank, including conversion losses. Set a start time under Details for gear that runs in one session.</p>
             <p class="notice" id="partialNote"></p>
@@ -184,7 +184,7 @@
             </details>
           </section>
 
-          <section class="panel-section" id="charging" aria-labelledby="charging-title">
+          <section class="panel-section" id="charging" aria-labelledby="charging-title" tabindex="-1">
             <h2 id="charging-title">What charges the bank at sea?</h2>
             <p class="section-copy">This plan assumes no shore power or engine charging.</p>
             <label class="checkbox-field"><input id="solar" type="checkbox" checked />Solar panels</label>
@@ -203,7 +203,7 @@
             <p class="notice" id="chargeNote"></p>
           </section>
 
-          <section class="panel-section" id="battery" aria-labelledby="battery-title">
+          <section class="panel-section" id="battery" aria-labelledby="battery-title" tabindex="-1">
             <h2 id="battery-title">What’s in your house bank?</h2>
             <p class="section-copy">Enter the bank that powers your gear. Leave the engine starting battery out of this estimate.</p>
             <div class="planning-fields">
@@ -501,7 +501,7 @@
         </div>
         <div class="load-runtime">
           <label class="hours-label">Hours/day</label>
-          <input class="slider" type="range" min="0" max="24" step="0.25" />
+          <input class="slider" type="range" min="0" max="24" step="any" />
           <label class="unit-field runtime"><input type="number" required min="0" max="24" step="any" inputmode="decimal" /> h</label>
         </div>
         <details class="load-options load-details">

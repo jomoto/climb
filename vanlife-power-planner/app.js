@@ -3,7 +3,7 @@ import {
   RENOGY_40, drivingSchedule, drivingTrial, drivingTargets,
   pickSize, batteryCapacityFactor, buildLoadProfile, chargerOutput, availableDriveWatts, prepareTrip, simulateTrip,
   sizeBatteryForTrip, backupCurrentLimited, backupDemand, backupRuntime, sizeBackup, currentDemand, canDischarge, daylightForMonth, validateSettings
-} from './model.js?v=20261221-charge';
+} from './model.js?v=20261223-import';
 
 const DEVICE_LIBRARY = [
   {
@@ -1542,7 +1542,10 @@ function updateLoadCard(deviceId) {
   refreshLoadDetails(device);
   // Disabled appliances keep their settings, but hidden fields must not block valid results.
   ui.card.querySelectorAll('input, select').forEach(field => {
-    if (!config.enabled) field.disabled = true;
+    if (field.id === 'interiorOffsetF') {
+      field.disabled = !config.enabled || !state.fridgePrecision.enabled;
+      if (field.disabled) field.value = String(state.trip.interiorOffsetF);
+    } else if (!config.enabled) field.disabled = true;
     else if (!field.matches('[data-fridge-temp], [data-fridge-day], [data-fridge-night], [data-fridge-month]')) field.disabled = false;
   });
 }
@@ -2216,6 +2219,7 @@ function downloadSettingsFile() {
 
 function applySettingsFromPayload(payload) {
   validateSettings(payload);
+  byId('includePins').checked = false;
   showDriving = false;
   solarRequestNonce += 1;
   resetFridgeClimateState();
@@ -2776,9 +2780,9 @@ function refreshPlanningInputs() {
     : state.trip.autoDaylight ? 'Using manual hours until you pin a solar location.' : 'Using your manual daylight window.';
   byId('agmSettings').hidden = state.chemistry !== 'agm';
   byId('nmcCheck').hidden = state.chemistry !== 'nmc';
-  byId('shareSummary').textContent = `Share ${state.trip.days} days, equipment, appliances and settings. ${byId('includePins').checked ? 'Pinned locations included.' : 'Location coordinates excluded.'}`;
-  byId('shareLink').classList.add('hidden');
-  byId('shareLink').value = '';
+  const duration = state.trip.days === 1 ? '1 day' : state.trip.days + ' days';
+  byId('shareSummary').textContent = `Share ${duration}, equipment, appliances and settings. ${byId('includePins').checked ? 'Pinned locations included.' : 'Location coordinates excluded.'}`;
+  clearShareLink();
   document.querySelectorAll?.('[data-scenario]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.scenario === activeScenario)));
   byId('scenarioInfo').textContent = scenarioLabels[activeScenario] || 'Each test starts from your original schedule. You can restore it afterward.';
   byId('restoreScenario').hidden = !scenarioBaseline;
@@ -2920,8 +2924,7 @@ function pauseInvalid() {
     byId('chargerConversion').textContent = '';
     const label = invalidField.getAttribute('aria-label') || invalidField.labels?.[0]?.textContent.trim() || 'Input';
     byId('issueText').textContent = 'Results paused. ' + (reason || label + ' — ' + invalidField.validationMessage);
-    byId('shareLink').classList.add('hidden');
-    byId('shareLink').value = '';
+    clearShareLink();
     byId('tripVerdict').textContent = 'Check your inputs';
     showNavWarning('Check inputs');
     byId('navDailyUse').textContent = 'Paused';
@@ -2956,6 +2959,18 @@ const COPY_KEY = PLAN_STORAGE_KEY + '-copy';
 let activeStorageKey = PLAN_STORAGE_KEY;
 let lastSavedPlan;
 const SHARE_LIMIT = 150000;
+let shareRequest;
+
+function clearShareLink() {
+  if (!shareRequest) return;
+  // Compression and clipboard writes may still be pending when the plan
+  // changes or a user withdraws permission to include their coordinates.
+  shareRequest = null;
+  const link = byId('shareLink');
+  link.classList.add('hidden');
+  link.value = '';
+  byId('settingsStatus').textContent = 'Copy a new link to share the current settings.';
+}
 
 function savePlan() {
   if (initializing || previewingShare || invalidField) return;
@@ -3048,8 +3063,16 @@ async function loadInitialPlan() {
       applySettingsFromPayload(await decodePlan(url.hash.slice(6)));
     } else {
       if (url.searchParams.get('copy') === '1') {
-        activeStorageKey = COPY_KEY;
-        showSavedCopy();
+        if (copy) {
+          activeStorageKey = COPY_KEY;
+          showSavedCopy();
+        } else {
+          url.searchParams.delete('copy');
+          history.replaceState(history.state, '', url);
+          byId('sharedBanner').hidden = false;
+          byId('sharedNote').textContent = 'No saved copy was found in this browser. Your own plan is shown below.';
+          byId('saveCopy').hidden = byId('returnPlan').hidden = true;
+        }
       }
       const stored = safeLocalStorageGet(activeStorageKey);
       if (stored) {
@@ -3105,8 +3128,8 @@ function wireSharing() {
     target.scrollIntoView();
     target.focus({preventScroll: true});
   });
-  window.addEventListener('hashchange', () => {
-    if (!location.hash.startsWith('#plan=')) return;
+  window.addEventListener('hashchange', (event) => {
+    if (!location.hash.startsWith('#plan=') && !new URL(event.oldURL).hash.startsWith('#plan=')) return;
     if (!previewingShare) savePlan();
     previewingShare = true;
     location.reload();
@@ -3115,20 +3138,27 @@ function wireSharing() {
     if (invalidField || initializing) return;
     const status = byId('settingsStatus');
     const link = byId('shareLink');
+    const request = shareRequest = {};
     try {
       const url = new URL(window.location.href);
       url.search = '';
       url.hash = 'plan=' + await encodePlan(sharedPayload(byId('includePins').checked));
+      if (shareRequest !== request) return;
       link.value = url.href;
       link.classList.remove('hidden');
       try {
         await navigator.clipboard.writeText(link.value);
+        if (shareRequest !== request) return;
         status.textContent = 'Link copied. Recipients open a separate preview.';
       } catch {
+        if (shareRequest !== request) return;
+        link.focus();
         link.select();
         status.textContent = 'Select and copy this link to share a preview.';
       }
     } catch (error) {
+      if (shareRequest !== request) return;
+      clearShareLink();
       status.textContent = error.message;
     }
   });
@@ -4220,6 +4250,9 @@ async function init() {
       const text = await file.text();
       const payload = JSON.parse(text);
       validateSettings(payload);
+      // A file picker can return focus to a number field. Rendering normally
+      // protects an active edit, but a file must replace that value too.
+      byId('importPlan').focus({ preventScroll: true });
       rememberPlan();
       resetScenario();
       applySettingsFromPayload(payload);

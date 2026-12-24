@@ -82,17 +82,12 @@
 #batteryChart .night { fill: #001524; opacity: .34; }
 #batteryChart .boat { fill: var(--chart-ink); stroke: var(--chart-paper); stroke-width: .8; }
 #batteryChart .boat-flag { fill: var(--chart-reserve); }
+/* x=48..502 in the boat's 0..520 viewBox. */
 #explore {
-  position: absolute;
-  left: 9.2%;
-  top: 0;
-  width: 87.3%;
-  height: 100%;
-  opacity: 0;
-  cursor: crosshair;
+  --plot-start: calc(100% * 48 / 520);
+  --plot-width: calc(100% * 454 / 520);
+  --end-padding: calc(100cqi * 18 / 520);
 }
-#explore::-webkit-slider-thumb { height: 100%; width: 1px; }
-#explore::-moz-range-thumb { height: 100%; width: 1px; }
 .plot:has(:focus-visible) { outline: 2px solid var(--chart-line); outline-offset: 2px; }
 .plot-caption { display: flex; align-items: center; justify-content: space-between; color: var(--chart-muted); font-size: .83rem; margin-bottom: .85rem; }
 .night-key { display: flex; align-items: center; gap: .4rem; }

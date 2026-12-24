@@ -531,6 +531,12 @@ export function sizeBatteryForTrip(config, profile, days, maxAh = MAX_BANK_AH, f
 // Validate before any mutation. Version 1 plans remain importable.
 export function validateSettings(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Choose a settings object.');
+  if (payload.type === 'sailboat-power-plan') {
+    throw new Error('This is a sailing plan. Open it in the Sailboat Power Planner.');
+  }
+  if (payload.type === 'race-power-budget') {
+    throw new Error('This is a race budget. Use Open file in the Sailboat Power Planner’s race report.');
+  }
   if (payload.version != null && ![1, 2].includes(payload.version)) throw new Error('This plan version is not supported.');
   const finite = (value, min, max, path) => {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw new Error(`${path} must be a number from ${min} to ${max}.`);
@@ -552,10 +558,20 @@ export function validateSettings(payload) {
   for (const key of ['assumptions', 'componentTiers', 'defaults', 'manualComponents']) {
     if (payload[key] !== undefined && (typeof payload[key] !== 'object' || Array.isArray(payload[key]))) throw new Error(`${key} must be an object.`);
   }
-  for (const key of ['solar', 'alternator', 'fridge', 'battery', 'loads', 'trip']) {
+  const groups = ['solar', 'alternator', 'fridge', 'battery', 'loads', 'trip'];
+  for (const key of groups) {
     if (payload.defaults?.[key] !== undefined && (typeof payload.defaults[key] !== 'object' || Array.isArray(payload.defaults[key]))) throw new Error(`${key} must be an object.`);
   }
   const ranges = { temperatureBaselineF: [-40, 130], panelSystemEfficiencyPct: [1, 100], alternatorEfficiencyPct: [1, 100], inverterEfficiencyPct: [1, 100], dcEfficiencyPct: [1, 100], inverterIdleWatts: [0, 1000], baseSunHours: [0, 12], ledWatts: [0, 5000], halogenWatts: [0, 5000], fridgeDutyFactor: [0, 1], fridgeReferenceAmbientF: [MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F], fridgeClimateLookbackYears: [3, 30], fridgeDayWeight: [0, 1], fridgeWarmSlope: [0, 0.1], fridgeCoolSlope: [0, 0.1] };
+  // Partial and legacy plans are supported. Unrelated JSON must not clear an
+  // active scenario just because it has a section named "defaults".
+  const components = ['batteryAh', 'solarWatts', 'solarChargerAmps', 'alternatorWatts', 'shoreAmps', 'inverterWatts'];
+  if (payload.componentMode == null && payload.defaults?.customLoads == null &&
+      !groups.some(key => Object.keys(payload.defaults?.[key] ?? {}).length) &&
+      ![...Object.keys(ranges), 'exposureMultipliers', 'pvWattsApiKey'].some(key => payload.assumptions?.[key] != null) &&
+      !components.some(key => payload.componentTiers?.[key] != null || payload.manualComponents?.[key] != null)) {
+    throw new Error('Choose a plan exported from the Vanlife Power Planner.');
+  }
   for (const [key, bounds] of Object.entries(ranges)) if (payload.assumptions?.[key] != null) finite(payload.assumptions[key], ...bounds, `assumptions.${key}`);
   const exposure = payload.assumptions?.exposureMultipliers;
   if (exposure !== undefined && (typeof exposure !== 'object' || Array.isArray(exposure))) throw new Error('exposureMultipliers must be an object.');
@@ -564,9 +580,17 @@ export function validateSettings(payload) {
     if (!Array.isArray(tiers) || !tiers.length || tiers.length > 100) throw new Error(`${key} must contain component sizes.`);
     tiers.forEach(value => finite(value, 1, 100000, key));
   }
+  const trip = payload.defaults?.trip;
+  const charger = payload.defaults?.alternator;
+  const amps = charger?.outputAmps;
+  // A voltage change can push a switched-off charger's equivalent wattage
+  // above the input limit. Keep its amp rating until the user turns it on.
+  const inactiveAmps = charger?.enabled === false && amps != null;
+  const maxWatts = inactiveAmps && trip?.chargeVoltage != null
+    ? Math.max(MAX_CHARGER_WATTS, amps * trip.chargeVoltage + EPSILON) : MAX_CHARGER_WATTS;
   const rules = {
     solar: { watts: [0, 20000], efficiencyPct: [1, 100], averageTempF: [MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F] },
-    alternator: { powerWatts: [0, MAX_CHARGER_WATTS], outputAmps: [0, MAX_CHARGER_WATTS], maxOutputWatts: [0, MAX_CHARGER_WATTS], driveHoursDay: [0, 24] },
+    alternator: { powerWatts: [0, maxWatts], outputAmps: [0, MAX_CHARGER_WATTS], maxOutputWatts: [0, MAX_CHARGER_WATTS], driveHoursDay: [0, 24] },
     fridge: { averageTempF: [MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F], nightTempF: [MIN_FRIDGE_TEMP_F, MAX_FRIDGE_TEMP_F] },
     battery: { autonomyDays: [1, 30], installedAh: [1, MAX_BANK_AH], voltage: [12, 24] },
     trip: { days: [1, 30], startSocPct: [0, 100], reservePct: [0, 99], batteryTempF: [-40, 130], healthPct: [10, 100], nominalVoltage: [1, 60], chargeVoltage: [1, 60], maxChargeAmps: [0, 1000], maxDischargeAmps: [0, 2000], chargeCutoffF: [-40, 130], daylightHours: [0, 24], inverterOnHours: [0, 24], shoreAmps: [0, 200], roofSolarMax: [0, 20000] }
@@ -574,14 +598,11 @@ export function validateSettings(payload) {
   for (const [section, fields] of Object.entries(rules)) for (const [key, bounds] of Object.entries(fields)) {
     if (payload.defaults?.[section]?.[key] != null) finite(payload.defaults[section][key], ...bounds, `${section}.${key}`);
   }
-  const trip = payload.defaults?.trip;
-  const charger = payload.defaults?.alternator;
   if (charger?.example !== undefined && (charger.example !== 'renogy40' ||
       ![10, 20, 30, 40].includes(charger.outputAmps) || charger.maxOutputWatts !== RENOGY_40.outputWatts)) {
     throw new Error('Check the example charger rating and power limit.');
   }
-  const amps = payload.defaults?.alternator?.outputAmps;
-  if (amps != null && trip?.chargeVoltage != null && amps * trip.chargeVoltage > MAX_CHARGER_WATTS + EPSILON) {
+  if (!inactiveAmps && amps != null && trip?.chargeVoltage != null && amps * trip.chargeVoltage > MAX_CHARGER_WATTS + EPSILON) {
     throw new Error(`DC-DC output at the selected charging voltage exceeds ${MAX_CHARGER_WATTS} W.`);
   }
   const optionalTripNumbers = {

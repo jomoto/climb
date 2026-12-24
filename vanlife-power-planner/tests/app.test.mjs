@@ -17,7 +17,7 @@ function app() {
     }
     return elements.get(id);
   };
-  const context = vm.createContext({ ...model, structuredClone, URLSearchParams, AbortController,
+  const context = vm.createContext({ ...model, structuredClone, URL, URLSearchParams, AbortController,
     document: { addEventListener() {}, getElementById: element }, window: {},
     setTimeout() { return 0; }, clearTimeout() {} });
   const source = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8').replace(/^import [\s\S]*?;\n/, '');
@@ -492,6 +492,32 @@ test('startup duration can block a surge that fits the stated wattage and curren
   run('state.trip.startupSeconds = 3; calculate()');
   assert.equal(run('lastPlan.faults.length'), 0);
   assert.ok(run('Number.isFinite(lastPlan.minimumAh)'));
+});
+
+test('an absent saved copy opens the original plan and keeps the section jump', async () => {
+  const { run, element } = app();
+  await run(`window.location = {href:'https://example.org/planner/?copy=1#battery'};
+    const history = {replaceState(state, title, url) { window.location.href = url.href; }};
+    window.localStorage = {
+      getItem(key) { return key === PLAN_STORAGE_KEY ? JSON.stringify({ defaults: { trip: { days: 11 } } }) : null; }
+    };
+    loadInitialPlan();`);
+  assert.equal(run('window.location.href'), 'https://example.org/planner/#battery');
+  assert.equal(run('state.trip.days'), 11);
+  assert.equal(run('activeStorageKey === PLAN_STORAGE_KEY && !previewingShare'), true);
+  assert.match(element('sharedNote').textContent, /No saved copy/);
+});
+
+test('changing plans resets pin consent and discards the previous share link', () => {
+  const { run, element } = app();
+  element('includePins').checked = true;
+  element('shareLink').value = '#plan=old';
+  run(`shareRequest = {};
+    applySettingsFromPayload({defaults: {trip: {days: 2}}});
+    calculate();`);
+  assert.equal(element('includePins').checked, false);
+  assert.equal(element('shareLink').value, '');
+  assert.equal(run('shareRequest'), null);
 });
 
 test('leaving a tab with no further edits preserves a newer plan saved by another tab', () => {

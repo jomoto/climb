@@ -689,6 +689,11 @@ export function setupRace(applySailing) {
   }
   function closeReport() {
     cancelAnimationFrame(frame);
+    // Browser Back can bypass edit()'s validation. An unfinished meter
+    // entry must not prevent sharing after its device is switched off.
+    if (root.querySelector('[data-meter]:invalid')) {
+      status('An invalid reading was skipped. Check your measured watts before sharing.', true);
+    }
     root.hidden = true;
     document.body.classList.remove('show-race');
     document.title = previousTitle;
@@ -770,8 +775,10 @@ export function setupRace(applySailing) {
     else if (key) log[key] = target.value;
     if (target === edition) setEdition();
     if (target === crew && log.crew !== 'solo') previousCrew = log.crew;
-    if (id && target.value === '') delete log.meters[id];
-    else if (id) log.meters[id] = target.value;
+    if (id && target.validity.valid) {
+      if (target.value === '') delete log.meters[id];
+      else log.meters[id] = target.value;
+    }
     if (changesLoads) setSteering();
     if (typeof fields[key] === 'number' && key !== 'boat' && key !== 'trialDay') {
       syncPrint();
