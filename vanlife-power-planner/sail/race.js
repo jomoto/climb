@@ -17,7 +17,7 @@ import {
   reviewKeys,
   raceChecks
 } from './race-profiles.js?v=20261221-checks';
-import { percent, clock } from './chart.js?v=passage-limits';
+import { percent, clock } from './chart.js?v=20261223-boat';
 import { maxFileBytes } from './plan-file.js?v=20261221-crew';
 
 const el = (id) => document.getElementById(id);

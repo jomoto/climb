@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { equipment, planPassage, hoursOn, savedGear } from '../sail/passage.js';
+import { chargeAt } from '../sail/chart.js';
 
 const defaults = {
   days: 3, hours: 0, departure: 8,
@@ -11,6 +12,24 @@ const all = Object.values(equipment).flat();
 const light = { id: 'light', name: 'Nav light', enabled: true, watts: 4, hours: 12, startHour: 18 };
 const forecast = (settings, loads = all) => planPassage({ ...defaults, ...settings }, loads);
 const near = (actual, target) => assert.ok(Math.abs(actual - target) < 1e-6, actual + ' vs ' + target);
+
+test('dragging the boat follows the plotted line between hours and stops at an empty battery', () => {
+  const samples = [
+    { hour: 0, socPct: 80 }, { hour: 0.25, socPct: 85 },
+    { hour: 0.75, socPct: 0 }, { hour: 1, socPct: 0 }
+  ];
+  near(chargeAt(samples, 0), 80);
+  near(chargeAt(samples, 0.125), 82.5);
+  near(chargeAt(samples, 0.25), 85);
+  near(chargeAt(samples, 0.5), 42.5);
+  near(chargeAt(samples, 0.9), 0);
+  near(chargeAt(samples, 1), 0);
+});
+
+test('the boat reaches every recorded point on a multi-day forecast', () => {
+  const { trip } = forecast({ hours: 4 });
+  for (const point of trip.samples) near(chargeAt(trip.samples, point.hour), point.socPct);
+});
 
 test('the three-day example has no shore or engine input and the bank is sized to the low point', () => {
   const { trip, loadWh, generatedWh, requiredAh, batteryOnlyAh, arrival } = forecast({});

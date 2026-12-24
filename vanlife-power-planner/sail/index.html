@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="sail.css?v=20261223-planners" />
     <link rel="stylesheet" href="race.css?v=20261221-comparison" />
     <script type="module" src="../planner-nav.js?v=20261221-ui"></script>
-    <script type="module" src="app.js?v=20261223-planners"></script>
+    <script type="module" src="app.js?v=20261223-boat"></script>
   </head>
   <body>
     <noscript>This planner needs JavaScript to calculate your passage and battery forecast.</noscript>
@@ -270,7 +270,7 @@
             </div>
             <div class="plot">
               <svg id="batteryChart" role="img" viewBox="0 0 520 202" aria-label="Remaining house battery charge over time"></svg>
-              <input id="explore" type="range" min="0" step="1" aria-label="Explore the battery forecast by hour" />
+              <input id="explore" type="range" min="0" step="any" aria-label="Explore the battery forecast over time" />
             </div>
             <div class="plot-caption">
               <span id="chartTime"></span>

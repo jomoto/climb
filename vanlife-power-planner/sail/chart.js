@@ -1,7 +1,3 @@
-const chart = document.getElementById('batteryChart');
-const explore = document.getElementById('explore');
-const readout = document.getElementById('chartTime');
-
 // A small reserve violation must not round up to an apparent pass.
 export function percent(value, reserve) {
   const rounded = Number(value.toFixed(1));
@@ -19,9 +15,26 @@ export function elapsed(hours) {
   return parts.map((part, i) => part ? part + ['d', 'h', 'm'][i] : '').filter(Boolean).join(' ') || '0h';
 }
 
-// Every whole hour is a boundary in the shared simulation. Only the cursor
-// snaps to whole hours. The line includes fractional runs and reserve crossings.
+// Follow the same straight segments as the SVG, including starts, stops and
+// full/empty battery transitions between hours. Long passages can have
+// thousands of samples, so look up just the segment under the pointer.
+export function chargeAt(samples, hour) {
+  let left = 0, right = samples.length - 1;
+  if (hour <= samples[left].hour) return samples[left].socPct;
+  if (hour >= samples[right].hour) return samples[right].socPct;
+  while (right - left > 1) {
+    const mid = Math.floor((left + right) / 2);
+    if (samples[mid].hour <= hour) left = mid;
+    else right = mid;
+  }
+  const a = samples[left], b = samples[right];
+  return a.socPct + (b.socPct - a.socPct) * (hour - a.hour) / (b.hour - a.hour);
+}
+
 export function renderChart({ duration, trip }, departure) {
+  const chart = document.getElementById('batteryChart');
+  const explore = document.getElementById('explore');
+  const readout = document.getElementById('chartTime');
   const x = hour => 48 + 454 * hour / duration;
   const y = soc => 169 - 1.37 * soc;
   const points = trip.samples.map(p => x(p.hour).toFixed(2) + ',' + y(p.socPct).toFixed(2));
@@ -64,20 +77,35 @@ export function renderChart({ duration, trip }, departure) {
       <path class="boat-flag" d="M-1-29L-1-23L-11-26Z"/>
     </g>
   </g>`;
-  const hourly = new Map(trip.samples.filter(p => Number.isInteger(p.hour)).map(p => [p.hour, p.socPct]));
   const marker = chart.querySelector('#marker');
   const boat = marker.querySelector('.boat');
   function inspect() {
     const hour = explore.valueAsNumber;
-    const charge = hourly.get(hour);
+    const charge = chargeAt(trip.samples, hour);
     marker.setAttribute('transform', `translate(${x(hour)},0)`);
     boat.setAttribute('transform', `translate(0,${y(charge)})`);
-    readout.textContent = `${elapsed(hour)} · ${clock(departure + hour)} local · ${percent(charge, trip.reservePct)} charged`;
-    explore.setAttribute('aria-valuetext', readout.textContent);
+    const label = `${elapsed(hour)} · ${clock(departure + hour)} local · ${percent(charge, trip.reservePct)} charged`;
+    if (readout.textContent !== label) {
+      readout.textContent = label;
+      explore.setAttribute('aria-valuetext', label);
+    }
   }
   explore.max = duration;
   explore.value = duration;
   explore.oninput = inspect;
+  // Free movement for dragging, whole-hour stops for keyboard navigation.
+  explore.onkeydown = event => {
+    const hour = Math.round(explore.valueAsNumber * 60) / 60;
+    switch (event.key) {
+      case 'Home': explore.value = 0; break;
+      case 'End': explore.value = duration; break;
+      case 'ArrowLeft': case 'ArrowDown': explore.value = Math.ceil(hour) - 1; break;
+      case 'ArrowRight': case 'ArrowUp': explore.value = Math.floor(hour) + 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    inspect();
+  };
   inspect();
-  readout.textContent = 'Drag the boat to check each hour';
+  readout.textContent = 'Drag the boat to check your charge';
 }

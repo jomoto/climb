@@ -1,7 +1,7 @@
 import { equipment, planPassage, savedGear, marginCase } from './passage.js?v=20261221-race';
 import { sailingPlan } from './plan-file.js?v=20261221-crew';
 import { setupSharing } from './sharing.js?v=20261221-crew';
-import { clock, elapsed, percent, renderChart } from './chart.js?v=passage-limits';
+import { clock, elapsed, percent, renderChart } from './chart.js?v=20261223-boat';
 
 const byId = id => document.getElementById(id);
 const setText = (id, value) => { byId(id).textContent = value; };
@@ -466,7 +466,7 @@ const sharing = setupSharing(data => {
 }, () => race?.hasChanges() ?? false);
 
 // A failed or slow report download must never block the ordinary calculator.
-import('./race.js?v=20261223-planners').then(({ setupRace }) => {
+import('./race.js?v=20261223-boat').then(({ setupRace }) => {
   race = setupRace(applyPlan);
   race.update(reportPlan);
   if (sharing.raceFragment !== null) {
